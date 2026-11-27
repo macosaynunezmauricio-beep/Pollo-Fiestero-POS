@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const main=$('#main'), modal=$('#modal'), body=$('#modalBody');
-const money=c=>new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:c%100?2:0,maximumFractionDigits:2}).format(c/100);
+const money=c=>'$'+new Intl.NumberFormat('es-MX',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2}).format(c/100);
 const fmtDate=(d,opt)=>new Intl.DateTimeFormat('es-MX',{timeZone:'America/Merida',...opt}).format(d);
 const fullDate=d=>fmtDate(d,{weekday:'long',day:'numeric',month:'long'});
 const clock=t=>fmtDate(new Date(t),{hour:'2-digit',minute:'2-digit'});
@@ -55,7 +55,12 @@ function change(p,delta){
   if(row)row.qty+=delta;else if(delta>0)order.items.push({...p,qty:1});
   order.items=order.items.filter(i=>i.qty>0);
   const snapshot=JSON.parse(JSON.stringify(order));
-  pending=pending.then(()=>Storage.saveDraft(snapshot)).catch(()=>notice('No se pudo guardar la orden en curso.'));
+  document.body.dataset.draft='pending';
+  const write=pending.then(()=>Storage.saveDraft(snapshot));
+  pending=write.then(()=>{
+    if (pending===latest) document.body.dataset.draft='saved';
+  }).catch(()=>{document.body.dataset.draft='error';notice('No se pudo guardar la orden en curso.');});
+  const latest=pending;
   refreshCart();
 }
 function cents(input){
