@@ -26,23 +26,29 @@ with sync_playwright() as p:
  page.reload()
  page.locator('.mobileBag').click()
  assert '$335' in page.locator('#modalBody .sum').inner_text(), page.locator('#modalBody').inner_text()
- page.locator('#modalBody [data-pay]').click()
+ page.locator('#modalBody [data-delta="1"]').first.click()
+ expect(page.locator('#modalBody .sum')).to_contain_text('$520')
+ page.locator('#modalBody [data-delta="-1"]').first.click()
+ expect(page.locator('#modalBody .sum')).to_contain_text('$335')
  page.locator('#received').fill('300')
  assert page.locator('#finish').is_disabled()
  page.locator('#received').fill('500')
  assert '$165' in page.locator('#change').inner_text()
  page.locator('#finish').click()
- page.get_by_role('heading',name='Venta guardada').wait_for()
- assert 'Cambio $165' in page.locator('#modalBody').inner_text()
- page.get_by_role('button',name='Nueva venta',exact=True).click()
+ expect(page.locator('.lastCheckout')).to_contain_text('Cambio $165')
+ expect(page.locator('#modal')).not_to_be_visible()
+ page.get_by_role('button',name='Ver recibo').click()
+ expect(page.locator('#modalTitle')).to_have_text('Recibo de venta')
+ expect(page.locator('#modalBody')).to_contain_text('Cambio $165')
+ page.locator('.x').click()
  for method in ['Tarjeta','Transferencia']:
   page.locator('[data-group="2"]').click()
   page.locator('[data-product="salchicha"]').click()
   page.locator('.mobileBag').click()
-  page.locator('#modalBody [data-pay]').click()
   page.get_by_role('button',name=method,exact=True).click()
-  page.locator('#finish').click()
-  page.get_by_role('button',name='Nueva venta',exact=True).click()
+  page.locator('[data-counter]' if method=='Tarjeta' else '#finish').click()
+  expect(page.locator('.lastCheckout')).to_contain_text('Folio '+('0002' if method=='Tarjeta' else '0003'))
+  expect(page.locator('#modal')).not_to_be_visible()
  page.reload()
  page.locator('#navHist').click()
  page.locator('.ticket').first.wait_for()
@@ -83,7 +89,8 @@ with sync_playwright() as p:
   wb=load_workbook(path)
   summary,sales,items,audit=wb.worksheets
   assert wb.sheetnames==['Resumen diario','Ventas','Detalle por producto','Bitácora']
-  assert audit.max_row==4 and audit['D2'].value=='Pedido registrado y cobrado'
+  assert audit.max_row==5 and audit['D2'].value=='Pedido registrado y cobrado'
+  assert [r[3] for r in list(audit.values)[1:] if r[2]==2]==['Pedido registrado y cobrado','Entregado']
   assert summary.max_row==2 and sales.max_row==4 and items.max_row==5
   assert [summary.cell(2,i).value for i in range(2,13)]==[3,1,185,0.366,150,2,50,335,25,25,385]
   assert summary['A2'].is_date and sales['B2'].is_date and items.auto_filter.ref
@@ -93,6 +100,13 @@ with sync_playwright() as p:
  page.get_by_text('Este día aún no tiene ventas registradas.').wait_for()
  page.locator('#today').click()
  page.locator('.ticket').first.wait_for()
+ page.locator('#navOrders').click()
+ page.locator('[data-order-filter="delivered"]').click()
+ expect(page.locator('[data-ticket="2"]')).to_have_count(1)
+ expect(page.locator('[data-ticket="2"] .badge.paid')).to_have_text('Pagado')
+ page.locator('[data-order-filter="active"]').click()
+ expect(page.locator('[data-ticket="1"]')).to_have_count(1)
+ expect(page.locator('[data-ticket="2"]')).to_have_count(0)
  page.locator('#navCaja').click()
  assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
  page.wait_for_function('() => ((imgs)=>imgs.every(i=>i.complete&&i.naturalWidth>0))([...document.images])')
@@ -101,6 +115,9 @@ with sync_playwright() as p:
   page.locator('[data-product="entero"]').click()
  page.locator('.mobileBag').click()
  page.locator('#modalBody [data-hold]').click()
+ expect(page.locator('.lastCheckout')).to_contain_text('Pedido guardado')
+ expect(page.locator('#modal')).not_to_be_visible()
+ page.get_by_role('button',name='Ver pedido',exact=True).click()
  expect(page.locator('#modalTitle')).to_have_text('Pedido · Folio 0004')
  expect(page.locator('#modalBody .badge.unpaid')).to_have_text('Por cobrar')
  page.get_by_role('button',name='Corregir cantidades').click()
@@ -116,8 +133,10 @@ with sync_playwright() as p:
  page.locator('.x').click()
  page.reload()
  page.locator('#navOrders').click()
- page.locator('[data-order-filter="delivered"]').click()
- page.locator('[data-ticket="4"]').first.click()
+ page.locator('[data-order-filter="unpaid"]').click()
+ expect(page.locator('[data-ticket="4"]')).to_have_count(1)
+ expect(page.locator('[data-ticket="4"] .badge.delivered')).to_have_text('Entregada')
+ page.locator('[data-ticket="4"]').click()
  expect(page.locator('#modalBody .badge.unpaid')).to_have_text('Por cobrar')
  page.get_by_role('button',name='Registrar cobro').click()
  page.locator('#received').fill('200')
@@ -149,7 +168,7 @@ with sync_playwright() as p:
   wb=load_workbook(path)
   assert wb['Ventas'].max_row==4
   audit=list(wb['Bitácora'].values)
-  assert len(audit)==10 and audit[-1][2:5]==(4,'Pedido anulado','Cliente canceló') and audit[-1][-1]==185
+  assert len(audit)==11 and audit[-1][2:5]==(4,'Pedido anulado','Cliente canceló') and audit[-1][-1]==185
  page.locator('.x').click()
  page.locator('#navCaja').click()
  page.set_viewport_size({'width':1100,'height':800})

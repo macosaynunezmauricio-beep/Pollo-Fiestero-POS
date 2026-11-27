@@ -44,6 +44,12 @@ const Storage = (() => {
       };
     });
   }
+  function getOrder(id) {
+    return run(['ventas'],'readonly',(tx,done)=>{
+      const q=tx.objectStore('ventas').get(id);
+      q.onsuccess=()=>done(q.result);
+    });
+  }
   function updateOrder(id,revision,action) {
     return run(['ventas'],'readwrite',(tx,done)=>{
       const store=tx.objectStore('ventas'), query=store.get(id);
@@ -71,5 +77,5 @@ const Storage = (() => {
       query.onsuccess=()=>done(query.result);
     });
   }
-  return {open,draft,saveDraft,checkout,updateOrder,byDay,range};
+  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range};
 })();

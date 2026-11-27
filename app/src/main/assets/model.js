@@ -53,9 +53,10 @@ const Model = (() => {
     const event={kind,time:now.toISOString(),reason,before:previous?snapshot(previous):null,after:snapshot(next)};
     return {...next,audit:[...(previous?.audit||[]),event]};
   }
-  function initial(s,now){
-    return withEvent({...s,stage:'active',paidDay:s.method?businessDay(now):null,paidAt:s.method?now.toISOString():null},
+  function initial(s,now,delivered=false){
+    const created=withEvent({...s,stage:'active',paidDay:s.method?businessDay(now):null,paidAt:s.method?now.toISOString():null},
       null,s.method?'created-paid':'created',now);
+    return delivered&&paid(created)?withEvent({...created,stage:'delivered'},created,'delivered',now):created;
   }
   function transition(s,action,now){
     if(stage(s)==='void')throw new Error('Este folio ya fue anulado.');

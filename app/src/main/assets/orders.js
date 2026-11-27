@@ -3,7 +3,7 @@ const htmlText=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'
 const folio=t=>String(t.id).padStart(4,'0');
 const eventNames={created:'Pedido registrado','created-paid':'Pedido registrado y cobrado',
   ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado',correct:'Cantidades corregidas',void:'Pedido anulado'};
-const labels={active:'En preparación',ready:'Listos',delivered:'Entregados',void:'Anulados'};
+const labels={active:'En preparación',ready:'Listos',unpaid:'Por cobrar',delivered:'Entregados',void:'Anulados'};
 let ordersFilter='active',ordersRows=[],openedOrder;
 function orderStatus(t){
   return '<div class="orderBadges"><span class="badge '+Model.stage(t)+'">'+Model.orderStages[Model.stage(t)]
@@ -20,17 +20,15 @@ async function orders(){
   try{
     const all=await Storage.range();
     if(request!==sequence||view!=='pedidos')return;
-    const next=all.filter(t=>Model.stage(t)===ordersFilter).sort((a,b)=>ordersFilter==='active'?a.time.localeCompare(b.time):b.time.localeCompare(a.time));
+    const unpaid=t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t));
+    const matches=(t,k)=>k==='unpaid'?unpaid(t):Model.stage(t)===k;
+    const next=all.filter(t=>matches(t,ordersFilter)).sort((a,b)=>['active','unpaid'].includes(ordersFilter)?a.time.localeCompare(b.time):b.time.localeCompare(a.time));
     ordersRows=all;
-    const unpaid=all.filter(t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t)));
-    const tabs=Object.entries(labels).map(([k,v])=>'<button class="tab '+(k===ordersFilter?'active':'')+'" data-order-filter="'+k+'" aria-pressed="'+(k===ordersFilter)+'">'+v+' · '+all.filter(t=>Model.stage(t)===k).length+'</button>').join('');
-    main.innerHTML='<section class="history"><div class="date">El Pollo Fiestero</div><h1>Pedidos</h1>'
-      +'<p class="hint">La preparación, la entrega y el cobro se registran por separado.</p>'
+    const tabs=Object.entries(labels).map(([k,v])=>'<button class="tab '+(k===ordersFilter?'active':'')+'" data-order-filter="'+k+'" aria-pressed="'+(k===ordersFilter)+'">'+v+' · '+all.filter(t=>matches(t,k)).length+'</button>').join('');
+    main.innerHTML='<section class="history"><h1>Pedidos</h1>'
       +'<div class="tabs" aria-label="Estado de pedidos">'+tabs+'</div><section class="panel">'
-      +(next.map(orderButton).join('')||'<p class="empty">No hay pedidos en esta etapa.</p>')+'</section>'
-      +'<section class="panel"><h2>Por cobrar · '+unpaid.length+'</h2>'
-      +(unpaid.length?'<p class="hint">Total pendiente: '+money(unpaid.reduce((a,t)=>a+t.total,0))+'</p>':'')
-      +(unpaid.map(orderButton).join('')||'<p class="empty">No hay cobros pendientes.</p>')+'</section></section>';
+      +(ordersFilter==='unpaid'&&next.length?'<p class="hint">Total pendiente: '+money(next.reduce((a,t)=>a+t.total,0))+'</p>':'')
+      +(next.map(orderButton).join('')||'<p class="empty">'+(ordersFilter==='unpaid'?'No hay cobros pendientes.':'No hay pedidos en esta etapa.')+'</p>')+'</section></section>';
   }catch{notice('No se pudieron leer los pedidos.');}
 }
 function orderItems(t){

@@ -162,16 +162,25 @@ with TemporaryDirectory() as out:
     workbook=load_workbook(collect(out,'xlsx'))
     assert workbook['Resumen diario']['L2'].value==185
     print('Migración desde 1.0, venta conservada, PNG, PDF y XLSX guardados; selector para compartir abierto.')
-    # Verify the new flow through the APK, without touching the receipt migrated above.
+    # Exercise the new checkout directly on the updated APK.
     assert 'Bitácora' in workbook.sheetnames
     page.click('.x')
     page.click('#navCaja')
-    page.click('[data-product="entero"]')
-    if page.evaluate("getComputedStyle(document.querySelector('.mobileBag')).display!=='none'"):
-        page.click('.mobileBag')
-        page.click('#modalBody [data-hold]')
-    else:
-        page.click('.bag [data-hold]')
+    def checkout():
+        page.click('[data-product="entero"]')
+        mobile=page.evaluate("getComputedStyle(document.querySelector('.mobileBag')).display!=='none'")
+        page.click('.mobileBag' if mobile else '.bag [data-pay]')
+        page.wait("document.querySelector('#modalTitle')?.textContent==='Revisar y cobrar'")
+    checkout()
+    page.click('[data-counter]')
+    page.wait("!document.querySelector('#modal').open && document.querySelector('.lastCheckout')?.textContent.includes('Venta guardada')")
+    page.click('[data-last-checkout]')
+    page.wait("document.querySelector('#modal').open && document.querySelector('#modalBody').innerText.includes('Folio 0002')")
+    page.click('.x')
+    checkout()
+    page.click('#modalBody [data-hold]')
+    page.wait("!document.querySelector('#modal').open && document.querySelector('.lastCheckout')?.textContent.includes('Pedido guardado')")
+    page.click('[data-last-checkout]')
     page.wait("document.querySelector('#modal .badge.unpaid')?.textContent==='Por cobrar'")
     page.click('[data-order-action="ready"]')
     page.click('[data-order-action="delivered"]')
@@ -182,7 +191,10 @@ with TemporaryDirectory() as out:
     page.wait("document.querySelector('#modal .badge.void')?.textContent==='Anulada'")
     assert 'Pedido de prueba cancelado' in page.evaluate("document.querySelector('.audit').innerText")
     page.click('.x')
+    page.click('#navOrders')
+    page.click('[data-order-filter="delivered"]')
+    page.wait("document.querySelector('[data-ticket=\"2\"] .badge.paid')?.textContent==='Pagado'")
     page.click('#navHist')
-    page.wait("document.querySelector('.summary strong')?.textContent==='$185'")
-    assert page.evaluate("document.querySelectorAll('button[data-ticket]').length") == 2
-    print('APK: pedido guardado sin cobro, entrega y anulación con motivo, sin alterar cobro anterior.')
+    page.wait("document.querySelector('.summary strong')?.textContent==='$370'")
+    assert page.evaluate("document.querySelectorAll('button[data-ticket]').length") == 3
+    print('APK: cobro directo, vuelta a caja, venta de mostrador entregada y pedido pendiente anulado con bitácora.')
