@@ -36,7 +36,7 @@ Ejemplo: $150 equivalen a 366 g, usando la referencia de medio kilo. El cálculo
 
 En **Releases**, abre la versión de prueba y descarga directamente **Pollo-Fiestero-POS.apk**. También está disponible en **GitHub → Actions → Compilar APK → ejecución terminada → Artifacts → Pollo-Fiestero-POS**. Descarga y descomprime el ZIP para obtener la APK de prueba. Se requiere Android 8 o posterior con Android System WebView actualizado.
 
-Para desarrollo local, abre la raíz en Android Studio, usa JDK 17, Gradle 8.9 y Android SDK 35. Ejecuta `gradle :app:assembleDebug`. Las pruebas de reglas se ejecutan con `node --test test/*.test.cjs`.
+Para desarrollo local, abre la raíz en Android Studio, usa JDK 17, Gradle 8.11.1 y Android SDK 36. Ejecuta `gradle :app:assembleDebug`. Las pruebas de reglas se ejecutan con `node --test test/*.test.cjs`.
 
 La compilación de prueba usa la firma de depuración del entorno. GitHub intenta reutilizarla mediante caché. Para actualizaciones estables en una caja con ventas reales, conserva una clave de firma permanente y una copia de seguridad de los datos.
 

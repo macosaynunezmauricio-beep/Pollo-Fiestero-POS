@@ -121,14 +121,22 @@ with TemporaryDirectory() as out:
     page.wait("document.getElementById('modalTitle')?.textContent==='Venta guardada'")
     page.ws.close()
     adb('shell','am','force-stop',PACKAGE)
-    adb('install','-r','app/build/outputs/apk/debug/app-debug.apk')
+    adb('install','-r','/tmp/caja-anterior/Pollo-Fiestero-POS.apk')
     page=start(PACKAGE+'.caja')
     for expected in ['Ventas copiadas: 1','Ya presentes: 1']:
         copied=subprocess.check_output(['node','tools/copiar-ventas.mjs'],text=True)
         assert expected in copied, copied
+    page.ws.close()
+    adb('install','-r','app/build/outputs/apk/debug/app-debug.apk')
+    installed=adb('shell','dumpsys','package',PACKAGE+'.caja')
+    assert 'targetSdk=36' in installed
+    page=start(PACKAGE+'.caja')
     page.click('#navHist')
     page.click('.ticket')
     assert 'Folio 0001'.lower() in page.evaluate("document.querySelector('#modalBody').innerText").lower()
+    adb('shell','input','keyevent','4')
+    page.wait("!document.querySelector('#modal').open")
+    page.click('.ticket')
     for ext in ['png','pdf']:
         page.click('[data-receipt="'+ext+'"]')
         press_save(page)

@@ -3,6 +3,11 @@ package mx.pollofiestero.pos;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Build;
+import android.graphics.Insets;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedDispatcher;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -54,7 +59,22 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff33271e);
         exports = new ExportFiles(this, state);
         caja.addJavascriptInterface(exports, "Archivos");
-        setContentView(caja);
+        FrameLayout content = new FrameLayout(this);
+        content.setBackgroundColor(0xff33271e);
+        content.addView(caja);
+        if (Build.VERSION.SDK_INT >= 35) {
+            content.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(content);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleCajaBack);
+        }
         caja.loadUrl("https://caja.invalid/index.html");
     }
 
@@ -69,8 +89,15 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        handleCajaBack();
+    }
+
+    private void handleCajaBack() {
         caja.evaluateJavascript("window.posBack && window.posBack()", result -> {
-            if (!"true".equals(result)) super.onBackPressed();
+            if (!"true".equals(result)) {
+                if (Build.VERSION.SDK_INT >= 33) finishAfterTransition();
+                else super.onBackPressed();
+            }
         });
     }
 }

@@ -23,10 +23,10 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Instalar plataforma y herramientas de Android
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - name: Recuperar la firma de prueba
         uses: actions/cache@v4
         with:
@@ -47,8 +47,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release download prueba-4 --pattern Pollo-Fiestero-POS.apk --dir /tmp/pos-anterior
-          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk > /tmp/pos-manifest
+          grep -Fx "targetSdkVersion:'36'" /tmp/pos-manifest
           last=$(gh release view --json tagName --jq .tagName)
           if [ "$last" != "prueba-4" ]; then
             gh release download "$last" --pattern Pollo-Fiestero-POS.apk --dir /tmp/caja-anterior
@@ -65,7 +67,7 @@ jobs:
       - name: Probar actualización y archivos en Android
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis
           arch: x86_64
           disable-animations: true
