@@ -69,10 +69,24 @@ def start(package=PACKAGE):
         time.sleep(1)
     raise AssertionError('No se abrió el catálogo en '+package)
 
-def press_save():
-    for _ in range(20):
-        adb('shell','uiautomator','dump','/sdcard/caja-ui.xml')
-        root=ET.fromstring(adb('shell','cat','/sdcard/caja-ui.xml'))
+def press_save(page):
+    for _ in range(60):
+        activities=adb('shell','dumpsys','activity','activities')
+        if any('documentsui' in line.lower() and 'Resumed' in line for line in activities.splitlines()):
+            break
+        time.sleep(.5)
+    else:
+        raise AssertionError('No se abrió el selector: '+str(page.evaluate("document.getElementById('modalBody')?.innerText")))
+    path='/data/local/tmp/caja-ui.xml'
+    root=None
+    for _ in range(12):
+        adb('shell','rm','-f',path)
+        adb('shell','uiautomator','dump',path)
+        xml=adb('shell','cat',path,'2>/dev/null','||','true')
+        if not xml.startswith('<?xml'):
+            time.sleep(1)
+            continue
+        root=ET.fromstring(xml)
         for node in root.iter('node'):
             a=node.attrib
             if a.get('text','').lower() in {'save','guardar'} and a.get('enabled')=='true':
@@ -80,7 +94,7 @@ def press_save():
                 adb('shell','input','tap',str((x+x2)//2),str((y+y2)//2))
                 return
         time.sleep(.5)
-    raise AssertionError('El selector de documentos no mostró Guardar.')
+    raise AssertionError('El selector no mostró Guardar. '+ (ET.tostring(root,encoding='unicode')[-5000:] if root is not None else 'Sin árbol visible.'))
 
 def collect(folder,extension):
     for _ in range(25):
@@ -117,7 +131,7 @@ with TemporaryDirectory() as out:
     assert 'Folio 0001'.lower() in page.evaluate("document.querySelector('#modalBody').innerText").lower()
     for ext in ['png','pdf']:
         page.click('[data-receipt="'+ext+'"]')
-        press_save()
+        press_save(page)
         file=collect(out,ext)
         if ext=='png':
             with Image.open(file) as image:
@@ -136,7 +150,7 @@ with TemporaryDirectory() as out:
     page.click('.x')
     page.click('#openExport')
     page.click('[data-excel="all"]')
-    press_save()
+    press_save(page)
     workbook=load_workbook(collect(out,'xlsx'))
     assert workbook['Resumen diario']['L2'].value==185
     print('Migración desde 1.0, venta conservada, PNG, PDF y XLSX guardados; selector para compartir abierto.')
