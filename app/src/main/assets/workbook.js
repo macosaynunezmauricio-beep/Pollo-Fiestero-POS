@@ -65,8 +65,8 @@ const Workbook=(()=>{
     zip.file('xl/_rels/workbook.xml.rels',relationships(sheets.map((_,i)=>rel(i+1,'worksheet',`worksheets/sheet${i+1}.xml`)).join('')+rel(4,'styles','styles.xml')));
     zip.file('xl/styles.xml',styles());
     sheets.forEach((s,i)=>zip.file(`xl/worksheets/sheet${i+1}.xml`,worksheet(s.columns,rows[i])));
-    const override=(path,type)=>`<Override PartName="/xl/${path}" ContentType="${mime}.${type}+xml"/>`;
-    zip.file('[Content_Types].xml',`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${override('workbook.xml','main')}${override('styles.xml','styles')}${sheets.map((_,i)=>override(`worksheets/sheet${i+1}.xml`,'worksheet')).join('')}</Types>`);
+    const override=(path,type)=>`<Override PartName="/xl/${path}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${type}+xml"/>`;
+    zip.file('[Content_Types].xml',`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${override('workbook.xml','sheet.main')}${override('styles.xml','styles')}${sheets.map((_,i)=>override(`worksheets/sheet${i+1}.xml`,'worksheet')).join('')}</Types>`);
     return zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:mime});
   }
   return {create};

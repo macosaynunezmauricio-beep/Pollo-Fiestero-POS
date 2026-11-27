@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from os import environ
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -66,9 +66,9 @@ with sync_playwright() as p:
   page.locator('[data-period="'+mode+'"][aria-pressed="true"]').wait_for()
   assert '$385' in page.locator('.trendTotal').inner_text()
  page.locator('[data-move="-1"]').click()
- page.wait_for_function("document.querySelector('.trendTotal strong').textContent === '$0'")
+ expect(page.locator(".trendTotal strong")).to_have_text("$0")
  page.locator('[data-move="1"]').click()
- page.wait_for_function("document.querySelector('.trendTotal strong').textContent === '$385'")
+ expect(page.locator(".trendTotal strong")).to_have_text("$385")
  page.locator('#openExport').click()
  with TemporaryDirectory() as folder:
   with page.expect_download() as d:

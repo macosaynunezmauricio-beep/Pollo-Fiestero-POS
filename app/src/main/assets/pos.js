@@ -214,5 +214,3 @@ window.posBack=()=>{
   try{await Storage.open();order=await Storage.draft()||newOrder();ready=true;catalog();}
   catch{main.innerHTML='<h1>Caja sin acceso a datos</h1><p>Cierra y vuelve a abrir la aplicación para intentar recuperar la caja.</p>';}
 })();
-
-
