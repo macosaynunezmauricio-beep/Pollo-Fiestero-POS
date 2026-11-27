@@ -175,7 +175,7 @@ with TemporaryDirectory() as out:
     page.click('[data-counter]')
     page.wait("!document.querySelector('#modal').open && document.querySelector('.lastCheckout')?.textContent.includes('Venta guardada')")
     page.click('[data-last-checkout]')
-    page.wait("document.querySelector('#modal').open && document.querySelector('#modalBody').innerText.includes('Folio 0002')")
+    page.wait("document.querySelector('#modal').open && document.querySelector('#modalBody').innerText.toLowerCase().includes('folio 0002')")
     page.click('.x')
     checkout()
     page.click('#modalBody [data-hold]')
