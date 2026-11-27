@@ -16,10 +16,10 @@ PACKAGE = 'mx.pollofiestero.pos'
 def adb(*args):
     return subprocess.check_output(['adb', *args], text=True).strip()
 
-def start(p):
-    adb('shell', 'am', 'start', '-n', PACKAGE+'/.MainActivity')
+def start(p, package=PACKAGE):
+    adb('shell', 'am', 'start', '-n', package+'/mx.pollofiestero.pos.MainActivity')
     for _ in range(45):
-        pid = adb('shell','pidof',PACKAGE)
+        pid = adb('shell','pidof',package)
         sockets = adb('shell','cat','/proc/net/unix')
         if pid and 'webview_devtools_remote_'+pid in sockets:
             break
@@ -68,7 +68,10 @@ with sync_playwright() as p, TemporaryDirectory() as out:
     page.get_by_role('heading',name='Venta guardada').wait_for()
     adb('shell','am','force-stop',PACKAGE)
     adb('install','-r','app/build/outputs/apk/debug/app-debug.apk')
-    page=start(p)
+    page=start(p,PACKAGE+'.caja')
+    for expected in ['Ventas copiadas: 1','Ya presentes: 1']:
+        copied=subprocess.check_output(['node','tools/copiar-ventas.mjs'],text=True)
+        assert expected in copied, copied
     page.locator('#navHist').click()
     page.locator('.ticket').first.click()
     assert 'Folio 0001'.lower() in page.locator('#modalBody').inner_text().lower()
@@ -96,4 +99,4 @@ with sync_playwright() as p, TemporaryDirectory() as out:
     press_save()
     workbook=load_workbook(collect(out,'xlsx'))
     assert workbook['Resumen diario']['L2'].value==185
-    print('Actualización sobre 1.0, venta conservada, PNG, PDF y XLSX guardados; selector para compartir abierto.')
+    print('Migración desde 1.0, venta conservada, PNG, PDF y XLSX guardados; selector para compartir abierto.')

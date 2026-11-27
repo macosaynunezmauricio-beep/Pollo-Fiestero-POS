@@ -30,20 +30,33 @@ jobs:
       - name: Recuperar la firma de prueba
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: pollo-fiestero-debug-key-v1
+          path: ~/.android/pollo-caja-v2.keystore
+          key: pollo-fiestero-caja-firma-v2
+      - name: Preparar firma de la caja
+        run: |
+          store="$HOME/.android/pollo-caja-v2.keystore"
+          mkdir -p "$(dirname "$store")"
+          if [ ! -f "$store" ]; then
+            keytool -genkeypair -keystore "$store" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Pollo Fiestero Caja"
+          fi
+          echo "POS_DEBUG_STORE=$store" >> "$GITHUB_ENV"
       - run: gradle --no-daemon :app:assembleDebug
-      - name: Verificar firma de actualización
+      - name: Recuperar APK anterior y verificar la firma de esta edición
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh release download prueba-4 --pattern Pollo-Fiestero-POS.apk --dir /tmp/pos-anterior
           signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
-          for apk in /tmp/pos-anterior/Pollo-Fiestero-POS.apk app/build/outputs/apk/debug/app-debug.apk; do
-            "$signer" verify --print-certs "$apk" | grep 'Signer #1 certificate SHA-256 digest:' >> /tmp/firmas-pos
-          done
-          test "$(sort -u /tmp/firmas-pos | wc -l)" -eq 1
+          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          last=$(gh release view --json tagName --jq .tagName)
+          if [ "$last" != "prueba-4" ]; then
+            gh release download "$last" --pattern Pollo-Fiestero-POS.apk --dir /tmp/caja-anterior
+            for apk in /tmp/caja-anterior/Pollo-Fiestero-POS.apk app/build/outputs/apk/debug/app-debug.apk; do
+              "$signer" verify --print-certs "$apk" | grep 'Signer #1 certificate SHA-256 digest:' >> /tmp/firmas-caja
+            done
+            test "$(sort -u /tmp/firmas-caja | wc -l)" -eq 1
+          fi
       - name: Preparar aceleración del emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -61,7 +74,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Pollo-Fiestero-POS
-          path: Pollo-Fiestero-POS.apk
+          path: |
+            Pollo-Fiestero-POS.apk
+            tools/copiar-ventas.mjs
           if-no-files-found: error
   publicar:
     needs: android
@@ -82,5 +97,5 @@ jobs:
         run: |
           tag="prueba-$RUN"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" Pollo-Fiestero-POS.apk --target "$COMMIT" --title "Pollo Fiestero POS · Prueba $RUN" --notes "APK de prueba para Android 8 o posterior."
+            gh release create "$tag" Pollo-Fiestero-POS.apk tools/copiar-ventas.mjs --target "$COMMIT" --title "Pollo Fiestero POS · Prueba $RUN" --notes "APK de prueba para Android 8 o posterior."
           fi

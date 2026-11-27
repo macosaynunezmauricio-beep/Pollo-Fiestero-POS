@@ -39,3 +39,9 @@ En **Releases**, abre la versión de prueba y descarga directamente **Pollo-Fies
 Para desarrollo local, abre la raíz en Android Studio, usa JDK 17, Gradle 8.9 y Android SDK 35. Ejecuta `gradle :app:assembleDebug`. Las pruebas de reglas se ejecutan con `node --test test/*.test.cjs`.
 
 La compilación de prueba usa la firma de depuración del entorno. GitHub intenta reutilizarla mediante caché. Para actualizaciones estables en una caja con ventas reales, conserva una clave de firma permanente y una copia de seguridad de los datos.
+
+### Copiar ventas desde la primera APK
+
+La edición 1.1 se instala como **Pollo Fiestero Caja** junto a la primera app. Si ya usaste la primera APK, conserva ambas instaladas. Para copiar los recibos, conecta el teléfono a una computadora con Node 22 o posterior y Android Platform Tools (`adb`), habilita la depuración USB en el teléfono y acepta la conexión. Abre una vez ambas aplicaciones. En la computadora ejecuta `node tools/copiar-ventas.mjs` desde el proyecto. También puedes descargar el script desde Releases y ejecutar `node copiar-ventas.mjs` en su carpeta.
+
+El programa copia recibos directamente entre las dos cajas del mismo teléfono. Mantiene fechas, importes, artículos y folios. Si ya existe otro recibo con el mismo folio, le asigna al recibo copiado un folio disponible. Puedes repetir la copia sin duplicar ventas. Verifica el corte desde Historial y desactiva la depuración USB cuando termines.

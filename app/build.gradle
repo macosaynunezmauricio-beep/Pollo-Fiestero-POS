@@ -2,8 +2,11 @@ plugins { id 'com.android.application' }
 android {
     namespace 'mx.pollofiestero.pos'
     compileSdk 35
+    if (System.getenv('POS_DEBUG_STORE')) {
+        signingConfigs.debug.storeFile = file(System.getenv('POS_DEBUG_STORE'))
+    }
     defaultConfig {
-        applicationId 'mx.pollofiestero.pos'
+        applicationId 'mx.pollofiestero.pos.caja'
         minSdk 26
         targetSdk 32
         versionCode 2
