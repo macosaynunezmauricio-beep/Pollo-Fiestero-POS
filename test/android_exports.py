@@ -133,7 +133,7 @@ with TemporaryDirectory() as out:
     page=start(PACKAGE+'.caja')
     page.click('#navHist')
     page.click('.ticket')
-    assert 'Folio 0001'.lower() in page.evaluate("document.querySelector('#modalBody').innerText").lower()
+    page.wait("document.querySelector('#modal').open && document.querySelector('#modalBody').innerText.toLowerCase().includes('folio 0001')")
     adb('shell','input','keyevent','4')
     page.wait("!document.querySelector('#modal').open")
     page.click('.ticket')
