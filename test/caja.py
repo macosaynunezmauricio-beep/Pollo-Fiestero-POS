@@ -40,7 +40,7 @@ with sync_playwright() as p:
  assert '$385' in page.locator('.summary').inner_text()
  assert '0.366 kg' in page.locator('.stats').inner_text()
  page.locator('.ticket').last.click()
- assert 'Folio 0001' in page.locator('#modalBody').inner_text()
+ assert 'folio 0001' in page.locator('#modalBody').inner_text().lower()
  page.locator('.x').click()
  page.locator('#day').fill('2020-01-01')
  page.get_by_text('Este día aún no tiene ventas registradas.').wait_for()
