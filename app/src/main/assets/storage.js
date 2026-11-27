@@ -44,6 +44,19 @@ const Storage = (() => {
       };
     });
   }
+  function updateOrder(id,revision,action) {
+    return run(['ventas'],'readwrite',(tx,done)=>{
+      const store=tx.objectStore('ventas'), query=store.get(id);
+      query.onsuccess=()=>{
+        try{
+          if(!query.result||(query.result.audit||[]).length!==revision)throw new Error('Este pedido cambió. Ciérralo y vuelve a abrirlo.');
+          const updated=Model.transition(query.result,action,new Date());
+          store.put(updated);
+          done({updated});
+        }catch(e){done({error:e.message});}
+      };
+    }).then(({updated,error})=>{if(error)throw new Error(error);return updated;});
+  }
   function byDay(day) {
     return run(['ventas'],'readonly',(tx,done)=>{
       const q=tx.objectStore('ventas').index('fecha').getAll(day);
@@ -58,5 +71,5 @@ const Storage = (() => {
       query.onsuccess=()=>done(query.result);
     });
   }
-  return {open,draft,saveDraft,checkout,byDay,range};
+  return {open,draft,saveDraft,checkout,updateOrder,byDay,range};
 })();

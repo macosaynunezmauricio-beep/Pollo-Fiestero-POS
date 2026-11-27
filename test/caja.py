@@ -81,8 +81,9 @@ with sync_playwright() as p:
   path=Path(folder)/d.value.suggested_filename
   d.value.save_as(path)
   wb=load_workbook(path)
-  summary,sales,items=wb.worksheets
-  assert wb.sheetnames==['Resumen diario','Ventas','Detalle por producto']
+  summary,sales,items,audit=wb.worksheets
+  assert wb.sheetnames==['Resumen diario','Ventas','Detalle por producto','Bitácora']
+  assert audit.max_row==4 and audit['D2'].value=='Pedido registrado y cobrado'
   assert summary.max_row==2 and sales.max_row==4 and items.max_row==5
   assert [summary.cell(2,i).value for i in range(2,13)]==[3,1,185,0.366,150,2,50,335,25,25,385]
   assert summary['A2'].is_date and sales['B2'].is_date and items.auto_filter.ref
@@ -94,7 +95,63 @@ with sync_playwright() as p:
  page.locator('.ticket').first.wait_for()
  page.locator('#navCaja').click()
  assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
- assert page.locator('img').evaluate_all('(imgs)=>imgs.every(i=>i.complete&&i.naturalWidth>0)')
+ page.wait_for_function('() => ((imgs)=>imgs.every(i=>i.complete&&i.naturalWidth>0))([...document.images])')
+ # Capture two units, correct a duplicate, deliver before charging, then refund and void.
+ for _ in range(2):
+  page.locator('[data-product="entero"]').click()
+ page.locator('.mobileBag').click()
+ page.locator('#modalBody [data-hold]').click()
+ expect(page.locator('#modalTitle')).to_have_text('Pedido · Folio 0004')
+ expect(page.locator('#modalBody .badge.unpaid')).to_have_text('Por cobrar')
+ page.get_by_role('button',name='Corregir cantidades').click()
+ page.locator('[data-quantity="0"]').fill('1')
+ page.get_by_role('button',name='Guardar corrección').click()
+ expect(page.locator('#fileFeedback')).to_contain_text('motivo')
+ page.locator('#auditReason').fill('<pedido> duplicado')
+ page.get_by_role('button',name='Guardar corrección').click()
+ expect(page.locator('#modalBody .sum')).to_contain_text('$185')
+ page.get_by_role('button',name='Marcar como listo').click()
+ page.get_by_role('button',name='Marcar como entregado').click()
+ expect(page.locator('#modalBody .badge.delivered')).to_have_text('Entregada')
+ page.locator('.x').click()
+ page.reload()
+ page.locator('#navOrders').click()
+ page.locator('[data-order-filter="delivered"]').click()
+ page.locator('[data-ticket="4"]').first.click()
+ expect(page.locator('#modalBody .badge.unpaid')).to_have_text('Por cobrar')
+ page.get_by_role('button',name='Registrar cobro').click()
+ page.locator('#received').fill('200')
+ expect(page.locator('#change')).to_have_text('Cambio $15')
+ page.get_by_role('button',name='Confirmar cobro').click()
+ expect(page.locator('#modalBody .badge.paid')).to_have_text('Pagado')
+ page.get_by_role('button',name='Anular y registrar devolución').click()
+ page.locator('#auditReason').fill('Cliente canceló')
+ page.get_by_role('button',name='Confirmar anulación').click()
+ expect(page.locator('#fileFeedback')).to_contain_text('Confirma')
+ page.locator('#refundConfirm').check()
+ page.get_by_role('button',name='Confirmar anulación').click()
+ expect(page.locator('#modalBody .badge.void')).to_have_text('Anulada')
+ expect(page.locator('#modalBody .audit')).to_contain_text('<pedido> duplicado')
+ expect(page.locator('#modalBody .audit')).to_contain_text('Cliente canceló')
+ assert page.locator('#modalBody [data-order-action="receipt"]').count()==0
+ page.locator('.x').click()
+ page.locator('#navHist').click()
+ expect(page.locator('.summary strong')).to_have_text('$385')
+ page.locator('[data-ticket="4"]').click()
+ expect(page.locator('#modalBody .badge.void')).to_have_text('Anulada')
+ page.locator('.x').click()
+ page.locator('#openExport').click()
+ with TemporaryDirectory() as folder:
+  with page.expect_download() as d:
+   page.locator('[data-excel="all"]').click()
+  path=Path(folder)/d.value.suggested_filename
+  d.value.save_as(path)
+  wb=load_workbook(path)
+  assert wb['Ventas'].max_row==4
+  audit=list(wb['Bitácora'].values)
+  assert len(audit)==10 and audit[-1][2:5]==(4,'Pedido anulado','Cliente canceló') and audit[-1][-1]==185
+ page.locator('.x').click()
+ page.locator('#navCaja').click()
  page.set_viewport_size({'width':1100,'height':800})
  assert page.locator('.bag').is_visible()
  assert not errors, errors

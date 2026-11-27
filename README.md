@@ -44,3 +44,11 @@ La compilación de prueba usa la firma de depuración del entorno. GitHub intent
 La edición 1.1 se instala como **Pollo Fiestero Caja** junto a la primera app. Si ya usaste la primera APK, conserva ambas instaladas. Para copiar los recibos, conecta el teléfono a una computadora con Node 22 o posterior y Android Platform Tools (`adb`), habilita la depuración USB en el teléfono y acepta la conexión. Abre una vez ambas aplicaciones. En la computadora ejecuta `node tools/copiar-ventas.mjs` desde el proyecto. También puedes descargar el script desde Releases y ejecutar `node copiar-ventas.mjs` en su carpeta.
 
 El programa copia recibos directamente entre las dos cajas del mismo teléfono. Mantiene fechas, importes, artículos y folios. Si ya existe otro recibo con el mismo folio, le asigna al recibo copiado un folio disponible. Puedes repetir la copia sin duplicar ventas. Verifica el corte desde Historial y desactiva la depuración USB cuando termines.
+
+## Pedidos, cobros y bitácora
+
+- Desde **Caja**, cobra al capturar o usa **Guardar sin cobrar**. Ambos crean un folio en **Pedidos**.
+- Cambia de **En preparación** a **Lista** y luego a **Entregada**. Puedes registrar el pago antes o después de la entrega. **Por cobrar** muestra los pendientes incluso si ya se entregaron.
+- En un pedido sin pagar y aún no entregado, **Corregir cantidades** permite reducir o quitar líneas y exige un motivo. El pedido vuelve a preparación. Para quitar todo usa **Anular**. Si ya se pagó, anula solo tras devolver/revertir externamente el pago; si hace falta, captura el pedido correcto con un folio nuevo.
+- Anular no borra folio, productos ni cobro original. La **Bitácora** conserva fecha, hora, motivo y antes/después; también se exporta a Excel. Los cortes de ventas muestran cobros vigentes por fecha de pago (excluyen folios anulados); no son una conciliación bancaria. Las devoluciones confirmadas se consultan en la bitácora, no se procesan en la app.
+- Los recibos anteriores conservan sus datos y quedan «Sin seguimiento»: la app no presume si se prepararon o entregaron. Los datos y la bitácora están en ese dispositivo; no hay usuarios identificados ni sincronización. La bitácora no se puede editar desde la interfaz, pero se puede perder si se borran los datos de la app o se desinstala. Exporta regularmente.

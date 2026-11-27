@@ -1,0 +1,109 @@
+'use strict';
+const htmlText=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const folio=t=>String(t.id).padStart(4,'0');
+const eventNames={created:'Pedido registrado','created-paid':'Pedido registrado y cobrado',
+  ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado',correct:'Cantidades corregidas',void:'Pedido anulado'};
+const labels={active:'En preparación',ready:'Listos',delivered:'Entregados',void:'Anulados'};
+let ordersFilter='active',ordersRows=[],openedOrder;
+function orderStatus(t){
+  return '<div class="orderBadges"><span class="badge '+Model.stage(t)+'">'+Model.orderStages[Model.stage(t)]
+    +'</span><span class="badge '+(Model.paid(t)?'paid':'unpaid')+'">'
+    +(Model.stage(t)==='void'?(Model.paid(t)?'Devolución registrada':'Sin cobro'):Model.paid(t)?'Pagado':'Por cobrar')+'</span></div>';
+}
+function orderButton(t){
+  return '<button class="ticket orderTicket" data-ticket="'+t.id+'"><span><b>Folio '+folio(t)
+    +'</b><small>'+t.day+' · '+clock(t.time)+'</small>'+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
+}
+async function orders(){
+  switchView('pedidos');
+  const request=++sequence;
+  try{
+    const all=await Storage.range();
+    if(request!==sequence||view!=='pedidos')return;
+    const next=all.filter(t=>Model.stage(t)===ordersFilter).sort((a,b)=>ordersFilter==='active'?a.time.localeCompare(b.time):b.time.localeCompare(a.time));
+    ordersRows=all;
+    const unpaid=all.filter(t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t)));
+    const tabs=Object.entries(labels).map(([k,v])=>'<button class="tab '+(k===ordersFilter?'active':'')+'" data-order-filter="'+k+'" aria-pressed="'+(k===ordersFilter)+'">'+v+' · '+all.filter(t=>Model.stage(t)===k).length+'</button>').join('');
+    main.innerHTML='<section class="history"><div class="date">El Pollo Fiestero</div><h1>Pedidos</h1>'
+      +'<p class="hint">La preparación, la entrega y el cobro se registran por separado.</p>'
+      +'<div class="tabs" aria-label="Estado de pedidos">'+tabs+'</div><section class="panel">'
+      +(next.map(orderButton).join('')||'<p class="empty">No hay pedidos en esta etapa.</p>')+'</section>'
+      +'<section class="panel"><h2>Por cobrar · '+unpaid.length+'</h2>'
+      +(unpaid.length?'<p class="hint">Total pendiente: '+money(unpaid.reduce((a,t)=>a+t.total,0))+'</p>':'')
+      +(unpaid.map(orderButton).join('')||'<p class="empty">No hay cobros pendientes.</p>')+'</section></section>';
+  }catch{notice('No se pudieron leer los pedidos.');}
+}
+function orderItems(t){
+  return t.items.map(p=>'<div class="row"><div><b>'+htmlText(p.name)+'</b><small>'+p.qty+' × '+money(p.price)
+    +(p.id.startsWith('granel-')?' · '+p.grams+' g c/u':'')+'</small></div><b>'+money(p.qty*p.price)+'</b></div>').join('');
+}
+function describeSnapshot(s){
+  if(!s)return '—';
+  return Model.orderStages[s.stage]+' · '+(s.method||'Sin cobro')+' · '+money(s.total)+' · '
+    +s.items.map(p=>p.qty+' × '+p.name+(p.id.startsWith('granel-')?' ('+p.grams+' g c/u)':'')).join(', ');
+}
+function orderAudit(t){
+  const events=t.audit||[];
+  const previous=t.stage?'' : '<p class="hint">Registro anterior a la bitácora. No se conoce su estado de preparación o entrega.</p>';
+  const legacy=events[0]?.before?.stage==='legacy'?'<p class="hint">Venta registrada antes de que existiera el seguimiento de pedidos.</p>':'';
+  return '<details class="audit" '+(Model.stage(t)==='void'?'open':'')+'><summary>Bitácora · '+events.length+'</summary>'
+    +previous+legacy+events.slice().reverse().map(e=>'<article><b>'+eventNames[e.kind]+'</b><small>'+htmlText(Receipts.dateTime({time:e.time}))+'</small>'
+      +(e.reason?'<p><b>Motivo:</b> '+htmlText(e.reason)+'</p>':'')
+      +(['correct','void'].includes(e.kind)?'<p><b>Antes:</b> '+htmlText(describeSnapshot(e.before))+'</p><p><b>Después:</b> '+htmlText(describeSnapshot(e.after))+'</p>':'')
+      +(e.kind==='pay'?'<p>'+htmlText(e.after.method)+' · '+money(e.after.total)+'</p>':'')
+      +'</article>').join('')+'</details>';
+}
+function orderDetail(t){
+  openedOrder=t;
+  const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
+  const btn=(action,label,style='secondary')=>'<button class="'+style+'" data-order-action="'+action+'">'+label+'</button>';
+  modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">'+htmlText(Receipts.dateTime(t))
+    +(paid?' · '+t.method:'')+'</p><div class="receipt">'+orderItems(t)+'</div><div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
+    +(live?'<div class="fileActions">'
+      +(stage==='active'?btn('ready','Marcar como listo','primary'):stage==='ready'?btn('delivered','Marcar como entregado','primary'):'')
+      +(!paid?btn('pay','Registrar cobro'):'')
+      +(paid?btn('receipt','Ver recibo'):'')
+      +(!paid&&['active','ready'].includes(stage)?btn('correct','Corregir cantidades'):'')
+      +btn('void',paid?'Anular y registrar devolución':'Anular pedido','secondary danger')+'</div>':'')
+    +orderAudit(t));
+}
+function correctionDialog(t,kind){
+  const paid=Model.paid(t);
+  const reduction=kind==='correct';
+  modalView('adjust',reduction?'Corregir cantidades':'Anular pedido',
+    '<p class="hint">Folio '+folio(t)+' · '+money(t.total)+'. '+(reduction?'Reduce o quita productos. El pedido volverá a En preparación.':'El folio no se borra. Quedará anulado en la bitácora y no se contará en ventas válidas.')+'</p>'
+    +(reduction?t.items.map((p,i)=>'<label class="field qtyEdit">'+htmlText(p.name)+'<input type="number" data-quantity="'+i+'" min="0" max="'+p.qty+'" step="1" value="'+p.qty+'" aria-label="'+htmlText(p.name)+'"></label>').join(''):'')
+    +'<label class="field">Motivo obligatorio<input id="auditReason" maxlength="200" placeholder="'+(reduction?'Ej. Se capturó uno de más':'Ej. Cliente canceló')+'"></label>'
+    +(!reduction&&paid?'<p class="hint">Devuelve o revierte el pago por fuera de la app antes de anular. La app no mueve dinero.</p><label class="check"><input type="checkbox" id="refundConfirm"> Confirmo que se devolvieron o revirtieron '+money(t.total)+'.</label>':'')
+    +'<div class="fileActions"><button class="primary" data-commit-order="'+kind+'">'+(reduction?'Guardar corrección':'Confirmar anulación')+'</button>'
+    +'<button class="secondary" data-order-action="detail">Volver al pedido</button></div>');
+}
+function orderPayDialog(t){
+  modalView('orderpay','Registrar cobro',orderItems(t)
+    +'<div class="sum"><span>Total</span><b>'+money(t.total)+'</b></div><h3>Forma de pago</h3><div class="methods">'
+    +Model.methods.map(m=>'<button data-order-method="'+m+'" aria-pressed="'+(m===method)+'" class="method '+(m===method?'active':'')+'">'+m+'</button>').join('')+'</div>'
+    +(method==='Efectivo'?'<label class="field">Efectivo recibido (opcional)<input id="received" inputmode="decimal" placeholder="Pago exacto"></label><p class="hint" id="change"></p>':'')
+    +'<button class="primary" id="finish" data-commit-order="pay">Confirmar cobro</button>');
+}
+async function updateOrder(kind){
+  if(saving||!openedOrder)return;
+  const t=openedOrder;
+  const action={kind};
+  if(kind==='pay'){
+    const cash=cashState(t.total);
+    if(!cash.valid)return;
+    Object.assign(action,{method,received:cash.received});
+  }else if(['void','correct'].includes(kind)){
+    action.reason=$('#auditReason').value;
+    if(kind==='void')action.refunded=$('#refundConfirm')?.checked;
+    else action.quantities=Array.from(body.querySelectorAll('[data-quantity]'),i=>i.valueAsNumber);
+  }
+  saving=true;
+  try{
+    const updated=await Storage.updateOrder(t.id,(t.audit||[]).length,action);
+    if(view==='historial')await history();
+    if(view==='pedidos')await orders();
+    orderDetail(updated);
+  }catch(e){notice(e.message||'No se pudo modificar el pedido.');}
+  finally{saving=false;}
+}

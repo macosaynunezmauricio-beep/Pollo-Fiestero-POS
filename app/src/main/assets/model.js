@@ -40,6 +40,53 @@ const Model = (() => {
     return changed?{...order,items}:order;
   }
   function total(items) { return items.reduce((sum,p)=>sum+p.price*p.qty,0); }
+  const orderStages={active:'En preparación',ready:'Lista',delivered:'Entregada',void:'Anulada',legacy:'Sin seguimiento'};
+  const stage=s=>s.stage||'legacy';
+  const paid=s=>methods.includes(s.method);
+  const saleDay=s=>s.paidDay||s.day;
+  const reportable=s=>paid(s)&&stage(s)!=='void';
+  function snapshot(s){
+    return {stage:stage(s),method:s.method||null,total:s.total,received:s.received??null,
+      change:s.change??null,items:s.items.map(p=>({id:p.id,name:p.name,qty:p.qty,price:p.price,grams:p.grams}))};
+  }
+  function withEvent(next,previous,kind,now,reason=''){
+    const event={kind,time:now.toISOString(),reason,before:previous?snapshot(previous):null,after:snapshot(next)};
+    return {...next,audit:[...(previous?.audit||[]),event]};
+  }
+  function initial(s,now){
+    return withEvent({...s,stage:'active',paidDay:s.method?businessDay(now):null,paidAt:s.method?now.toISOString():null},
+      null,s.method?'created-paid':'created',now);
+  }
+  function transition(s,action,now){
+    if(stage(s)==='void')throw new Error('Este folio ya fue anulado.');
+    const {kind}=action;
+    const reason=String(action.reason||'').trim();
+    const next={...s};
+    if(kind==='ready'&&stage(s)==='active')next.stage='ready';
+    else if(kind==='delivered'&&stage(s)==='ready')next.stage='delivered';
+    else if(kind==='pay'&&!paid(s)&&methods.includes(action.method)){
+      next.method=action.method;next.paidAt=now.toISOString();next.paidDay=businessDay(now);
+      if(action.method==='Efectivo'){
+        if(!Number.isSafeInteger(action.received)||action.received<s.total)throw new Error('Revisa el efectivo recibido.');
+        next.received=action.received;next.change=action.received-s.total;
+      }
+    }else if(kind==='correct'&&!paid(s)&&['active','ready'].includes(stage(s))){
+      if(!reason||reason.length>200)throw new Error('Escribe el motivo de la corrección.');
+      if(!Array.isArray(action.quantities)||action.quantities.length!==s.items.length||
+        action.quantities.some((q,i)=>!Number.isSafeInteger(q)||q<0||q>s.items[i].qty))
+        throw new Error('Revisa las cantidades.');
+      next.items=s.items.map((p,i)=>({...p,qty:action.quantities[i]})).filter(p=>p.qty);
+      next.total=total(next.items);
+      if(!next.items.length)throw new Error('Para quitar todo el pedido, usa Anular.');
+      if(next.total===s.total)throw new Error('Reduce al menos una cantidad.');
+      next.stage='active';
+    }else if(kind==='void'){
+      if(!reason||reason.length>200)throw new Error('Escribe el motivo de la anulación.');
+      if(paid(s)&&action.refunded!==true)throw new Error('Confirma que el cobro fue devuelto o revertido.');
+      next.stage='void';
+    }else throw new Error('Este pedido ya cambió. Vuelve a abrirlo.');
+    return withEvent(next,s,kind,now,reason);
+  }
   function summarize(sales) {
     const result = {total:0, quarters:0, grams:0, sides:0, payments:{}, products:{}};
     for (const sale of sales) {
@@ -61,6 +108,6 @@ const Model = (() => {
     const value=t=>parts.find(p=>p.type===t).value;
     return [value('year'),value('month'),value('day')].join('-');
   }
-  return {products,groups,methods,bulk,refreshBulkDraft,total,summarize,businessDay};
+  return {products,groups,methods,bulk,refreshBulkDraft,total,summarize,businessDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

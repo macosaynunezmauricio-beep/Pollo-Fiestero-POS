@@ -162,3 +162,27 @@ with TemporaryDirectory() as out:
     workbook=load_workbook(collect(out,'xlsx'))
     assert workbook['Resumen diario']['L2'].value==185
     print('Migración desde 1.0, venta conservada, PNG, PDF y XLSX guardados; selector para compartir abierto.')
+    # Verify the new flow through the APK, without touching the receipt migrated above.
+    assert 'Bitácora' in workbook.sheetnames
+    page.click('.x')
+    page.click('#navCaja')
+    page.click('[data-product="entero"]')
+    if page.evaluate("getComputedStyle(document.querySelector('.mobileBag')).display!=='none'"):
+        page.click('.mobileBag')
+        page.click('#modalBody [data-hold]')
+    else:
+        page.click('.bag [data-hold]')
+    page.wait("document.querySelector('#modal .badge.unpaid')?.textContent==='Por cobrar'")
+    page.click('[data-order-action="ready"]')
+    page.click('[data-order-action="delivered"]')
+    page.wait("document.querySelector('#modal .badge.delivered')?.textContent==='Entregada'")
+    page.click('[data-order-action="void"]')
+    page.evaluate("document.querySelector('#auditReason').value='Pedido de prueba cancelado'")
+    page.click('[data-commit-order="void"]')
+    page.wait("document.querySelector('#modal .badge.void')?.textContent==='Anulada'")
+    assert 'Pedido de prueba cancelado' in page.evaluate("document.querySelector('.audit').innerText")
+    page.click('.x')
+    page.click('#navHist')
+    page.wait("document.querySelector('.summary strong')?.textContent==='$185'")
+    assert page.evaluate("document.querySelectorAll('button[data-ticket]').length") == 2
+    print('APK: pedido guardado sin cobro, entrega y anulación con motivo, sin alterar cobro anterior.')

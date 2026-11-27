@@ -4,7 +4,7 @@ const Workbook=(()=>{
   const office='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const pkg='http://schemas.openxmlformats.org/package/2006/relationships';
   const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  const escape=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const escape=value=>String(value).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const dayNumber=day=>Date.parse(day+'T00:00:00Z')/86400000+25569;
   const localTime=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Merida',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'});
   const clockNumber=time=>localTime.format(new Date(time)).split(':').map(Number).reduce((a,v)=>a*60+v,0)/86400;
@@ -12,7 +12,8 @@ const Workbook=(()=>{
   const sheets=[
     {name:'Resumen diario',columns:['Fecha','Ventas',...amounts,'Efectivo (MXN)','Tarjeta (MXN)','Transferencia (MXN)','Total (MXN)']},
     {name:'Ventas',columns:['Fecha','Hora','Folio','Forma de pago',...amounts,'Total (MXN)']},
-    {name:'Detalle por producto',columns:['Fecha','Hora','Folio','Forma de pago','Categoría','Producto','Cantidad vendida','Pollos (equivalentes)','Poc-chuc (kg)','Complementos (unidades)','Precio unitario (MXN)','Importe (MXN)']}
+    {name:'Detalle por producto',columns:['Fecha','Hora','Folio','Forma de pago','Categoría','Producto','Cantidad vendida','Pollos (equivalentes)','Poc-chuc (kg)','Complementos (unidades)','Precio unitario (MXN)','Importe (MXN)']},
+    {name:'Bitácora',columns:['Fecha','Hora','Folio','Movimiento','Motivo','Antes','Después','Devolución registrada (MXN)']}
   ];
   function sheetRows(sales){
     const days=new Map(),tickets=[],detail=[];
@@ -56,13 +57,18 @@ const Workbook=(()=>{
   function styles(){
     return `<styleSheet xmlns="${ns}"><numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/><numFmt numFmtId="166" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF82361F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>${[164,165,166].map(n=>`<xf numFmtId="${n}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   }
-  async function create(sales){
+  async function create(sales,audit=[]){
     const zip=new JSZip(),rows=sheetRows(sales);
+    rows.push(audit.slice().sort((a,b)=>a.time.localeCompare(b.time)).map(e=>[
+      dayNumber(Model.businessDay(new Date(e.time))),clockNumber(e.time),e.id,eventNames[e.kind],e.reason,
+      describeSnapshot(e.before),describeSnapshot(e.after),
+      e.kind==='void'&&Model.methods.includes(e.before?.method)?e.before.total/100:0
+    ]));
     const rel=(id,type,target)=>`<Relationship Id="rId${id}" Type="${office}/${type}" Target="${target}"/>`;
     const relationships=items=>`<Relationships xmlns="${pkg}">${items}</Relationships>`;
     zip.file('_rels/.rels',relationships(rel(1,'officeDocument','xl/workbook.xml')));
     zip.file('xl/workbook.xml',`<workbook xmlns="${ns}" xmlns:r="${office}"><sheets>${sheets.map((s,i)=>`<sheet name="${s.name}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`);
-    zip.file('xl/_rels/workbook.xml.rels',relationships(sheets.map((_,i)=>rel(i+1,'worksheet',`worksheets/sheet${i+1}.xml`)).join('')+rel(4,'styles','styles.xml')));
+    zip.file('xl/_rels/workbook.xml.rels',relationships(sheets.map((_,i)=>rel(i+1,'worksheet',`worksheets/sheet${i+1}.xml`)).join('')+rel(sheets.length+1,'styles','styles.xml')));
     zip.file('xl/styles.xml',styles());
     sheets.forEach((s,i)=>zip.file(`xl/worksheets/sheet${i+1}.xml`,worksheet(s.columns,rows[i])));
     const override=(path,type)=>`<Override PartName="/xl/${path}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${type}+xml"/>`;
