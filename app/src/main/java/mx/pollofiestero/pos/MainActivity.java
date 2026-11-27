@@ -1,0 +1,60 @@
+package mx.pollofiestero.pos;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.net.Uri;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.Collections;
+
+public final class MainActivity extends Activity {
+    private WebView caja;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        caja = new WebView(this);
+        WebSettings settings = caja.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccess(false);
+        caja.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String path = uri.getPath();
+                if ("https".equals(uri.getScheme()) && "caja.invalid".equals(uri.getHost())
+                        && path != null && path.matches("/(?:[a-z]+\\.(?:html|js|css)|img/[a-z]+\\.webp)")) {
+                    String type = path.endsWith(".js") ? "application/javascript"
+                            : path.endsWith(".css") ? "text/css"
+                            : path.endsWith(".webp") ? "image/webp" : "text/html";
+                    try {
+                        return new WebResourceResponse(type, type.startsWith("image/") ? null : "UTF-8",
+                                getAssets().open(path.substring(1)));
+                    } catch (IOException ignored) {
+                        // Return the same local 404 as for an unknown asset.
+                    }
+                }
+                return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                        Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return true;
+            }
+        });
+        getWindow().setStatusBarColor(0xff33271e);
+        getWindow().setNavigationBarColor(0xff33271e);
+        setContentView(caja);
+        caja.loadUrl("https://caja.invalid/index.html");
+    }
+
+    @Override public void onBackPressed() {
+        caja.evaluateJavascript("window.posBack && window.posBack()", result -> {
+            if (!"true".equals(result)) super.onBackPressed();
+        });
+    }
+}

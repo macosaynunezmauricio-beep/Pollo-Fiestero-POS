@@ -1,0 +1,54 @@
+'use strict';
+const Storage = (() => {
+  let db;
+  function open() {
+    return new Promise((resolve,reject)=>{
+      const request=indexedDB.open('pollo-fiestero-pos',1);
+      request.onupgradeneeded=()=>{
+        const store=request.result.createObjectStore('ventas',{keyPath:'id',autoIncrement:true});
+        store.createIndex('fecha','day');
+        store.createIndex('orden','orderId',{unique:true});
+        request.result.createObjectStore('caja');
+      };
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{db=request.result; resolve();};
+    });
+  }
+  function run(names,mode,work) {
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(names,mode);
+      let result;
+      tx.oncomplete=()=>resolve(result);
+      tx.onabort=()=>reject(tx.error||new Error('Operación cancelada'));
+      work(tx,value=>{result=value;});
+    });
+  }
+  function draft() {
+    return run(['caja'],'readonly',(tx,done)=>{
+      const q=tx.objectStore('caja').get('orden');
+      q.onsuccess=()=>done(q.result);
+    });
+  }
+  function saveDraft(order) {
+    return run(['caja'],'readwrite',tx=>tx.objectStore('caja').put(order,'orden'));
+  }
+  function checkout(sale) {
+    return run(['ventas','caja'],'readwrite',(tx,done)=>{
+      const sales=tx.objectStore('ventas');
+      const existing=sales.index('orden').get(sale.orderId);
+      existing.onsuccess=()=>{
+        if (existing.result) { done(existing.result); return; }
+        const add=sales.add(sale);
+        add.onsuccess=()=>done({...sale,id:add.result});
+        tx.objectStore('caja').delete('orden');
+      };
+    });
+  }
+  function byDay(day) {
+    return run(['ventas'],'readonly',(tx,done)=>{
+      const q=tx.objectStore('ventas').index('fecha').getAll(day);
+      q.onsuccess=()=>done(q.result.reverse());
+    });
+  }
+  return {open,draft,saveDraft,checkout,byDay};
+})();

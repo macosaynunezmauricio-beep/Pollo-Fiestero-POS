@@ -1,2 +1,33 @@
-# Pollo-Fiestero-POS
-Punto de ventas del pollo fiestero 
+# Pollo Fiestero POS
+
+Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funcionan sin conexión. Las imágenes del menú son ilustrativas.
+
+## Usar la caja
+
+1. Toca una presentación de pollo, poc-chuc o complemento. Cada toque agrega una unidad. En teléfono, **Ver orden** abre las cantidades y el total.
+2. En **Poc-chuc → Poc-chuc a granel**, escribe el importe. La caja indica los gramos y el precio de referencia. Los pesos se redondean al gramo más próximo.
+3. Toca **Cobrar orden**, registra efectivo, tarjeta o transferencia y guarda la venta para obtener su recibo. En efectivo puedes indicar cuánto entrega el cliente y consultar el cambio. El pago por terminal o banca se hace por separado.
+4. En **Historial**, selecciona la fecha en el calendario para revisar el corte, los recibos, el desglose por método y producto y los volúmenes vendidos. Los pollos se suman por cuartos y el poc-chuc por gramos, incluido el granel.
+
+El borrador y los recibos se guardan en el dispositivo. Cobrar guarda la venta y retira el borrador en una sola transacción. Desinstalar la aplicación o borrar sus datos puede eliminar el historial.
+
+## Reglas de granel
+
+El importe permitido va de $100 a $360 MXN inclusive. Se toma la siguiente presentación del menú que cubre el importe. Los importes exactos de una presentación conservan su peso anunciado.
+
+| Importe solicitado | Presentación de referencia |
+| --- | --- |
+| $100 a $120 | 250 g por $120 ($480/kg) |
+| Mayor a $120 y hasta $205 | 500 g por $205 ($410/kg) |
+| Mayor a $205 y hasta $280 | 750 g por $280 (aprox. $373.33/kg) |
+| Mayor a $280 y hasta $360 | 1 kg por $370 |
+
+Ejemplo: $150 equivalen a 366 g, usando la referencia de medio kilo. El cálculo usa la proporción exacta antes de redondear. El catálogo, las reglas y las pruebas se encuentran en `app/src/main/assets/model.js` y `test/model.test.cjs`.
+
+## Descargar y compilar
+
+En **Releases**, abre la versión de prueba y descarga directamente **Pollo-Fiestero-POS.apk**. También está disponible en **GitHub → Actions → Compilar APK → ejecución terminada → Artifacts → Pollo-Fiestero-POS**. Descarga y descomprime el ZIP para obtener la APK de prueba. Se requiere Android 8 o posterior con Android System WebView actualizado.
+
+Para desarrollo local, abre la raíz en Android Studio, usa JDK 17, Gradle 8.9 y Android SDK 35. Ejecuta `gradle :app:assembleDebug`. Las pruebas de reglas se ejecutan con `node --test test/*.test.cjs`.
+
+La compilación de prueba usa la firma de depuración del entorno. GitHub intenta reutilizarla mediante caché. Para actualizaciones estables en una caja con ventas reales, conserva una clave de firma permanente y una copia de seguridad de los datos.
