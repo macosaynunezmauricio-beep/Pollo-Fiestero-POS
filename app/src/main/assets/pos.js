@@ -8,10 +8,10 @@ const clock=t=>fmtDate(new Date(t),{hour:'2-digit',minute:'2-digit'});
 const newOrder=()=>({id:[Date.now(),Math.random().toString(36).slice(2)].join('-'),items:[]});
 let order=newOrder(),group=0,view='caja',dialog='',method='Efectivo',saving=false,ready=false;
 let selectedDay=Model.businessDay(new Date()), tickets=[],sequence=0,timer;
-function notice(msg){$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2500);}
+function notice(msg){if(modal.open && $('#fileFeedback')){$('#fileFeedback').textContent=msg;return;}$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2500);}
 function modalView(type,title,html){
   dialog=type;
-  body.innerHTML=`<div class="dlgHead"><h2 id="modalTitle">${title}</h2><button class="x" data-close aria-label="Cerrar">×</button></div>${html}`;
+  body.innerHTML=`<div class="dlgHead"><h2 id="modalTitle">${title}</h2><button class="x" data-close aria-label="Cerrar">×</button></div>${html}<p id="fileFeedback" class="fileFeedback" role="status"></p>`;
   modal.setAttribute('aria-labelledby','modalTitle');
   if (!modal.open) modal.showModal();
 }
@@ -102,19 +102,74 @@ async function finish(){
   }catch{notice('No se pudo guardar la venta. La orden sigue abierta.');$('#finish').disabled=false;}
   finally{saving=false;}
 }
+let periodMode='week',trendAnchor=selectedDay,shownRange,shownPoints=[],receiptSale;
+let busyFile=false;
+function trendPanel(range,points){
+  const amount=points.reduce((sum,p)=>sum+(p.total||0),0);
+  const canAdvance=range.last<Model.businessDay(new Date());
+  const labels={week:'Semana',month:'Mes',year:'Año'};
+  const rows=points.filter(p=>p.total!==null).map(p=>`<div class="row"><span>${p.label}</span><b>${money(p.total)}</b></div>`).join('');
+  return `<section class="panel trend"><h2>Evolución de ventas</h2>
+    <div class="tabs">${Object.entries(labels).map(([k,v])=>`<button class="tab ${k===range.mode?'active':''}" data-period="${k}" aria-pressed="${k===range.mode}">${v}</button>`).join('')}</div>
+    <div class="periodNav"><button class="step" data-move="-1" aria-label="Periodo anterior">‹</button><b>${Reports.heading(range)}</b><button class="step" data-move="1" aria-label="Periodo siguiente" ${canAdvance?'':'disabled'}>›</button></div>
+    <div class="trendTotal"><strong>${money(amount)}</strong> <small>MXN en el periodo</small></div>
+    ${Reports.chart(points,money,range.mode)}<div id="pointValue" role="status">Toca la gráfica para ver el importe.</div>
+    <details><summary>Ver importes por ${range.mode==='year'?'mes':'día'}</summary>${rows||'<p class="hint">Periodo futuro.</p>'}</details></section>`;
+}
+function exportDialog(){
+  modalView('export','Exportar a Excel',`<p class="hint">El archivo incluye resumen diario, ventas por folio y detalle por producto.</p>
+    <div class="fileActions"><button class="secondary" data-excel="day">Día del corte · ${selectedDay}</button>
+    <button class="secondary" data-excel="period">Periodo de la gráfica · ${Reports.heading(shownRange)}</button>
+    <button class="primary" data-excel="all">Todo el historial</button></div>`);
+}
+async function makeFile(button,generator){
+  if(busyFile)return;
+  busyFile=true;button.disabled=true;
+  if($('#fileFeedback'))$('#fileFeedback').textContent='';
+  try{await generator();}
+  catch(e){notice(e.message||'No se pudo generar el archivo.');}
+  finally{busyFile=false;button.disabled=false;}
+}
+async function exportExcel(scope){
+  const range=scope==='day'?{first:selectedDay,last:selectedDay}:scope==='period'?shownRange:{};
+  const sales=await Storage.range(range.first,range.last);
+  if(!sales.length){notice('No hay ventas en el intervalo elegido.');return;}
+  const name='Ventas-Pollo-Fiestero-'+(range.first?(range.first===range.last?range.first:range.first+'_'+range.last):'historial');
+  await outputFile(await Workbook.create(sales),name+'.xlsx');
+}
+async function exportReceipt(type,share){
+  const t=receiptSale;
+  const file=type==='pdf'?await Receipts.pdf(t):await Receipts.png(t);
+  await outputFile(file,`Pollo-Fiestero-${t.day}-Folio-${Receipts.folio(t)}.${type}`,share);
+}
+function showPoint(event){
+  const chart=event.target.closest('.salesChart');
+  if(!chart||!shownPoints.length)return;
+  const point=chart.createSVGPoint();
+  point.x=event.clientX;point.y=event.clientY;
+  const local=point.matrixTransform(chart.getScreenCTM().inverse());
+  const i=Math.max(0,Math.min(shownPoints.length-1,Math.round((local.x-65)/(540-65-19)*(shownPoints.length-1))));
+  const p=shownPoints[i];
+  $('#pointValue').textContent=p.label+' · '+(p.total===null?'Periodo futuro':money(p.total));
+}
+document.addEventListener('click',showPoint);
 function receipt(t,fresh){
-  modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${fullDate(new Date(t.time))} · ${clock(t.time)}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div><div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
+  receiptSale=t;
+  modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${Receipts.address}<br>${Receipts.city}<br>${Receipts.dateTime(t)}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div><div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><p class="hint">Recibo sin valor fiscal</p><div class="fileActions receiptFiles"><button class="secondary" data-receipt="png">Descargar imagen</button><button class="secondary" data-receipt="pdf">Descargar PDF</button><button class="secondary" data-receipt="share">Compartir imagen</button></div><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
 }
 async function history(){
   switchView('historial');
   const request=++sequence;
   try{
-    const list=await Storage.byDay(selectedDay);
+    const range=Reports.period(trendAnchor,periodMode);
+    const [list,periodSales]=await Promise.all([Storage.byDay(selectedDay),Storage.range(range.first,range.last)]);
     if(request!==sequence||view!=='historial')return;
     tickets=list;
+    shownRange=range;
+    shownPoints=Reports.series(range,periodSales,Model.businessDay(new Date()));
     const report=Model.summarize(list);
     const kg=new Intl.NumberFormat('es-MX',{maximumFractionDigits:3}).format(report.grams/1000);
-    main.innerHTML=`<section class="history"><div class="date">El Pollo Fiestero</div><h1>Historial de ventas</h1><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas del día</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small></div><div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${Object.entries(report.products).map(([name,v])=>`<div class="row"><span>${v.qty} × ${name}</span><b>${money(v.total)}</b></div>`).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section></section>`;
+    main.innerHTML=`<section class="history"><div class="date">El Pollo Fiestero</div><h1>Historial de ventas</h1><button class="secondary excelButton" id="openExport">Exportar a Excel</button>${trendPanel(range,shownPoints)}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas del día</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small></div><div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${Object.entries(report.products).map(([name,v])=>`<div class="row"><span>${v.qty} × ${name}</span><b>${money(v.total)}</b></div>`).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section></section>`;
   }catch{notice('No se pudo leer el historial.');}
 }
 document.addEventListener('click',e=>{
@@ -122,7 +177,7 @@ document.addEventListener('click',e=>{
   if(!b||!ready||saving)return;
   const d=b.dataset;
   if(b.id==='navCaja')catalog();
-  else if(b.id==='navHist'){selectedDay=Model.businessDay(new Date());history();}
+  else if(b.id==='navHist'){selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
   else if(d.group!==undefined){group=Number(d.group);catalog();}
   else if(d.product==='granel')bulkDialog();
   else if(d.product)change(Model.products.find(p=>p.id===d.product),1);
@@ -133,7 +188,12 @@ document.addEventListener('click',e=>{
   else if(d.close!==undefined)close();
   else if(b.id==='addBulk'){const p=Model.bulk(cents($('#bulkAmount').value));if(p){close();change(p,1);}}
   else if(b.id==='finish')finish();
-  else if(b.id==='today'){selectedDay=Model.businessDay(new Date());history();}
+  else if(b.id==='today'){selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
+  else if(d.period){periodMode=d.period;history();}
+  else if(d.move){trendAnchor=Reports.adjacent(shownRange,Number(d.move));history();}
+  else if(b.id==='openExport')exportDialog();
+  else if(d.excel)makeFile(b,()=>exportExcel(d.excel));
+  else if(d.receipt)makeFile(b,()=>exportReceipt(d.receipt==='pdf'?'pdf':'png',d.receipt==='share'));
   else if(d.ticket)receipt(tickets.find(t=>t.id===Number(d.ticket)),false);
 });
 document.addEventListener('input',e=>{
@@ -144,7 +204,7 @@ document.addEventListener('input',e=>{
     $('#change').textContent=cash.valid?'Cambio '+money(cash.change):'Revisa el efectivo recibido.';
   }
 });
-document.addEventListener('change',e=>{if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;history();}});
+document.addEventListener('change',e=>{if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;trendAnchor=selectedDay;history();}});
 window.posBack=()=>{
   if(modal.open){close();return true;}
   if(view==='historial'){catalog();return true;}
@@ -154,4 +214,5 @@ window.posBack=()=>{
   try{await Storage.open();order=await Storage.draft()||newOrder();ready=true;catalog();}
   catch{main.innerHTML='<h1>Caja sin acceso a datos</h1><p>Cierra y vuelve a abrir la aplicación para intentar recuperar la caja.</p>';}
 })();
+
 

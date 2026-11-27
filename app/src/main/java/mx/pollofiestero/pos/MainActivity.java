@@ -1,6 +1,7 @@
 package mx.pollofiestero.pos;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -14,6 +15,7 @@ import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private WebView caja;
+    private ExportFiles exports;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -48,8 +50,20 @@ public final class MainActivity extends Activity {
         });
         getWindow().setStatusBarColor(0xff33271e);
         getWindow().setNavigationBarColor(0xff33271e);
+        exports = new ExportFiles(this, state);
+        caja.addJavascriptInterface(exports, "Archivos");
         setContentView(caja);
         caja.loadUrl("https://caja.invalid/index.html");
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        exports.persist(state);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == ExportFiles.SAVE) exports.onResult(result, data);
     }
 
     @Override public void onBackPressed() {

@@ -50,5 +50,13 @@ const Storage = (() => {
       q.onsuccess=()=>done(q.result.reverse());
     });
   }
-  return {open,draft,saveDraft,checkout,byDay};
+  function range(first,last) {
+    return run(['ventas'],'readonly',(tx,done)=>{
+      const index=tx.objectStore('ventas').index('fecha');
+      const key=first && last ? IDBKeyRange.bound(first,last) : undefined;
+      const query=index.getAll(key);
+      query.onsuccess=()=>done(query.result);
+    });
+  }
+  return {open,draft,saveDraft,checkout,byDay,range};
 })();

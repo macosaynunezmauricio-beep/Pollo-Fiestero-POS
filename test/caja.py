@@ -1,5 +1,10 @@
 from playwright.sync_api import sync_playwright
 from os import environ
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from openpyxl import load_workbook
+from pypdf import PdfReader
+from PIL import Image
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=environ.get('CHROME_BIN'),args=['--no-sandbox'])
  page=browser.new_page(viewport={'width':390,'height':800},locale='es-MX')
@@ -41,6 +46,42 @@ with sync_playwright() as p:
  assert '0.366 kg' in page.locator('.stats').inner_text()
  page.locator('.ticket').last.click()
  assert 'folio 0001' in page.locator('#modalBody').inner_text().lower()
+ assert 'Calle 59 entre 14 y 16' in page.locator('#modalBody').inner_text()
+ with TemporaryDirectory() as folder:
+  for ext in ['png','pdf']:
+   with page.expect_download() as d:
+    page.locator('[data-receipt="'+ext+'"]').click()
+   path=Path(folder)/d.value.suggested_filename
+   d.value.save_as(path)
+   if ext=='png':
+    with Image.open(path) as image:
+     assert image.format=='PNG' and image.width>=440
+   else:
+    text=PdfReader(path).pages[0].extract_text()
+    assert 'El Pollo Fiestero' in text and '366 g' in text and '$335' in text
+    assert 'Mérida, Yucatán' in text and 'Colonia Esperanza' in text
+ page.locator('.x').click()
+ for mode in ['month','year','week']:
+  page.locator('[data-period="'+mode+'"]').click()
+  page.locator('[data-period="'+mode+'"][aria-pressed="true"]').wait_for()
+  assert '$385' in page.locator('.trendTotal').inner_text()
+ page.locator('[data-move="-1"]').click()
+ page.wait_for_function("document.querySelector('.trendTotal strong').textContent === '$0'")
+ page.locator('[data-move="1"]').click()
+ page.wait_for_function("document.querySelector('.trendTotal strong').textContent === '$385'")
+ page.locator('#openExport').click()
+ with TemporaryDirectory() as folder:
+  with page.expect_download() as d:
+   page.locator('[data-excel="all"]').click()
+  path=Path(folder)/d.value.suggested_filename
+  d.value.save_as(path)
+  wb=load_workbook(path)
+  summary,sales,items=wb.worksheets
+  assert wb.sheetnames==['Resumen diario','Ventas','Detalle por producto']
+  assert summary.max_row==2 and sales.max_row==4 and items.max_row==5
+  assert [summary.cell(2,i).value for i in range(2,13)]==[3,1,185,0.366,150,2,50,335,25,25,385]
+  assert summary['A2'].is_date and sales['B2'].is_date and items.auto_filter.ref
+  assert items['F3'].value=='Poc-chuc a granel' and items['L3'].value==150
  page.locator('.x').click()
  page.locator('#day').fill('2020-01-01')
  page.get_by_text('Este día aún no tiene ventas registradas.').wait_for()

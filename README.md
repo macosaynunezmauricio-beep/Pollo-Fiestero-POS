@@ -11,6 +11,14 @@ Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funci
 
 El borrador y los recibos se guardan en el dispositivo. Cobrar guarda la venta y retira el borrador en una sola transacción. Desinstalar la aplicación o borrar sus datos puede eliminar el historial.
 
+## Gráfica, Excel y recibos
+
+En **Historial**, la gráfica muestra ingresos en pesos. La semana va de lunes a domingo, el mes muestra días y el año muestra meses. Usa las flechas para comparar periodos y toca la línea o abre el desglose para leer el importe exacto. Un día transcurrido sin ventas vale cero. Los días futuros quedan pendientes.
+
+En **Exportar a Excel** elige el día del corte, el periodo de la gráfica o todo el historial. El libro XLSX contiene **Resumen diario**, **Ventas** y **Detalle por producto**. Los pesos, cantidades, fechas y horas son valores de hoja de cálculo. La venta a granel conserva sus kilogramos registrados.
+
+Desde cualquier recibo (también desde un folio antiguo) puedes guardar una imagen PNG, generar un PDF con texto o compartir la imagen mediante el selector de Android. Los archivos se generan sin conexión. Elige una carpeta en el selector de documentos para conservar una copia fuera de la app.
+
 ## Reglas de granel
 
 El importe permitido va de $100 a $360 MXN inclusive. Se toma la siguiente presentación del menú que cubre el importe. Los importes exactos de una presentación conservan su peso anunciado.
