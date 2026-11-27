@@ -21,12 +21,23 @@ const Model = (() => {
   }));
   function bulk(cents) {
     if (!Number.isSafeInteger(cents) || cents<10000 || cents>36000) return null;
-    const fixed = products.filter(p=>p.group===1);
-    // A named portion always delivers exactly its menu weight.
-    const reference = fixed.find(p=>cents<=p.price) || fixed[fixed.length-1];
+    // Solo las tres presentaciones menores sirven de referencia para el granel.
+    // Arriba de $280 se conserva la tarifa de ¾ kg; $370 es para el kilo entero.
+    const bands = ['pc250','pc500','pc750'].map(id=>products.find(p=>p.id===id));
+    const reference = bands.find(p=>cents<=p.price) || bands[2];
     return {id:'granel-'+cents,name:'Poc-chuc a granel',image:'granel',group:1,
       price:cents,quarters:0,grams:Math.round(cents*reference.grams/reference.price),
       rate:reference.price*1000/reference.grams};
+  }
+  function refreshBulkDraft(order) {
+    let changed=false;
+    const items=order.items.map(line=>{
+      const updated=line.id.startsWith('granel-')?bulk(line.price):null;
+      if(!updated||updated.grams===line.grams&&updated.rate===line.rate)return line;
+      changed=true;
+      return {...line,grams:updated.grams,rate:updated.rate};
+    });
+    return changed?{...order,items}:order;
   }
   function total(items) { return items.reduce((sum,p)=>sum+p.price*p.qty,0); }
   function summarize(sales) {
@@ -50,6 +61,6 @@ const Model = (() => {
     const value=t=>parts.find(p=>p.type===t).value;
     return [value('year'),value('month'),value('day')].join('-');
   }
-  return {products,groups,methods,bulk,total,summarize,businessDay};
+  return {products,groups,methods,bulk,refreshBulkDraft,total,summarize,businessDay};
 })();
 if (typeof module!=='undefined') module.exports=Model;

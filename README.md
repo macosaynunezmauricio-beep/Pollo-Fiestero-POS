@@ -21,14 +21,13 @@ Desde cualquier recibo (también desde un folio antiguo) puedes guardar una imag
 
 ## Reglas de granel
 
-El importe permitido va de $100 a $360 MXN inclusive. Se toma la siguiente presentación del menú que cubre el importe. Los importes exactos de una presentación conservan su peso anunciado.
+El importe permitido va de $100 a $360 MXN inclusive. Los tramos toman como referencia el cuarto, el medio y los tres cuartos. El tramo de tres cuartos continúa por arriba de $280. La tarifa de $370/kg se aplica solo al kilo entero del menú. Los importes exactos de una presentación conservan su peso anunciado.
 
 | Importe solicitado | Presentación de referencia |
 | --- | --- |
 | $100 a $120 | 250 g por $120 ($480/kg) |
 | Mayor a $120 y hasta $205 | 500 g por $205 ($410/kg) |
-| Mayor a $205 y hasta $280 | 750 g por $280 (aprox. $373.33/kg) |
-| Mayor a $280 y hasta $360 | 1 kg por $370 |
+| Mayor a $205 y hasta $360 | 750 g por $280 (aprox. $373.33/kg) |
 
 Ejemplo: $150 equivalen a 366 g, usando la referencia de medio kilo. El cálculo usa la proporción exacta antes de redondear. El catálogo, las reglas y las pruebas se encuentran en `app/src/main/assets/model.js` y `test/model.test.cjs`.
 

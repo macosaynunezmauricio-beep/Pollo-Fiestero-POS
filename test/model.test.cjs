@@ -1,12 +1,25 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {products,bulk,total,summarize,businessDay}=require('../app/src/main/assets/model.js');
+const {products,bulk,refreshBulkDraft,total,summarize,businessDay}=require('../app/src/main/assets/model.js');
 test('granel por importe, límites, porciones exactas y fracciones',()=>{
-  for(const [cents,grams] of [[10000,208],[11999,250],[12000,250],[12001,293],[15000,366],[20500,500],[20501,549],[28000,750],[28001,757],[36000,973]]){
+  for(const [cents,grams,reference] of [[10000,208,48000],[11999,250,48000],[12000,250,48000],[12001,293,41000],[15000,366,41000],[20500,500,41000],[20501,549,112000/3],[25000,670,112000/3],[28000,750,112000/3],[28001,750,112000/3],[30000,804,112000/3],[36000,964,112000/3]]){
     assert.equal(bulk(cents).grams,grams);
     assert.equal(bulk(cents).price,cents);
+    assert.ok(Math.abs(bulk(cents).rate-reference)<1e-8);
   }
-  for(const cents of [9999,36001,10000.5,NaN])assert.equal(bulk(cents),null);
+  for(const cents of [9999,36001,37000,10000.5,NaN])assert.equal(bulk(cents),null);
+  assert.equal(products.find(p=>p.id==='pc1000').price,37000);
+});
+test('recalcula solo el borrador sin modificar su importe, cantidad ni objeto previo',()=>{
+  const line={...bulk(36000),grams:973,rate:37000,qty:2};
+  const original={id:'pendiente',items:[line]};
+  const current=refreshBulkDraft(original);
+  assert.equal(current.id,original.id);
+  assert.equal(current.items[0].qty,2);
+  assert.equal(current.items[0].grams,964);
+  assert.equal(original.items[0].grams,973);
+  assert.equal(total(current.items),72000);
+  assert.equal(refreshBulkDraft(current),current);
 });
 test('un pollo y medio kilo cuestan $390',()=>{
   assert.equal(total(['entero','pc500'].map(key=>({...products.find(p=>p.id===key),qty:1}))),39000);

@@ -14,6 +14,11 @@ with sync_playwright() as p:
  page.get_by_role('button',name='Pollo entero').click()
  page.get_by_role('button',name='Poc-chuc',exact=True).click()
  page.get_by_role('button',name='Poc-chuc a granel').click()
+ for amount,weight,rate in [('100','208 g','$480'),('205','500 g','$410'),('205.01','549 g','$373.33'),('280','750 g','$373.33'),('300','804 g','$373.33'),('360','964 g','$373.33')]:
+  page.locator('#bulkAmount').fill(amount)
+  assert f'{weight} · Referencia {rate} por kg' == page.locator('#bulkHint').inner_text()
+ page.locator('#bulkAmount').fill('370')
+ assert page.locator('#addBulk').is_disabled()
  page.locator('#bulkAmount').fill('150')
  assert '366 g' in page.locator('#bulkHint').inner_text()
  page.locator('#addBulk').click()
