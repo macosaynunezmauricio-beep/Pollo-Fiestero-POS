@@ -8,11 +8,11 @@ const activity='mx.pollofiestero.pos.MainActivity';
 const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 
 async function withCaja(pkg, action){
-  adb('shell','am','start','-n',pkg+'/'+activity);
+  adb('shell','am','start','-W','-n',pkg+'/'+activity);
   let port;
   try{
     for(let attempt=0;attempt<45;attempt++){
-      const pid=adb('shell','pidof',pkg);
+      const pid=adb('shell','pidof',pkg,'||','true');
       if(pid && adb('shell','cat','/proc/net/unix').includes('webview_devtools_remote_'+pid)){
         port=adb('forward','tcp:0','localabstract:webview_devtools_remote_'+pid);
         break;

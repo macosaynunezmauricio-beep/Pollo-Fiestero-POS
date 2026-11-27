@@ -1,4 +1,7 @@
 """Upgrade the previous APK and verify the Android file and share pickers on an emulator."""
+import json
+import urllib.request
+from websocket import create_connection
 import re
 import subprocess
 import time
@@ -8,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 from openpyxl import load_workbook
 from PIL import Image
-from playwright.sync_api import sync_playwright
+
 from pypdf import PdfReader
 
 PACKAGE = 'mx.pollofiestero.pos'
@@ -16,21 +19,55 @@ PACKAGE = 'mx.pollofiestero.pos'
 def adb(*args):
     return subprocess.check_output(['adb', *args], text=True).strip()
 
-def start(p, package=PACKAGE):
-    adb('shell', 'am', 'start', '-n', package+'/mx.pollofiestero.pos.MainActivity')
-    for _ in range(45):
-        pid = adb('shell','pidof',package)
-        sockets = adb('shell','cat','/proc/net/unix')
-        if pid and 'webview_devtools_remote_'+pid in sockets:
+class Page:
+    def __init__(self,url):
+        self.ws=create_connection(url,timeout=20,suppress_origin=True)
+        self.id=0
+
+    def evaluate(self,js):
+        self.id+=1
+        self.ws.send(json.dumps({'id':self.id,'method':'Runtime.evaluate','params':{'expression':js,'returnByValue':True}}))
+        while True:
+            msg=json.loads(self.ws.recv())
+            if msg.get('id')!=self.id:
+                continue
+            result=msg['result']
+            if 'exceptionDetails' in result:
+                raise RuntimeError(result['exceptionDetails'])
+            return result['result'].get('value')
+
+    def wait(self,expr):
+        for _ in range(90):
+            if self.evaluate(expr):
+                return
+            time.sleep(.5)
+        raise AssertionError('No apareció '+expr+' · '+str(self.evaluate('document.body.innerText')))
+
+    def click(self,selector):
+        el='document.querySelector('+json.dumps(selector)+')'
+        self.wait(el+' && !'+el+'.disabled')
+        self.evaluate(el+'.click()')
+
+def start(package=PACKAGE):
+    adb('shell','am','start','-W','-n',package+'/mx.pollofiestero.pos.MainActivity')
+    for _ in range(60):
+        pid=adb('shell','pidof',package,'||','true')
+        if pid and 'webview_devtools_remote_'+pid in adb('shell','cat','/proc/net/unix'):
             break
         time.sleep(1)
     else:
-        raise AssertionError('No se abrió la caja en el emulador.')
+        raise AssertionError('No se abrió la caja en el emulador: '+package)
     adb('forward','tcp:9222','localabstract:webview_devtools_remote_'+pid)
-    browser = p.chromium.connect_over_cdp('http://localhost:9222')
-    page = browser.contexts[0].pages[0]
-    page.locator('[data-product="entero"]').wait_for(timeout=45000)
-    return page
+    for _ in range(45):
+        with urllib.request.urlopen('http://localhost:9222/json/list') as response:
+            targets=json.load(response)
+        target=next((t for t in targets if t.get('url')=='https://caja.invalid/index.html'),None)
+        if target:
+            page=Page(target['webSocketDebuggerUrl'])
+            page.wait("""document.querySelector('[data-product="entero"]') !== null""")
+            return page
+        time.sleep(1)
+    raise AssertionError('No se abrió el catálogo en '+package)
 
 def press_save():
     for _ in range(20):
@@ -57,26 +94,29 @@ def collect(folder,extension):
         time.sleep(.5)
     raise AssertionError('Falta el archivo .'+extension)
 
-with sync_playwright() as p, TemporaryDirectory() as out:
+with TemporaryDirectory() as out:
     adb('install','-r','/tmp/pos-anterior/Pollo-Fiestero-POS.apk')
-    page=start(p)
-    page.locator('[data-product="entero"]').click()
-    if page.locator('.mobileBag').is_visible():
-        page.locator('.mobileBag').click()
-    page.locator('[data-pay]:visible').click()
-    page.locator('#finish').click()
-    page.get_by_role('heading',name='Venta guardada').wait_for()
+    page=start()
+    page.click('[data-product="entero"]')
+    if page.evaluate("getComputedStyle(document.querySelector('.mobileBag')).display!=='none'"):
+        page.click('.mobileBag')
+        page.click('#modalBody [data-pay]')
+    else:
+        page.click('.bag [data-pay]')
+    page.click('#finish')
+    page.wait("document.getElementById('modalTitle')?.textContent==='Venta guardada'")
+    page.ws.close()
     adb('shell','am','force-stop',PACKAGE)
     adb('install','-r','app/build/outputs/apk/debug/app-debug.apk')
-    page=start(p,PACKAGE+'.caja')
+    page=start(PACKAGE+'.caja')
     for expected in ['Ventas copiadas: 1','Ya presentes: 1']:
         copied=subprocess.check_output(['node','tools/copiar-ventas.mjs'],text=True)
         assert expected in copied, copied
-    page.locator('#navHist').click()
-    page.locator('.ticket').first.click()
-    assert 'Folio 0001'.lower() in page.locator('#modalBody').inner_text().lower()
+    page.click('#navHist')
+    page.click('.ticket')
+    assert 'Folio 0001'.lower() in page.evaluate("document.querySelector('#modalBody').innerText").lower()
     for ext in ['png','pdf']:
-        page.locator('[data-receipt="'+ext+'"]').click()
+        page.click('[data-receipt="'+ext+'"]')
         press_save()
         file=collect(out,ext)
         if ext=='png':
@@ -84,7 +124,7 @@ with sync_playwright() as p, TemporaryDirectory() as out:
                 image.verify()
         else:
             assert '$185' in PdfReader(file).pages[0].extract_text()
-    page.locator('[data-receipt="share"]').click()
+    page.click('[data-receipt="share"]')
     for _ in range(40):
         resumed=adb('shell','dumpsys','activity','activities')
         if any('ChooserActivity' in line and 'Resumed' in line for line in resumed.splitlines()):
@@ -93,9 +133,9 @@ with sync_playwright() as p, TemporaryDirectory() as out:
     else:
         raise AssertionError('No se abrió el selector para compartir el recibo.')
     adb('shell','input','keyevent','4')
-    page.locator('.x').click()
-    page.locator('#openExport').click()
-    page.locator('[data-excel="all"]').click()
+    page.click('.x')
+    page.click('#openExport')
+    page.click('[data-excel="all"]')
     press_save()
     workbook=load_workbook(collect(out,'xlsx'))
     assert workbook['Resumen diario']['L2'].value==185
