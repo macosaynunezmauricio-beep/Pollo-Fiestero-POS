@@ -12,7 +12,7 @@ function orderStatus(t){
 }
 function orderButton(t){
   return '<button class="ticket orderTicket" data-ticket="'+t.id+'"><span><b>Folio '+folio(t)
-    +'</b><small>'+t.day+' · '+clock(t.time)+'</small>'+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
+    +'</b><small>'+t.day+' · '+clock(t.time)+'</small>'+customerOrderName(t)+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
 }
 async function orders(){
   switchView('pedidos');
@@ -56,7 +56,7 @@ function orderDetail(t){
   const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
   const btn=(action,label,style='secondary')=>'<button class="'+style+'" data-order-action="'+action+'">'+label+'</button>';
   modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">'+htmlText(Receipts.dateTime(t))
-    +(paid?' · '+t.method:'')+'</p><div class="receipt">'+orderItems(t)+'</div><div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
+    +(paid?' · '+t.method:'')+'</p>'+customerOrderDetails(t)+'<div class="receipt">'+orderItems(t)+'</div><div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'
       +(stage==='active'?btn('ready','Marcar como listo','primary'):stage==='ready'?btn('delivered','Marcar como entregado','primary'):'')
       +(!paid?btn('pay','Registrar cobro'):'')

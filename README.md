@@ -56,3 +56,18 @@ El programa copia recibos directamente entre las dos cajas del mismo teléfono. 
 ### Cobro rápido (1.3.0)
 
 En celular, toca el total **Cobrar**. En una sola pantalla puedes revisar cantidades, elegir método, calcular cambio y confirmar. **Confirmar cobro** deja el pedido para preparar; **Cobrar y marcar entregado** es solo para cuando el cliente ya se llevó su pedido en mostrador. **Guardar sin cobrar** registra el pedido pendiente. Después de guardar vuelves a Caja de inmediato y puedes abrir el último recibo o pedido desde el aviso. En Pedidos, **Por cobrar** es un filtro que incluye entregas pendientes de pago sin duplicar filas en pantalla.
+
+### Cartera de clientes
+
+En **Clientes** puedes registrar nombre, celular mexicano de 10 dígitos y, si
+se necesita, dirección. Puedes buscar por nombre o número, editar la ficha o
+eliminarla sin tocar las ventas. El celular evita duplicados, con o sin +52.
+Durante el cobro, **Agregar cliente (opcional)** permite elegir una ficha o
+darla de alta en el momento. La orden guarda solo el identificador de la ficha:
+el detalle del pedido muestra los datos vigentes, no una copia de la dirección
+de esa fecha. Los datos personales no se incluyen en los recibos ni en Excel.
+
+La cartera es local a esta instalación. A partir de esta edición la APK
+desactiva el respaldo en la nube de Android para la app; el Excel sigue
+disponible como copia de los reportes de ventas, no como respaldo de la cartera.
+No borres los datos ni desinstales la app al actualizar.

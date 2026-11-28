@@ -16,11 +16,11 @@ function modalView(type,title,html){
   if (!modal.open) modal.showModal();
 }
 function close(){if(saving)return;modal.close();dialog='';}
-modal.addEventListener('cancel',e=>{if(saving)e.preventDefault();});
+modal.addEventListener('cancel',e=>{if(saving||backFromCustomerDialog())e.preventDefault();});
 modal.addEventListener('close',()=>{dialog='';});
 function switchView(label){
   view=label;
-  for(const [sel,value] of [['#navCaja','caja'],['#navHist','historial'],['#navOrders','pedidos']]){
+  for(const [sel,value] of [['#navCaja','caja'],['#navHist','historial'],['#navOrders','pedidos'],['#navCustomers','clientes']]){
     const btn=$(sel);
     if(label===value)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
   }
@@ -57,11 +57,7 @@ function refreshCart(){
 }
 // Serializing writes keeps taps, draft persistence and checkout in the same order.
 let pending=Promise.resolve();
-function change(p,delta){
-  if(saving||!ready)return;
-  const row=order.items.find(i=>i.id===p.id);
-  if(row)row.qty+=delta;else if(delta>0)order.items.push({...p,qty:1});
-  order.items=order.items.filter(i=>i.qty>0);
+function persistDraft(){
   const snapshot=JSON.parse(JSON.stringify(order));
   document.body.dataset.draft='pending';
   const write=pending.then(()=>Storage.saveDraft(snapshot));
@@ -69,6 +65,14 @@ function change(p,delta){
     if (pending===latest) document.body.dataset.draft='saved';
   }).catch(()=>{document.body.dataset.draft='error';notice('No se pudo guardar la orden en curso.');});
   const latest=pending;
+  return write;
+}
+function change(p,delta){
+  if(saving||!ready||!p)return;
+  const row=order.items.find(i=>i.id===p.id);
+  if(row)row.qty+=delta;else if(delta>0)order.items.push({...p,qty:1});
+  order.items=order.items.filter(i=>i.qty>0);
+  persistDraft();
   refreshCart();
 }
 function cents(input){
@@ -88,7 +92,7 @@ function bulkHint(){
 function payDialog(received=''){
   const amount=money(Model.total(order.items));
   modalView('payment','Revisar y cobrar',`${cartLines(true)}<div class="sum"><span>Total</span><b>${amount}</b></div>
-    <h3>Forma de pago</h3><div class="methods">${Model.methods.map(m=>`<button data-method="${m}" aria-pressed="${m===method}" class="method ${m===method?'active':''}">${m}</button>`).join('')}</div>
+    ${customerCheckout()}<h3>Forma de pago</h3><div class="methods">${Model.methods.map(m=>`<button data-method="${m}" aria-pressed="${m===method}" class="method ${m===method?'active':''}">${m}</button>`).join('')}</div>
     ${method==='Efectivo'?'<label class="field checkoutCash">Efectivo recibido (opcional)<input id="received" inputmode="decimal" placeholder="Pago exacto"></label><p class="hint" id="change"></p>':''}
     <div class="fileActions"><button class="primary" id="finish">Confirmar cobro · ${amount}</button><button class="secondary" data-counter>Cobrar y marcar entregado</button><button class="quiet" data-hold>Guardar sin cobrar</button></div>`);
   if($('#received'))$('#received').value=received;
@@ -113,6 +117,7 @@ async function finish(payNow,delivered=false){
   saving=true;const buttons=[...body.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
   const date=new Date();
   const sale={orderId:order.id,items:JSON.parse(JSON.stringify(order.items)),time:date.toISOString(),day:Model.businessDay(date),total:Model.total(order.items),method:payNow?method:null};
+  if(customerById(order.customerId))sale.customerId=order.customerId;
   if(payNow&&method==='Efectivo'){sale.received=cash.received;sale.change=cash.change;}
   try{
     await pending;
@@ -207,6 +212,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!b||!ready||saving)return;
   const d=b.dataset;
+  if(handleCustomerClick(b))return;
   if(b.id==='navCaja')catalog();
   else if(b.id==='navOrders')orders();
   else if(b.id==='navHist'){selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
@@ -215,7 +221,7 @@ document.addEventListener('click',e=>{
   else if(d.product)change(Model.products.find(p=>p.id===d.product),1);
   else if(d.delta)change(order.items.find(p=>p.id===d.id),Number(d.delta));
   else if(d.pay!==undefined&&count()){method='Efectivo';payDialog();}
-  else if(d.method){method=d.method;payDialog();}
+  else if(d.method&&method!==d.method){method=d.method;payDialog();}
   else if(d.close!==undefined)close();
   else if(b.id==='addBulk'){const p=Model.bulk(cents($('#bulkAmount').value));if(p){close();change(p,1);}}
   else if(d.hold!==undefined)finish(false);
@@ -250,6 +256,7 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('input',e=>{
+  if(e.target.id==='customerSearch'||e.target.id==='pickCustomerSearch')renderCustomerMatches(e.target);
   if(e.target.id==='bulkAmount')bulkHint();
   if(e.target.id==='received'){
     if(dialog==='payment'){refreshPayment();return;}
@@ -260,14 +267,14 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;trendAnchor=selectedDay;history();}});
 window.posBack=()=>{
-  if(modal.open){close();return true;}
+  if(modal.open){if(!saving&&!backFromCustomerDialog())close();return true;}
   if(view!=='caja'){catalog();return true;}
   return false;
 };
 (async()=>{
   try{
     await Storage.open();
-    const saved=await Storage.draft()||newOrder();
+    const [saved]=await Promise.all([Storage.draft().then(x=>x||newOrder()),loadCustomers()]);
     order=Model.refreshBulkDraft(saved);
     if(order!==saved)await Storage.saveDraft(order);
     ready=true;catalog();

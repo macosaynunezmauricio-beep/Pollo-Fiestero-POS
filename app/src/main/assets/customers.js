@@ -1,0 +1,140 @@
+'use strict';
+let clientRows=[],clientSearch='',pickSearch='',cashBeforePicker='';
+const customerById=id=>clientRows.find(c=>c.id===id);
+const searchKey=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+function mexicoPhone(input){
+  let digits=input.replace(/[^0-9]/g,'');
+  if(digits.length===12 && digits.startsWith('52'))digits=digits.slice(2);
+  return /^[0-9]{10}$/.test(digits) && /^[0-9+().\s-]+$/.test(input)?digits:null;
+}
+const displayPhone=p=>p.slice(0,3)+' '+p.slice(3,6)+' '+p.slice(6);
+async function loadCustomers(){
+  clientRows=(await Storage.customers()).sort((a,b)=>a.name.localeCompare(b.name,'es-MX',{sensitivity:'base'})||a.id-b.id);
+}
+function customersView(){
+  switchView('clientes');
+  main.innerHTML='<section class="history"><div class="date">El Pollo Fiestero</div><h1>Cartera de clientes</h1>'
+    +'<button class="primary" data-new-customer>Agregar cliente</button><section class="panel customerPanel">'
+    +'<label class="field" for="customerSearch">Buscar por nombre o celular<input type="search" autocomplete="off" id="customerSearch" maxlength="100" placeholder="Ej. Ana o 999"></label>'
+    +'<div id="customersList"></div></section><p class="hint">Los datos se guardan en este equipo y no salen en recibos ni en Excel. Registra solo lo necesario para atender pedidos.</p></section>';
+  $('#customerSearch').value=clientSearch;
+  renderCustomerMatches($('#customerSearch'));
+}
+function renderCustomerMatches(input){
+  const pick=input.id==='pickCustomerSearch';
+  if(pick)pickSearch=input.value;else clientSearch=input.value;
+  const q=searchKey(input.value.trim()),digits=q.replace(/\D/g,'');
+  const byPhone=digits && /^[0-9+().\s-]+$/.test(q);
+  const matches=clientRows.filter(c=>!q || searchKey(c.name).includes(q) ||
+    (byPhone && (c.phone.includes(digits) || ('52'+c.phone).startsWith(digits))));
+  const list=$(pick?'#pickCustomerList':'#customersList');
+  list.innerHTML=matches.slice(0,100).map(c=>'<button class="ticket customerTicket" data-'+(pick?'select':'edit')+'-customer="'+c.id+'">'
+    +'<span><b>'+htmlText(c.name)+'</b><small>'+displayPhone(c.phone)+'</small>'
+    +(c.address?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</span><strong>'+ (pick?'Elegir':'Editar')+' ›</strong></button>').join('')
+    +(matches.length>100?'<p class="hint">Acota la búsqueda para ver más resultados.</p>':'')
+    +(!matches.length?'<p class="empty">'+(q?'No hay coincidencias.':'Todavía no hay clientes registrados.')+'</p>':'');
+}
+function customerCheckout(){
+  const c=customerById(order.customerId);
+  return '<div class="customerCheckout"><button class="quiet" data-pick-customer>'
+    +(c?'Cliente: '+htmlText(c.name)+' · Cambiar':'+ Agregar cliente (opcional)')+'</button></div>';
+}
+function customerOrderName(t){
+  const c=customerById(t.customerId);
+  return c?'<small>'+htmlText(c.name)+'</small>':'';
+}
+function customerOrderDetails(t){
+  const c=customerById(t.customerId);
+  if(!c)return t.customerId?'<p class="hint">Cliente eliminado de la cartera.</p>':'';
+  return '<section class="clientSummary"><b>'+htmlText(c.name)+'</b><small>'+displayPhone(c.phone)
+    +'</small>'+(c.address?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</section>';
+}
+function customerPicker(keep=false){
+  if(!keep){cashBeforePicker=$('#received')?.value||'';pickSearch='';}
+  modalView('pickCustomer','Elegir cliente',
+    '<label class="field">Buscar por nombre o celular<input type="search" id="pickCustomerSearch" autocomplete="off" maxlength="100" placeholder="Ej. Ana o 999"></label>'
+    +'<div id="pickCustomerList"></div><div class="fileActions">'
+    +'<button class="secondary" data-new-customer="pick">Agregar cliente nuevo</button>'
+    +(customerById(order.customerId)?'<button class="quiet" data-select-customer="0">Quitar cliente del pedido</button>':'')
+    +'<button class="quiet" data-back-pay>Volver al cobro</button></div>');
+  $('#pickCustomerSearch').value=pickSearch;
+  renderCustomerMatches($('#pickCustomerSearch'));
+}
+function editCustomer(c,fromPicker=false){
+  modalView(fromPicker?'newCustomerPicker':'customerForm',c?'Editar cliente':'Nuevo cliente',
+    '<form id="customerForm" data-client-id="'+(c?.id||'')+'">'
+    +'<label class="field">Nombre<input id="clientName" required maxlength="100" autocomplete="off"></label>'
+    +'<label class="field">Celular<input id="clientPhone" type="tel" required maxlength="24" placeholder="10 dígitos, con o sin +52" autocomplete="off"></label>'
+    +'<label class="field">Dirección (opcional)<textarea id="clientAddress" maxlength="300" rows="3" placeholder="Calle, número, colonia y referencias"></textarea></label>'
+    +'<div class="fileActions"><button class="primary" type="submit">Guardar cliente</button>'
+    +(c?'<button class="quiet danger" type="button" data-delete-customer="'+c.id+'">Eliminar cliente</button>':'')
+    +(fromPicker?'<button class="quiet" type="button" data-customer-picker-back>Volver a la búsqueda</button>':'')
+    +'</div></form>');
+  if(c){
+    $('#clientName').value=c.name;$('#clientPhone').value=displayPhone(c.phone);$('#clientAddress').value=c.address;
+  }else if(fromPicker&&pickSearch.trim()){
+    if(/^[+0-9().\s-]+$/.test(pickSearch.trim()))$('#clientPhone').value=pickSearch.trim().slice(0,24);
+    else $('#clientName').value=pickSearch.trim().slice(0,100);
+  }
+}
+async function chooseCustomer(id){
+  if(id&&!customerById(id))return;
+  const previous=order.customerId;
+  if(id)order.customerId=id;else delete order.customerId;
+  saving=true;
+  try{await persistDraft();payDialog(cashBeforePicker);}
+  catch{
+    if(previous)order.customerId=previous;else delete order.customerId;
+    notice('No se pudo asociar el cliente. Intenta otra vez.');
+  }finally{saving=false;}
+}
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='customerForm')return;
+  e.preventDefault();
+  if(saving)return;
+  const name=$('#clientName').value.trim(),phone=mexicoPhone($('#clientPhone').value.trim()),address=$('#clientAddress').value.trim();
+  if(!name){notice('Escribe el nombre del cliente.');return;}
+  if(!phone){notice('Escribe un celular mexicano de 10 dígitos. Puedes incluir +52.');return;}
+  const fromPicker=dialog==='newCustomerPicker',id=Number(e.target.dataset.clientId)||undefined;
+  saving=true;
+  try{
+    const result=await Storage.saveCustomer({name,phone,address},id);
+    if(result.duplicate){notice('Ya hay un cliente con ese celular. Búscalo por su número.');return;}
+    if(result.missing){notice('Ese cliente ya no está en la cartera.');return;}
+    await loadCustomers();
+    if(fromPicker){await chooseCustomer(result.customer.id);return;}
+    modal.close();dialog='';customersView();notice('Cliente guardado.');
+  }catch{notice('No se pudo guardar el cliente.');}
+  finally{saving=false;}
+});
+function confirmCustomerRemoval(c){
+  modalView('deleteCustomer','Eliminar cliente','<p>Se quitarán los datos de <b>'+htmlText(c.name)
+    +'</b> de la cartera y dejarán de aparecer en sus pedidos. Las ventas y los folios se conservan.</p>'
+    +'<div class="fileActions"><button class="secondary danger" data-confirm-delete-customer="'+c.id+'">Eliminar de la cartera</button>'
+    +'<button class="quiet" data-edit-customer="'+c.id+'">Conservar y volver</button></div>');
+}
+async function removeCustomer(id){
+  saving=true;
+  try{await Storage.deleteCustomer(id);await loadCustomers();modal.close();dialog='';customersView();notice('Cliente eliminado.');}
+  catch{notice('No se pudo eliminar el cliente.');}
+  finally{saving=false;}
+}
+function backFromCustomerDialog(){
+  if(dialog==='newCustomerPicker'){customerPicker(true);return true;}
+  if(dialog==='pickCustomer'){payDialog(cashBeforePicker);return true;}
+  return false;
+}
+function handleCustomerClick(b){
+  const d=b.dataset;
+  if(b.id==='navCustomers')customersView();
+  else if(d.pickCustomer!==undefined)customerPicker();
+  else if(d.newCustomer!==undefined)editCustomer(null,d.newCustomer==='pick');
+  else if(d.editCustomer){const c=customerById(Number(d.editCustomer));if(c)editCustomer(c);}
+  else if(d.selectCustomer!==undefined)chooseCustomer(Number(d.selectCustomer));
+  else if(d.backPay!==undefined||d.customerPickerBack!==undefined)backFromCustomerDialog();
+  else if(d.deleteCustomer){const c=customerById(Number(d.deleteCustomer));if(c)confirmCustomerRemoval(c);}
+  else if(d.confirmDeleteCustomer)removeCustomer(Number(d.confirmDeleteCustomer));
+  else if(d.close!==undefined&&backFromCustomerDialog()){}
+  else return false;
+  return true;
+}

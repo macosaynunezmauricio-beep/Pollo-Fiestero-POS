@@ -3,15 +3,21 @@ const Storage = (() => {
   let db;
   function open() {
     return new Promise((resolve,reject)=>{
-      const request=indexedDB.open('pollo-fiestero-pos',1);
-      request.onupgradeneeded=()=>{
-        const store=request.result.createObjectStore('ventas',{keyPath:'id',autoIncrement:true});
-        store.createIndex('fecha','day');
-        store.createIndex('orden','orderId',{unique:true});
-        request.result.createObjectStore('caja');
+      const request=indexedDB.open('pollo-fiestero-pos',2);
+      request.onupgradeneeded=event=>{
+        if(event.oldVersion<1){
+          const store=request.result.createObjectStore('ventas',{keyPath:'id',autoIncrement:true});
+          store.createIndex('fecha','day');
+          store.createIndex('orden','orderId',{unique:true});
+          request.result.createObjectStore('caja');
+        }
+        if(event.oldVersion<2){
+          const clients=request.result.createObjectStore('clientes',{keyPath:'id',autoIncrement:true});
+          clients.createIndex('celular','phone',{unique:true});
+        }
       };
       request.onerror=()=>reject(request.error);
-      request.onsuccess=()=>{db=request.result; resolve();};
+      request.onsuccess=()=>{db=request.result; db.onversionchange=()=>db.close(); resolve();};
     });
   }
   function run(names,mode,work) {
@@ -77,5 +83,34 @@ const Storage = (() => {
       query.onsuccess=()=>done(query.result);
     });
   }
-  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range};
+  function customers() {
+    return run(['clientes'],'readonly',(tx,done)=>{
+      const q=tx.objectStore('clientes').getAll();
+      q.onsuccess=()=>done(q.result);
+    });
+  }
+  function saveCustomer(data,id) {
+    return run(['clientes'],'readwrite',(tx,done)=>{
+      const store=tx.objectStore('clientes');
+      const lookup=store.index('celular').get(data.phone);
+      lookup.onsuccess=()=>{
+        if(lookup.result && lookup.result.id!==id){done({duplicate:true});return;}
+        if(!id){
+          const q=store.add(data);
+          q.onsuccess=()=>done({customer:{...data,id:q.result}});
+        }else{
+          const q=store.get(id);
+          q.onsuccess=()=>{
+            if(!q.result){done({missing:true});return;}
+            const put=store.put({...data,id});
+            put.onsuccess=()=>done({customer:{...data,id}});
+          };
+        }
+      };
+    });
+  }
+  function deleteCustomer(id) {
+    return run(['clientes'],'readwrite',tx=>tx.objectStore('clientes').delete(id));
+  }
+  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,deleteCustomer};
 })();
