@@ -38,7 +38,8 @@ function orderItems(t){
 function describeSnapshot(s){
   if(!s)return '—';
   return Model.orderStages[s.stage]+' · '+(s.method||'Sin cobro')+' · '+money(s.total)+' · '
-    +s.items.map(p=>p.qty+' × '+p.name+(p.id.startsWith('granel-')?' ('+p.grams+' g c/u)':'')).join(', ');
+    +s.items.map(p=>p.qty+' × '+p.name+(p.id.startsWith('granel-')?' ('+p.grams+' g c/u)':'')).join(', ')
+    +(s.delivery&&s.delivery.type==='delivery'&&s.delivery.fee?' · Envío a domicilio — '+(s.delivery.colonia||'Otra colonia')+': '+money(s.delivery.fee):'');
 }
 function orderAudit(t){
   const events=t.audit||[];
@@ -56,7 +57,7 @@ function orderDetail(t){
   const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
   const btn=(action,label,style='secondary')=>'<button class="'+style+'" data-order-action="'+action+'">'+label+'</button>';
   modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">'+htmlText(Receipts.dateTime(t))
-    +(paid?' · '+t.method:'')+'</p>'+customerOrderDetails(t)+'<div class="receipt">'+orderItems(t)+'</div><div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
+    +(paid?' · '+t.method:'')+'</p>'+customerOrderDetails(t)+'<div class="receipt">'+orderItems(t)+'</div>'+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'
       +(stage==='active'?btn('ready','Marcar como listo','primary'):stage==='ready'?btn('delivered','Marcar como entregado','primary'):'')
       +(!paid?btn('pay','Registrar cobro'):'')
@@ -77,7 +78,7 @@ function correctionDialog(t,kind){
     +'<button class="secondary" data-order-action="detail">Volver al pedido</button></div>');
 }
 function orderPayDialog(t){
-  modalView('orderpay','Registrar cobro',orderItems(t)
+  modalView('orderpay','Registrar cobro',orderItems(t)+deliveryLine(t.delivery)
     +'<div class="sum"><span>Total</span><b>'+money(t.total)+'</b></div><h3>Forma de pago</h3><div class="methods">'
     +Model.methods.map(m=>'<button data-order-method="'+m+'" aria-pressed="'+(m===method)+'" class="method '+(m===method?'active':'')+'">'+m+'</button>').join('')+'</div>'
     +(method==='Efectivo'?'<label class="field">Efectivo recibido (opcional)<input id="received" inputmode="decimal" placeholder="Pago exacto"></label><p class="hint" id="change"></p>':'')

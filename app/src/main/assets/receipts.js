@@ -11,6 +11,7 @@ const Receipts=(()=>{
     const rows=[['El Pollo Fiestero','','brand'],[address], [city],
       [`Recibo de venta · Folio ${folio(t)}`,'','heading'],[dateTime(t)],['','','rule']];
     for(const p of t.items)rows.push([p.name,money(p.price*p.qty),'bold'],[itemNote(p),'','small']);
+    if(t.delivery&&t.delivery.type==='delivery'&&t.delivery.fee)rows.push([`Envío a domicilio — ${t.delivery.colonia||'Otra colonia'}`,money(t.delivery.fee),'bold']);
     rows.push(['','','rule'],['Total MXN',money(t.total),'heading'],['Forma de pago',t.method]);
     if(t.method==='Efectivo')rows.push(['Recibido',money(t.received)],['Cambio',money(t.change)]);
     rows.push(['Recibo sin valor fiscal','','footer']);
