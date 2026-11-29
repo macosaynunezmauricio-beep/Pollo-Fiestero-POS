@@ -34,58 +34,6 @@ test('corte acumula pollos, gramos, complementos y métodos de pago',()=>{
   assert.equal(r.total,99000);assert.equal(r.grams,866);assert.equal(r.quarters,11);
   assert.equal(r.sides,2);assert.deepEqual(r.payments,{Tarjeta:92000,Efectivo:7000});
 });
-test('corte agrupado: familias con totales por grupo y por presentación',()=>{
-  const cart=(id,qty)=>({...products.find(p=>p.id===id),qty});
-  // Las ventas llegan mezcladas: primero complementos, al final pollo.
-  const sales=[
-    {items:[cart('platano',2),cart('spaghetti',1)],total:9500,method:'Efectivo'},
-    {items:[cart('pc500',1),cart('pc250',2)],total:44500,method:'Tarjeta'},
-    {items:[cart('entero',1),cart('cuarto',2)],total:32500,method:'Efectivo'},
-    {items:[cart('pc500',1)],total:20500,method:'Efectivo'}
-  ];
-  const r=summarize(sales);
-  const [pollo,poc,comp]=r.productGroups;
-  assert.equal(pollo.group,0);assert.equal(pollo.name,'Pollo');
-  assert.equal(pollo.qty,3);assert.equal(pollo.total,32500);assert.equal(pollo.quarters,6);
-  assert.deepEqual(pollo.items,[{name:'Pollo entero',qty:1,total:18500},{name:'Cuarto de pollo',qty:2,total:14000}]);
-  assert.equal(poc.group,1);assert.equal(poc.name,'Poc-chuc');
-  assert.equal(poc.qty,4);assert.equal(poc.total,65000);assert.equal(poc.grams,1500);
-  assert.deepEqual(poc.items,[{name:'¼ kg de poc-chuc',qty:2,total:24000},{name:'½ kg de poc-chuc',qty:2,total:41000}]);
-  assert.equal(comp.group,2);assert.equal(comp.name,'Complementos');
-  assert.equal(comp.qty,3);assert.equal(comp.total,9500);
-  assert.deepEqual(comp.items,[{name:'Spaghetti rojo',qty:1,total:2500},{name:'Plátano frito',qty:2,total:7000}]);
-  // El desglose plano por producto se mantiene intacto.
-  assert.deepEqual(r.products['Pollo entero'],{qty:1,total:18500});
-  assert.deepEqual(r.products['½ kg de poc-chuc'],{qty:2,total:41000});
-});
-test('corte agrupado: el granel cae en Poc-chuc, suma gramos y va al final del grupo',()=>{
-  const cart=(id,qty)=>({...products.find(p=>p.id===id),qty});
-  const items=[{...bulk(15000),qty:2},cart('pc1000',1),{...bulk(20500),qty:1}];
-  const r=summarize([{items,total:total(items),method:'Efectivo'}]);
-  assert.equal(r.productGroups.length,1);
-  const poc=r.productGroups[0];
-  assert.equal(poc.group,1);assert.equal(poc.name,'Poc-chuc');
-  assert.equal(poc.qty,4);assert.equal(poc.total,87500);assert.equal(poc.grams,2232);
-  // Las dos líneas a granel se juntan en una sola presentación, tras el kilo.
-  assert.deepEqual(poc.items,[{name:'Kilo de poc-chuc',qty:1,total:37000},{name:'Poc-chuc a granel',qty:3,total:50500}]);
-});
-test('corte agrupado: el orden de grupos sigue el catálogo aunque la venta venga al revés',()=>{
-  const cart=(id,qty)=>({...products.find(p=>p.id===id),qty});
-  const items=[cart('crema',1),cart('pc250',1),cart('medio',1)];
-  const r=summarize([{items,total:total(items),method:'Tarjeta'}]);
-  assert.deepEqual(r.productGroups.map(g=>g.group),[0,1,2]);
-  assert.deepEqual(r.productGroups.map(g=>g.name),['Pollo','Poc-chuc','Complementos']);
-});
-test('corte agrupado: grupo por id cuando falta y Otros cuando no se conoce',()=>{
-  const sinGrupo={id:'medio',name:'Medio pollo',price:12000,qty:1};
-  const raro={id:'misterio',name:'Producto raro',price:1000,qty:2};
-  const r=summarize([{items:[raro,sinGrupo],total:14000,method:'Efectivo'}]);
-  assert.deepEqual(r.productGroups.map(g=>g.name),['Pollo','Otros']);
-  assert.equal(r.productGroups[0].qty,1);
-  const otros=r.productGroups[1];
-  assert.equal(otros.group,-1);assert.equal(otros.qty,2);assert.equal(otros.total,2000);
-  assert.deepEqual(otros.items,[{name:'Producto raro',qty:2,total:2000}]);
-});
 test('día de operación de Mérida en el cambio de fecha UTC',()=>{
   assert.equal(businessDay(new Date('2026-11-28T04:30:00Z')),'2026-11-27');
   assert.equal(businessDay(new Date('2026-11-28T06:30:00Z')),'2026-11-28');

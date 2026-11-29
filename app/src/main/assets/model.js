@@ -103,31 +103,7 @@ const Model = (() => {
     // reportables: cobradas y no anuladas). Los pagos por método incluyen el
     // envío porque ese dinero sí entró; aparte se suma cuánto de eso es del
     // repartidor para liquidarlo en el corte.
-    const result = {total:0, quarters:0, grams:0, sides:0, payments:{}, products:{}, deliveries:{total:0,count:0}, productGroups:[]};
-    // Desglose agrupado por familia para el corte: se acumula por grupo del
-    // catálogo y al final se ordena como el catálogo, con 'Otros' al final.
-    const byGroup=new Map();
-    const groupOf=p=>{
-      if (Number.isInteger(p.group)&&groups[p.group]) return p.group;
-      const found=products.find(x=>x.id===p.id);
-      return found?found.group:-1;
-    };
-    const addGrouped=p=>{
-      const g=groupOf(p);
-      let acc=byGroup.get(g);
-      if (!acc) byGroup.set(g,acc={group:g,name:g<0?'Otros':groups[g],qty:0,total:0,quarters:0,grams:0,items:new Map()});
-      acc.qty+=p.qty;
-      acc.total+=p.qty*p.price;
-      acc.quarters+=(p.quarters||0)*p.qty;
-      acc.grams+=(p.grams||0)*p.qty;
-      // Todas las líneas a granel son una sola presentación de su grupo.
-      const bulkLine=typeof p.id==='string'&&p.id.startsWith('granel-');
-      const key=bulkLine?'granel':p.name;
-      const item=acc.items.get(key)||{name:bulkLine?'Poc-chuc a granel':p.name,qty:0,total:0};
-      item.qty+=p.qty;
-      item.total+=p.qty*p.price;
-      acc.items.set(key,item);
-    };
+    const result = {total:0, quarters:0, grams:0, sides:0, payments:{}, products:{}, deliveries:{total:0,count:0}};
     for (const sale of sales) {
       result.total += sale.total;
       result.payments[sale.method]=(result.payments[sale.method]||0)+sale.total;
@@ -140,15 +116,8 @@ const Model = (() => {
         const row=result.products[p.name] ||= {qty:0,total:0};
         row.qty+=p.qty;
         row.total+=p.qty*p.price;
-        addGrouped(p);
       }
     }
-    // Presentaciones en el orden del catálogo; el granel, que no es una
-    // presentación del catálogo, queda al final de su grupo.
-    const catalogOrder=name=>{const i=products.findIndex(x=>x.name===name);return i<0?products.length:i;};
-    result.productGroups=[...byGroup.values()]
-      .sort((a,b)=>(a.group<0)-(b.group<0)||a.group-b.group)
-      .map(acc=>({...acc,items:[...acc.items.values()].sort((a,b)=>catalogOrder(a.name)-catalogOrder(b.name))}));
     return result;
   }
   function businessDay(date) {
