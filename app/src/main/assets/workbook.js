@@ -10,8 +10,8 @@ const Workbook=(()=>{
   const clockNumber=time=>localTime.format(new Date(time)).split(':').map(Number).reduce((a,v)=>a*60+v,0)/86400;
   const amounts=['Pollos (equivalentes)','Pollo (MXN)','Poc-chuc (kg)','Poc-chuc (MXN)','Complementos (unidades)','Complementos (MXN)'];
   const sheets=[
-    {name:'Resumen diario',columns:['Fecha','Ventas',...amounts,'Efectivo (MXN)','Tarjeta (MXN)','Transferencia (MXN)','Envíos (pedidos)','Envíos (MXN)','Total (MXN)']},
-    {name:'Ventas',columns:['Fecha','Hora','Folio','Forma de pago',...amounts,'Envío (MXN)','Total (MXN)']},
+    {name:'Resumen diario',columns:['Fecha','Ventas',...amounts,'Efectivo (MXN)','Tarjeta (MXN)','Transferencia (MXN)','Total (MXN)','Envíos (pedidos)','Envíos (MXN)']},
+    {name:'Ventas',columns:['Fecha','Hora','Folio','Forma de pago',...amounts,'Total (MXN)','Envío (MXN)']},
     {name:'Detalle por producto',columns:['Fecha','Hora','Folio','Forma de pago','Categoría','Producto','Cantidad vendida','Pollos (equivalentes)','Poc-chuc (kg)','Complementos (unidades)','Precio unitario (MXN)','Importe (MXN)']},
     {name:'Bitácora',columns:['Fecha','Hora','Folio','Movimiento','Motivo','Antes','Después','Devolución registrada (MXN)']}
   ];
@@ -32,7 +32,7 @@ const Workbook=(()=>{
       // El envío va en su propia columna: entra en el total cobrado pero no
       // se mezcla con el detalle por producto; es lo del repartidor.
       const fee=Model.feeOf(sale.delivery);
-      tickets.push([...key,...convert(values),fee/100,sale.total/100]);
+      tickets.push([...key,...convert(values),sale.total/100,fee/100]);
       if(!days.has(date))days.set(date,{count:0,values:[0,0,0,0,0,0],payments:[0,0,0],total:0,deliveryCount:0,deliveryTotal:0});
       const day=days.get(date);
       day.count++;
@@ -42,7 +42,7 @@ const Workbook=(()=>{
       if(fee){day.deliveryCount++;day.deliveryTotal+=fee;}
     }
     const summary=Array.from(days).sort(([a],[b])=>a-b).map(([date,d])=>
-      [date,d.count,d.values[0]/4,d.values[1]/100,d.values[2]/1000,d.values[3]/100,d.values[4],d.values[5]/100,...d.payments.map(v=>v/100),d.deliveryCount,d.deliveryTotal/100,d.total/100]);
+      [date,d.count,d.values[0]/4,d.values[1]/100,d.values[2]/1000,d.values[3]/100,d.values[4],d.values[5]/100,...d.payments.map(v=>v/100),d.total/100,d.deliveryCount,d.deliveryTotal/100]);
     return [summary,tickets,detail];
   }
   function worksheet(columns,rows){
