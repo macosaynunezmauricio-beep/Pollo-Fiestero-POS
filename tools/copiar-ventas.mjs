@@ -51,10 +51,11 @@ async function withCaja(pkg, action){
 
 async function readSales(){
   return new Promise((resolve,reject)=>{
-    const open=indexedDB.open('pollo-fiestero-pos',1);
+    const open=indexedDB.open('pollo-fiestero-pos');
     open.onerror=()=>reject(open.error);
     open.onsuccess=()=>{
       const db=open.result;
+      if(!db.objectStoreNames.contains('ventas')){db.close();reject(new Error('La caja anterior aún no crea su base de datos. Abre la app una vez e inténtalo de nuevo.'));return;}
       const request=db.transaction('ventas').objectStore('ventas').getAll();
       request.onsuccess=()=>{db.close();resolve(request.result);};
       request.onerror=()=>{db.close();reject(request.error);};
@@ -63,10 +64,12 @@ async function readSales(){
 }
 async function mergeSales(sales){
   return new Promise((resolve,reject)=>{
-    const open=indexedDB.open('pollo-fiestero-pos',1);
+    const open=indexedDB.open('pollo-fiestero-pos');
     open.onerror=()=>reject(open.error);
     open.onsuccess=()=>{
-      const db=open.result,tx=db.transaction('ventas','readwrite');
+      const db=open.result;
+      if(!db.objectStoreNames.contains('ventas')){db.close();reject(new Error('La caja nueva aún no crea su base de datos. Abre la app una vez e inténtalo de nuevo.'));return;}
+      const tx=db.transaction('ventas','readwrite');
       const store=tx.objectStore('ventas'),orders=store.index('orden');
       let i=0,added=0,renumbered=0;
       tx.onabort=()=>{db.close();reject(tx.error||new Error('Se canceló la copia.'));};
