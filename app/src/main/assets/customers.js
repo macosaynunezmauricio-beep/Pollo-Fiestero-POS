@@ -30,6 +30,7 @@ function renderCustomerMatches(input){
   const list=$(pick?'#pickCustomerList':'#customersList');
   list.innerHTML=matches.slice(0,100).map(c=>'<button class="ticket customerTicket" data-'+(pick?'select':'edit')+'-customer="'+c.id+'">'
     +'<span><b>'+htmlText(c.name)+'</b><small>'+displayPhone(c.phone)+'</small>'
+    +(c.colonia?'<small>'+htmlText(c.colonia)+'</small>':'')
     +(c.address?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</span><strong>'+ (pick?'Elegir':'Editar')+' ›</strong></button>').join('')
     +(matches.length>100?'<p class="hint">Acota la búsqueda para ver más resultados.</p>':'')
     +(!matches.length?'<p class="empty">'+(q?'No hay coincidencias.':'Todavía no hay clientes registrados.')+'</p>':'');
@@ -47,7 +48,8 @@ function customerOrderDetails(t){
   const c=customerById(t.customerId);
   if(!c)return t.customerId?'<p class="hint">Cliente eliminado de la cartera.</p>':'';
   return '<section class="clientSummary"><b>'+htmlText(c.name)+'</b><small>'+displayPhone(c.phone)
-    +'</small>'+(c.address?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</section>';
+    +'</small>'+(c.colonia?'<small>'+htmlText(c.colonia)+'</small>':'')
+    +(c.address?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</section>';
 }
 function customerPicker(keep=false){
   if(!keep){cashBeforePicker=$('#received')?.value||'';pickSearch='';}
@@ -66,12 +68,15 @@ function editCustomer(c,fromPicker=false){
     +'<label class="field">Nombre<input id="clientName" required maxlength="100" autocomplete="off"></label>'
     +'<label class="field">Celular<input id="clientPhone" type="tel" required maxlength="24" placeholder="10 dígitos, con o sin +52" autocomplete="off"></label>'
     +'<label class="field">Dirección (opcional)<textarea id="clientAddress" maxlength="300" rows="3" placeholder="Calle, número, colonia y referencias"></textarea></label>'
+    +'<label class="field">Colonia (opcional)<input id="clientColonia" maxlength="100" autocomplete="off" list="coloniaList" placeholder="Ej. Lázaro Cárdenas"><datalist id="coloniaList">'
+    +Zones.zones.map(z=>'<option value="'+htmlText(z.name)+'"></option>').join('')+'</datalist></label>'
+    +'<p class="hint">Si la colonia está en el catálogo de envíos, su tarifa se propone sola al cobrar a domicilio.</p>'
     +'<div class="fileActions"><button class="primary" type="submit">Guardar cliente</button>'
     +(c?'<button class="quiet danger" type="button" data-delete-customer="'+c.id+'">Eliminar cliente</button>':'')
     +(fromPicker?'<button class="quiet" type="button" data-customer-picker-back>Volver a la búsqueda</button>':'')
     +'</div></form>');
   if(c){
-    $('#clientName').value=c.name;$('#clientPhone').value=displayPhone(c.phone);$('#clientAddress').value=c.address;
+    $('#clientName').value=c.name;$('#clientPhone').value=displayPhone(c.phone);$('#clientAddress').value=c.address||'';$('#clientColonia').value=c.colonia||'';
   }else if(fromPicker&&pickSearch.trim()){
     if(/^[+0-9().\s-]+$/.test(pickSearch.trim()))$('#clientPhone').value=pickSearch.trim().slice(0,24);
     else $('#clientName').value=pickSearch.trim().slice(0,100);
@@ -81,6 +86,13 @@ async function chooseCustomer(id){
   if(id&&!customerById(id))return;
   const previous=order.customerId;
   if(id)order.customerId=id;else delete order.customerId;
+  // Si la ficha del cliente tiene una colonia del catálogo de envíos, el
+  // pedido queda automáticamente a domicilio con esa colonia y su tarifa.
+  const chosen=customerById(id);
+  if(chosen&&chosen.colonia){
+    const zone=Zones.find(chosen.colonia);
+    if(zone)order.delivery=Zones.delivery(zone);
+  }
   saving=true;
   try{await persistDraft();payDialog(cashBeforePicker);}
   catch{
@@ -92,13 +104,13 @@ document.addEventListener('submit',async e=>{
   if(e.target.id!=='customerForm')return;
   e.preventDefault();
   if(saving)return;
-  const name=$('#clientName').value.trim(),phone=mexicoPhone($('#clientPhone').value.trim()),address=$('#clientAddress').value.trim();
+  const name=$('#clientName').value.trim(),phone=mexicoPhone($('#clientPhone').value.trim()),address=$('#clientAddress').value.trim(),colonia=$('#clientColonia').value.trim();
   if(!name){notice('Escribe el nombre del cliente.');return;}
   if(!phone){notice('Escribe un celular mexicano de 10 dígitos. Puedes incluir +52.');return;}
   const fromPicker=dialog==='newCustomerPicker',id=Number(e.target.dataset.clientId)||undefined;
   saving=true;
   try{
-    const result=await Storage.saveCustomer({name,phone,address},id);
+    const result=await Storage.saveCustomer({name,phone,address,colonia},id);
     if(result.duplicate){notice('Ya hay un cliente con ese celular. Búscalo por su número.');return;}
     if(result.missing){notice('Ese cliente ya no está en la cartera.');return;}
     await loadCustomers();

@@ -40,6 +40,12 @@ const Model = (() => {
     return changed?{...order,items}:order;
   }
   function total(items) { return items.reduce((sum,p)=>sum+p.price*p.qty,0); }
+  // El envío vive aparte de los productos: no es una línea del menú y no debe
+  // contar en pollos, gramos ni en el desglose por producto.
+  function feeOf(delivery) {
+    return delivery&&delivery.type==='delivery'&&Number.isSafeInteger(delivery.fee)?delivery.fee:0;
+  }
+  function totalSale(items,delivery) { return total(items)+feeOf(delivery); }
   const orderStages={active:'En preparación',ready:'Lista',delivered:'Entregada',void:'Anulada',legacy:'Sin seguimiento'};
   const stage=s=>s.stage||'legacy';
   const paid=s=>methods.includes(s.method);
@@ -47,7 +53,8 @@ const Model = (() => {
   const reportable=s=>paid(s)&&stage(s)!=='void';
   function snapshot(s){
     return {stage:stage(s),method:s.method||null,total:s.total,received:s.received??null,
-      change:s.change??null,items:s.items.map(p=>({id:p.id,name:p.name,qty:p.qty,price:p.price,grams:p.grams}))};
+      change:s.change??null,delivery:s.delivery?{...s.delivery}:null,
+      items:s.items.map(p=>({id:p.id,name:p.name,qty:p.qty,price:p.price,grams:p.grams}))};
   }
   function withEvent(next,previous,kind,now,reason=''){
     const event={kind,time:now.toISOString(),reason,before:previous?snapshot(previous):null,after:snapshot(next)};
@@ -68,6 +75,7 @@ const Model = (() => {
     else if(kind==='pay'&&!paid(s)&&methods.includes(action.method)){
       next.method=action.method;next.paidAt=now.toISOString();next.paidDay=businessDay(now);
       if(action.method==='Efectivo'){
+        // s.total ya incluye el envío (se guardó con totalSale al capturar).
         if(!Number.isSafeInteger(action.received)||action.received<s.total)throw new Error('Revisa el efectivo recibido.');
         next.received=action.received;next.change=action.received-s.total;
       }
@@ -77,7 +85,9 @@ const Model = (() => {
         action.quantities.some((q,i)=>!Number.isSafeInteger(q)||q<0||q>s.items[i].qty))
         throw new Error('Revisa las cantidades.');
       next.items=s.items.map((p,i)=>({...p,qty:action.quantities[i]})).filter(p=>p.qty);
-      next.total=total(next.items);
+      // La corrección solo toca productos: el envío se conserva y el total
+      // se recompone como productos + envío.
+      next.total=totalSale(next.items,next.delivery);
       if(!next.items.length)throw new Error('Para quitar todo el pedido, usa Anular.');
       if(next.total===s.total)throw new Error('Reduce al menos una cantidad.');
       next.stage='active';
@@ -89,10 +99,40 @@ const Model = (() => {
     return withEvent(next,s,kind,now,reason);
   }
   function summarize(sales) {
-    const result = {total:0, quarters:0, grams:0, sides:0, payments:{}, products:{}};
+    // Quien llama decide qué ventas entran (la caja pasa solo las
+    // reportables: cobradas y no anuladas). Los pagos por método incluyen el
+    // envío porque ese dinero sí entró; aparte se suma cuánto de eso es del
+    // repartidor para liquidarlo en el corte.
+    const result = {total:0, quarters:0, grams:0, sides:0, payments:{}, products:{}, deliveries:{total:0,count:0}, productGroups:[]};
+    // Desglose agrupado por familia para el corte: se acumula por grupo del
+    // catálogo y al final se ordena como el catálogo, con 'Otros' al final.
+    const byGroup=new Map();
+    const groupOf=p=>{
+      if (Number.isInteger(p.group)&&groups[p.group]) return p.group;
+      const found=products.find(x=>x.id===p.id);
+      return found?found.group:-1;
+    };
+    const addGrouped=p=>{
+      const g=groupOf(p);
+      let acc=byGroup.get(g);
+      if (!acc) byGroup.set(g,acc={group:g,name:g<0?'Otros':groups[g],qty:0,total:0,quarters:0,grams:0,items:new Map()});
+      acc.qty+=p.qty;
+      acc.total+=p.qty*p.price;
+      acc.quarters+=(p.quarters||0)*p.qty;
+      acc.grams+=(p.grams||0)*p.qty;
+      // Todas las líneas a granel son una sola presentación de su grupo.
+      const bulkLine=typeof p.id==='string'&&p.id.startsWith('granel-');
+      const key=bulkLine?'granel':p.name;
+      const item=acc.items.get(key)||{name:bulkLine?'Poc-chuc a granel':p.name,qty:0,total:0};
+      item.qty+=p.qty;
+      item.total+=p.qty*p.price;
+      acc.items.set(key,item);
+    };
     for (const sale of sales) {
       result.total += sale.total;
       result.payments[sale.method]=(result.payments[sale.method]||0)+sale.total;
+      const fee=feeOf(sale.delivery);
+      if (fee) { result.deliveries.total+=fee; result.deliveries.count++; }
       for (const p of sale.items) {
         result.quarters+=p.quarters*p.qty;
         result.grams+=p.grams*p.qty;
@@ -100,8 +140,15 @@ const Model = (() => {
         const row=result.products[p.name] ||= {qty:0,total:0};
         row.qty+=p.qty;
         row.total+=p.qty*p.price;
+        addGrouped(p);
       }
     }
+    // Presentaciones en el orden del catálogo; el granel, que no es una
+    // presentación del catálogo, queda al final de su grupo.
+    const catalogOrder=name=>{const i=products.findIndex(x=>x.name===name);return i<0?products.length:i;};
+    result.productGroups=[...byGroup.values()]
+      .sort((a,b)=>(a.group<0)-(b.group<0)||a.group-b.group)
+      .map(acc=>({...acc,items:[...acc.items.values()].sort((a,b)=>catalogOrder(a.name)-catalogOrder(b.name))}));
     return result;
   }
   function businessDay(date) {
@@ -109,6 +156,24 @@ const Model = (() => {
     const value=t=>parts.find(p=>p.type===t).value;
     return [value('year'),value('month'),value('day')].join('-');
   }
-  return {products,groups,methods,bulk,refreshBulkDraft,total,summarize,businessDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
+  // Día local (America/Merida) de un instante ISO, en formato YYYY-MM-DD.
+  function localDay(iso) {
+    const date=new Date(iso);
+    return Number.isNaN(date.getTime())?null:businessDay(date);
+  }
+  // Día en que un pedido se cerró (entregado o anulado): el del último
+  // evento de auditoría delivered/void. Los registros legados sin ese
+  // evento caen al día guardado en el propio registro.
+  function closedDay(t) {
+    const events=Array.isArray(t?.audit)?t.audit:[];
+    for (let i=events.length-1;i>=0;i--) {
+      if (['delivered','void'].includes(events[i].kind)) {
+        const day=localDay(events[i].time);
+        if (day) return day;
+      }
+    }
+    return t?.day||null;
+  }
+  return {products,groups,methods,bulk,refreshBulkDraft,total,feeOf,totalSale,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

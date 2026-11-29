@@ -31,7 +31,15 @@ function cartLines(editable) {
   return order.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g c/u':''}</small></div>${editable?`<div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button><b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>`:`<b>${money(p.qty*p.price)}</b>`}</div>`).join('');
 }
 const count=()=>order.items.reduce((s,p)=>s+p.qty,0);
-function bag(){return `${cartLines(true)}<div class="sum"><span>Total</span><b>${money(Model.total(order.items))}</b></div><button class="primary" data-pay ${count()?'':'disabled'}>Revisar y cobrar</button>`;}
+let zoneSearch='',zoneManual=false,zoneOpen=false;
+const orderDelivery=()=>order.delivery&&order.delivery.type==='delivery'&&Model.feeOf(order.delivery)?order.delivery:null;
+const orderTotal=()=>Model.totalSale(order.items,order.delivery);
+function deliveryLine(d){
+  if(!d||d.type!=='delivery'||!Model.feeOf(d))return '';
+  return `<div class="row"><div><b>Envío a domicilio</b><small>${htmlText(d.colonia||'Otra colonia')}${d.manual?' · Tarifa manual':''}</small></div><b>${money(d.fee)}</b></div>`;
+}
+const deliveryText=d=>!d||d.type!=='delivery'||!Model.feeOf(d)?'':`Envío a domicilio — ${d.colonia||'Otra colonia'}: ${money(d.fee)}`;
+function bag(){return `${cartLines(true)}${deliveryLine(orderDelivery())}<div class="sum"><span>Total</span><b>${money(orderTotal())}</b></div><button class="primary" data-pay ${count()?'':'disabled'}>Revisar y cobrar</button>`;}
 function checkoutFeedback(){
   if(!lastCheckout)return '';
   const {saved,cash,paid}=lastCheckout;
@@ -44,7 +52,7 @@ function catalog(){
   main.innerHTML=`<div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1>${checkoutFeedback()}<div class="layout"><section><div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid">${cards.map(p=>{
     const q=order.items.find(i=>i.id===p.id)?.qty;
     return `<button class="product" data-product="${p.id}"><img alt="" src="img/${p.image}.webp">${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${p.name}</strong><span class="price">${p.price?money(p.price):'$100 a $360'}</span></span></button>`;
-  }).join('')}</div></section><aside class="bag"><h2>Orden actual</h2><div id="bag">${bag()}</div></aside></div>${count()?`<button class="mobileBag" data-pay aria-label="Cobrar ${money(Model.total(order.items))}"><span>Cobrar · ${count()}</span><span>${money(Model.total(order.items))} →</span></button>`:''}`;
+  }).join('')}</div></section><aside class="bag"><h2>Orden actual</h2><div id="bag">${bag()}</div></aside></div>${count()?`<button class="mobileBag" data-pay aria-label="Cobrar ${money(orderTotal())}"><span>Cobrar · ${count()}</span><span>${money(orderTotal())} →</span></button>`:''}`;
 }
 function refreshCart(){
   const y=window.scrollY;
@@ -89,10 +97,81 @@ function bulkHint(){
   $('#bulkHint').textContent=line?`${line.grams} g · Referencia ${money(line.rate)} por kg`:'Ingresa un importe entre $100 y $360.';
   $('#addBulk').disabled=!line;
 }
+function zoneListHtml(){
+  const matches=Zones.search(zoneSearch);
+  return matches.slice(0,30).map(z=>`<button class="ticket" data-zone="${z.id}" aria-pressed="${order.delivery&&order.delivery.zoneId===z.id}"><span><b>${htmlText(z.name)}</b>${z.note?`<small>${htmlText(z.note)}</small>`:''}</span><strong>${money(z.fee)} ›</strong></button>`).join('')
+    +(matches.length>30?'<p class="hint">Acota la búsqueda para ver más colonias.</p>':'')
+    +(!matches.length?'<p class="empty">Sin coincidencias. Usa la tarifa manual.</p>':'');
+}
+function renderZoneList(){const list=$('#zoneList');if(list)list.innerHTML=zoneListHtml();}
+function deliveryCheckout(){
+  const type=order.delivery&&order.delivery.type==='delivery'?'delivery':'pickup';
+  let html=`<h3>Entrega</h3><div class="methods"><button data-delivery-type="pickup" aria-pressed="${type==='pickup'}" class="method ${type==='pickup'?'active':''}">Mostrador</button><button data-delivery-type="delivery" aria-pressed="${type==='delivery'}" class="method ${type==='delivery'?'active':''}">A domicilio</button></div>`;
+  if(type!=='delivery')return html;
+  const d=orderDelivery();
+  // La colonia es un desplegable cerrado por defecto: el botón muestra la
+  // elección y su tarifa; al tocarlo se abre el buscador con la lista.
+  const label=d?`${htmlText(d.colonia||'Otra colonia')} · ${money(d.fee)}`:'Selecciona la colonia';
+  html+=`<div class="field"><span>Colonia</span><button type="button" class="secondary zoneToggle" data-zone-toggle aria-expanded="${zoneOpen}" aria-haspopup="true"><span>${label}</span><span aria-hidden="true">${zoneOpen?'▴':'▾'}</span></button></div>`;
+  if(zoneOpen){
+    html+=`<label class="field">Colonia<input type="search" id="zoneSearch" autocomplete="off" maxlength="100" placeholder="Busca la colonia" value="${htmlText(zoneSearch)}"></label><div id="zoneList">${zoneListHtml()}</div>`;
+    if(zoneManual){
+      html+=`<p class="hint">Tarifa manual para «${htmlText(zoneSearch.trim()||'Otra colonia')}». Queda registrada como manual en la nota.</p><div class="methods">${Zones.manualFees.map(f=>`<button data-manual-fee="${f}" aria-pressed="${!!(d&&d.manual&&d.fee===f)}" class="method ${d&&d.manual&&d.fee===f?'active':''}">${money(f)}${f===3500?' excepcional':''}</button>`).join('')}</div><label class="field">Otro importe (pesos)<input id="manualFee" inputmode="decimal" placeholder="Ej. 40"></label><button class="secondary" data-manual-custom>Aplicar importe</button>`;
+    }else{
+      html+='<button class="quiet" data-zone-manual>Otra colonia / tarifa manual</button>';
+    }
+  }
+  html+=d?`<p class="hint">${deliveryText(d)}${d.manual?' (tarifa manual)':''}</p>`
+    :'<p class="hint">Elige la colonia para aplicar el envío. No cruzamos Av. Itzáes ni el Periférico.</p>';
+  return html;
+}
+function setDeliveryType(type){
+  zoneOpen=false;
+  if(type==='pickup'){
+    order.delivery={type:'pickup',zoneId:null,colonia:null,fee:0};
+  }else if(!order.delivery||order.delivery.type!=='delivery'){
+    order.delivery={type:'delivery',zoneId:null,colonia:null,fee:0};
+    // Si el cliente elegido ya tiene colonia en su ficha, se propone sola.
+    const c=customerById(order.customerId),zone=c&&c.colonia?Zones.find(c.colonia):null;
+    if(zone)order.delivery=Zones.delivery(zone);
+  }
+  persistDraft();
+  payDialog($('#received')?.value||'');
+}
+function chooseZone(id){
+  const zone=Zones.byId(id);
+  if(!zone)return;
+  order.delivery=Zones.delivery(zone);
+  zoneManual=false;
+  zoneOpen=false;
+  persistDraft();
+  payDialog($('#received')?.value||'');
+}
+function applyManualFee(fee){
+  if(!Number.isSafeInteger(fee)||fee<=0){notice('Escribe un importe de envío válido.');return;}
+  order.delivery=Zones.manual(fee,zoneSearch);
+  zoneOpen=false;
+  persistDraft();
+  payDialog($('#received')?.value||'');
+}
+// Al confirmar un pedido a domicilio con colonia del catálogo, esa colonia
+// se aprende en la ficha del cliente si aún no tenía ninguna. Nunca se
+// sobrescribe una colonia ya registrada ni se guardan tarifas manuales.
+async function rememberCustomerColonia(){
+  const customer=customerById(order.customerId),delivery=order.delivery;
+  if(!customer||customer.colonia||!delivery||delivery.type!=='delivery'||!delivery.zoneId)return;
+  const zone=Zones.byId(delivery.zoneId);
+  if(!zone)return;
+  try{
+    const result=await Storage.saveCustomer(
+      {name:customer.name,phone:customer.phone,address:customer.address||'',colonia:zone.name},customer.id);
+    if(result.customer)await loadCustomers();
+  }catch{/* La venta ya se guardó; aprender la colonia es best-effort. */}
+}
 function payDialog(received=''){
-  const amount=money(Model.total(order.items));
-  modalView('payment','Revisar y cobrar',`${cartLines(true)}<div class="sum"><span>Total</span><b>${amount}</b></div>
-    ${customerCheckout()}<h3>Forma de pago</h3><div class="methods">${Model.methods.map(m=>`<button data-method="${m}" aria-pressed="${m===method}" class="method ${m===method?'active':''}">${m}</button>`).join('')}</div>
+  const amount=money(orderTotal());
+  modalView('payment','Revisar y cobrar',`${cartLines(true)}${deliveryLine(orderDelivery())}<div class="sum"><span>Total</span><b>${amount}</b></div>
+    ${customerCheckout()}${deliveryCheckout()}<h3>Forma de pago</h3><div class="methods">${Model.methods.map(m=>`<button data-method="${m}" aria-pressed="${m===method}" class="method ${m===method?'active':''}">${m}</button>`).join('')}</div>
     ${method==='Efectivo'?'<label class="field checkoutCash">Efectivo recibido (opcional)<input id="received" inputmode="decimal" placeholder="Pago exacto"></label><p class="hint" id="change"></p>':''}
     <div class="fileActions"><button class="primary" id="finish">Confirmar cobro · ${amount}</button><button class="secondary" data-counter>Cobrar y marcar entregado</button><button class="quiet" data-hold>Guardar sin cobrar</button></div>`);
   if($('#received'))$('#received').value=received;
@@ -100,12 +179,13 @@ function payDialog(received=''){
 }
 function refreshPayment(){
   const cash=cashState();
-  $('#finish').disabled=$('[data-counter]').disabled=!count()||!cash.valid;
-  $('[data-hold]').disabled=!count();
+  const pendingDelivery=!!(order.delivery&&order.delivery.type==='delivery'&&!orderDelivery());
+  $('#finish').disabled=$('[data-counter]').disabled=!count()||!cash.valid||pendingDelivery;
+  $('[data-hold]').disabled=!count()||pendingDelivery;
   if($('#change'))$('#change').textContent=$('#received').value.trim()?
     (cash.valid?'Cambio '+money(cash.change):'Revisa el efectivo recibido.'):'';
 }
-function cashState(total=Model.total(order.items)){
+function cashState(total=orderTotal()){
   const input=$('#received');
   const received=input&&input.value.trim()?cents(input.value):total;
   return {received,valid:Number.isSafeInteger(received)&&received>=total,change:received-total};
@@ -116,14 +196,16 @@ async function finish(payNow,delivered=false){
   if(payNow&&!cash.valid)return;
   saving=true;const buttons=[...body.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
   const date=new Date();
-  const sale={orderId:order.id,items:JSON.parse(JSON.stringify(order.items)),time:date.toISOString(),day:Model.businessDay(date),total:Model.total(order.items),method:payNow?method:null};
+  const sale={orderId:order.id,items:JSON.parse(JSON.stringify(order.items)),time:date.toISOString(),day:Model.businessDay(date),total:orderTotal(),method:payNow?method:null};
+  if(order.delivery)sale.delivery={...order.delivery};
   if(customerById(order.customerId))sale.customerId=order.customerId;
   if(payNow&&method==='Efectivo'){sale.received=cash.received;sale.change=cash.change;}
   try{
     await pending;
     const saved=await Storage.checkout(Model.initial(sale,date,delivered));
     lastCheckout={saved,cash,paid:payNow};
-    order=newOrder();method='Efectivo';modal.close();dialog='';catalog();
+    await rememberCustomerColonia();
+    order=newOrder();method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;modal.close();dialog='';catalog();
   }catch{buttons.forEach(b=>b.disabled=false);refreshPayment();notice('No se pudo guardar. La orden sigue abierta.');}
   finally{saving=false;}
 }
@@ -186,7 +268,7 @@ function receipt(t,fresh){
   if(!fresh&&(!Model.paid(t)||Model.stage(t)==='void')){orderDetail(t);return;}
   openedOrder=t;
   receiptSale={...t,time:t.paidAt||t.time,day:Model.saleDay(t)};
-  modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${Receipts.address}<br>${Receipts.city}<br>${Receipts.dateTime(receiptSale)}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div><div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><p class="hint">Recibo sin valor fiscal</p><div class="fileActions receiptFiles"><button class="secondary" data-receipt="png">Descargar imagen</button><button class="secondary" data-receipt="pdf">Descargar PDF</button><button class="secondary" data-receipt="share">Compartir imagen</button></div><button class="secondary holdOrder" data-receipt-detail>Ver pedido y bitácora</button><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
+  modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${Receipts.address}<br>${Receipts.city}<br>${Receipts.dateTime(receiptSale)}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div>${deliveryLine(t.delivery)}<div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><p class="hint">Recibo sin valor fiscal</p><div class="fileActions receiptFiles"><button class="secondary" data-receipt="png">Descargar imagen</button><button class="secondary" data-receipt="pdf">Descargar PDF</button><button class="secondary" data-receipt="share">Compartir imagen</button></div><button class="secondary holdOrder" data-receipt-detail>Ver pedido y bitácora</button><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
 }
 async function history(){
   switchView('historial');
@@ -204,8 +286,16 @@ async function history(){
     shownRange=range;
     shownPoints=Reports.series(range,periodSales,Model.businessDay(new Date()));
     const report=Model.summarize(list);
-    const kg=new Intl.NumberFormat('es-MX',{maximumFractionDigits:3}).format(report.grams/1000);
-    main.innerHTML=`<section class="history"><div class="date">El Pollo Fiestero</div><h1>Historial de ventas</h1><button class="secondary excelButton" id="openExport">Exportar a Excel</button>${trendPanel(range,shownPoints)}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas cobradas y vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small></div><div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${Object.entries(report.products).map(([name,v])=>`<div class="row"><span>${v.qty} × ${name}</span><b>${money(v.total)}</b></div>`).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${other.length?`<section class="panel"><h2>Pedidos pendientes o anulados</h2>${other.map(orderButton).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
+    const kgText=grams=>new Intl.NumberFormat('es-MX',{maximumFractionDigits:3}).format(grams/1000);
+    const kg=kgText(report.grams);
+    const productGroupHtml=g=>{
+      const measure=g.group===0?`${g.quarters/4} pollos`
+        :g.group===1?`${g.qty} piezas · ${kgText(g.grams)} kg`
+        :`${g.qty} piezas`;
+      return `<div class="row"><span><b>${g.name}</b> · ${measure}</span><b>${money(g.total)}</b></div>`
+        +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${v.name}</span><b>${money(v.total)}</b></div>`).join('');
+    };
+    main.innerHTML=`<section class="history"><div class="date">El Pollo Fiestero</div><h1>Historial de ventas</h1><button class="secondary excelButton" id="openExport">Exportar a Excel</button>${trendPanel(range,shownPoints)}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas cobradas y vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small></div><div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${report.deliveries.count?`<section class="panel"><h2>Envíos a domicilio</h2><div class="row"><span>Envíos del día (a entregar al repartidor) · ${report.deliveries.count} ${report.deliveries.count===1?'pedido':'pedidos'}</span><b>${money(report.deliveries.total)}</b></div><p class="hint">El envío no es ingreso del negocio: se aparta de lo cobrado y se entrega al repartidor en el corte.</p></section>`:''}${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${other.length?`<section class="panel"><h2>Pedidos pendientes o anulados</h2>${other.map(orderButton).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
   }catch{notice('No se pudo leer el historial.');}
 }
 document.addEventListener('click',e=>{
@@ -220,7 +310,13 @@ document.addEventListener('click',e=>{
   else if(d.product==='granel')bulkDialog();
   else if(d.product)change(Model.products.find(p=>p.id===d.product),1);
   else if(d.delta)change(order.items.find(p=>p.id===d.id),Number(d.delta));
-  else if(d.pay!==undefined&&count()){method='Efectivo';payDialog();}
+  else if(d.pay!==undefined&&count()){method='Efectivo';zoneOpen=false;payDialog();}
+  else if(d.deliveryType)setDeliveryType(d.deliveryType);
+  else if(d.zoneToggle!==undefined){zoneOpen=!zoneOpen;payDialog($('#received')?.value||'');}
+  else if(d.zone)chooseZone(d.zone);
+  else if(d.zoneManual!==undefined){zoneManual=true;zoneOpen=true;payDialog($('#received')?.value||'');}
+  else if(d.manualFee)applyManualFee(Number(d.manualFee));
+  else if(d.manualCustom!==undefined)applyManualFee(cents($('#manualFee')?.value||''));
   else if(d.method&&method!==d.method){method=d.method;payDialog();}
   else if(d.close!==undefined)close();
   else if(b.id==='addBulk'){const p=Model.bulk(cents($('#bulkAmount').value));if(p){close();change(p,1);}}
@@ -257,6 +353,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='customerSearch'||e.target.id==='pickCustomerSearch')renderCustomerMatches(e.target);
+  if(e.target.id==='zoneSearch'){zoneSearch=e.target.value;renderZoneList();}
   if(e.target.id==='bulkAmount')bulkHint();
   if(e.target.id==='received'){
     if(dialog==='payment'){refreshPayment();return;}
