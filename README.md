@@ -71,3 +71,29 @@ La cartera es local a esta instalación. A partir de esta edición la APK
 desactiva el respaldo en la nube de Android para la app; el Excel sigue
 disponible como copia de los reportes de ventas, no como respaldo de la cartera.
 No borres los datos ni desinstales la app al actualizar.
+
+### Zonas de reparto y envíos a domicilio
+
+En la pantalla de cobro, **Entrega** permite elegir **Mostrador** o
+**A domicilio**. A domicilio, busca la colonia en el catálogo de zonas
+(`app/src/main/assets/zones.js`) y la tarifa se aplica sola a la nota:
+$15 cerca del local, $20 el anillo siguiente, $25 oriente/sur y los barrios
+del Centro (ahí se cobra por el tiempo en el tráfico, no por la distancia) y
+$30 en los bordes de la zona. El Centro también tiene entradas por rango de
+calles (**Centro — cercano** $15, hasta la calle 36 entre las 57 y la 65, y
+**Centro — intermedio** $20). Si el cliente elegido tiene colonia en su ficha,
+se propone automáticamente. Para colonias no listadas hay **tarifa manual**
+($15 a $30, y $35 solo como excepción fuera de la zona, pasando Villa Magna
+del Sur); queda registrada como manual en la nota.
+
+Cobertura: al poniente se llega hasta Av. Itzáes y no se cruza; al sur el
+límite es Villa Magna del Sur / el Periférico; San Pedro Cholul y Cholul
+quedan fuera. Editar el catálogo es cambiar la lista en `zones.js`.
+
+El envío **no es un producto**: no aparece en el desglose por producto ni en
+los conteos de pollos o poc-chuc, pero sí suma al total de la nota, al recibo
+y a la bitácora. El envío es del repartidor: en el corte del **Historial** se
+muestra la partida **Envíos del día (a entregar al repartidor)** con el monto
+y el número de pedidos (solo ventas cobradas y no anuladas), y en Excel va en
+su propia columna en **Ventas** y **Resumen diario**, para apartarlo de lo
+cobrado y entregarlo al repartidor al final de la jornada.

@@ -1,6 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const Model=require('../app/src/main/assets/model.js');
+const Zones=require('../app/src/main/assets/zones.js');
 const {products,bulk,refreshBulkDraft,total,summarize,businessDay}=Model;
 test('granel por importe, límites, porciones exactas y fracciones',()=>{
   for(const [cents,grams,reference] of [[10000,208,48000],[11999,250,48000],[12000,250,48000],[12001,293,41000],[15000,366,41000],[20500,500,41000],[20501,549,112000/3],[25000,670,112000/3],[28000,750,112000/3],[28001,750,112000/3],[30000,804,112000/3],[36000,964,112000/3]]){
@@ -69,4 +70,80 @@ test('pedido: preparación independiente del pago, corrección y anulación audi
   const legacy={...voided,stage:undefined,audit:undefined};
   assert.equal(Model.stage(legacy),'legacy');
   assert.equal(Model.reportable(legacy),true);
+});
+
+test('zonas: tarifas confirmadas, búsqueda sin acentos y manual excepcional',()=>{
+  assert.equal(Zones.byId('esperanza').fee,1500);
+  assert.equal(Zones.byId('waspa').fee,1500);
+  assert.equal(Zones.byId('centro-cercano').fee,1500);
+  assert.equal(Zones.byId('fraccionamiento-del-parque').fee,2000);
+  assert.equal(Zones.byId('centro-intermedio').fee,2000);
+  assert.equal(Zones.byId('san-cristobal').fee,2500);
+  assert.equal(Zones.byId('mejorada').fee,2500);
+  assert.equal(Zones.byId('pacabtun').fee,2500);
+  assert.equal(Zones.byId('poligono-108').fee,2500);
+  assert.equal(Zones.byId('kukulcan').fee,2500);
+  assert.equal(Zones.byId('panteon-florido').fee,3000);
+  assert.equal(Zones.byId('san-antonio-kaua-3').fee,3000);
+  assert.equal(Zones.byId('mercedes-barrera').fee,3000);
+  assert.ok(Zones.search('pacabt').some(z=>z.id==='pacabtun'));
+  assert.ok(Zones.search('KUKULCÁN').some(z=>z.id==='nueva-kukulcan'));
+  assert.ok(Zones.search('lazaro').some(z=>z.id==='lazaro-cardenas'));
+  assert.equal(Zones.find('Lázaro Cárdenas').id,'lazaro-cardenas');
+  assert.equal(Zones.find('Santa Lucía').id,'santa-lucia');
+  assert.equal(Zones.find('Colonia que no existe'),null);
+  // Los $35 no son una zona del catálogo: solo tarifa manual excepcional.
+  assert.ok(!Zones.zones.some(z=>z.fee===3500));
+  assert.deepEqual(Zones.manualFees,[1500,2000,2500,3000,3500]);
+  const manual=Zones.manual(3500,'Plan de Ayala Sur');
+  assert.deepEqual(manual,{type:'delivery',zoneId:null,colonia:'Plan de Ayala Sur',fee:3500,manual:true});
+});
+
+test('venta a domicilio: total con envío, snapshot, corrección y cobro en efectivo',()=>{
+  const timestamp=new Date('2026-11-28T19:15:00Z');
+  const items=[{...products.find(p=>p.id==='entero'),qty:2}];
+  const delivery=Zones.delivery(Zones.byId('lazaro-cardenas'));
+  assert.equal(Model.totalSale(items,delivery),38500);
+  assert.equal(Model.totalSale(items,{type:'pickup',zoneId:null,colonia:null,fee:0}),37000);
+  assert.equal(Model.totalSale(items,null),37000);
+  const s=Model.initial({method:null,time:timestamp.toISOString(),day:Model.businessDay(timestamp),
+    items,total:Model.totalSale(items,delivery),delivery},timestamp);
+  assert.equal(s.total,38500);
+  assert.equal(s.audit[0].after.delivery.fee,1500);
+  assert.equal(s.audit[0].after.delivery.colonia,'Lázaro Cárdenas');
+  // La corrección reduce productos pero conserva el envío y recompone el total.
+  const corrected=Model.transition(s,{kind:'correct',quantities:[1],reason:'uno de más'},timestamp);
+  assert.equal(corrected.total,20000);
+  assert.equal(corrected.delivery.fee,1500);
+  assert.equal(corrected.audit.at(-1).after.total,20000);
+  assert.equal(corrected.audit.at(-1).after.delivery.fee,1500);
+  assert.equal(corrected.audit.at(-1).before.delivery.fee,1500);
+  // El efectivo se valida contra el total CON envío ($200), no solo productos.
+  assert.throws(()=>Model.transition(corrected,{kind:'pay',method:'Efectivo',received:19999},timestamp),/efectivo/);
+  const paid=Model.transition(corrected,{kind:'pay',method:'Efectivo',received:20500},timestamp);
+  assert.equal(paid.received,20500);
+  assert.equal(paid.change,500);
+  assert.equal(Model.reportable(paid),true);
+});
+
+test('corte: envíos del repartidor solo de ventas reportables y sin contaminar productos',()=>{
+  const cart=(id,qty)=>({...products.find(p=>p.id===id),qty});
+  const conEnvio=(extra)=>({items:[cart('cuarto',1)],delivery:Zones.delivery(Zones.byId('pacabtun')),
+    total:Model.totalSale([cart('cuarto',1)],Zones.delivery(Zones.byId('pacabtun'))),method:'Efectivo',...extra});
+  const sales=[
+    conEnvio({stage:'active'}),                                   // cobrada y vigente: cuenta
+    conEnvio({stage:'void'}),                                      // anulada: no cuenta
+    {...conEnvio({stage:'active'}),method:null},                   // sin cobrar: no cuenta
+    {items:[cart('cuarto',1)],total:7000,method:'Tarjeta',stage:'delivered'} // mostrador: no es envío
+  ];
+  const r=summarize(sales.filter(Model.reportable));
+  assert.deepEqual(r.deliveries,{total:2500,count:1});
+  // Los pagos por método sí incluyen el envío cobrado (ese dinero entró).
+  assert.deepEqual(r.payments,{Efectivo:9500,Tarjeta:7000});
+  assert.equal(r.total,16500);
+  // El envío no aparece como producto ni suma cuartos/gramos/complementos.
+  assert.deepEqual(Object.keys(r.products),['Cuarto de pollo']);
+  assert.equal(r.quarters,2);
+  assert.equal(r.grams,0);
+  assert.equal(r.sides,0);
 });
