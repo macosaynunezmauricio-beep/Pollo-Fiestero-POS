@@ -72,6 +72,42 @@ test('pedido: preparación independiente del pago, corrección y anulación audi
   assert.equal(Model.reportable(legacy),true);
 });
 
+test('día local y día de cierre: entregado hoy vs ayer según la auditoría',()=>{
+  assert.equal(Model.localDay('2026-11-28T19:15:00Z'),'2026-11-28');
+  // A las 04:30 UTC en Mérida aún es el día anterior.
+  assert.equal(Model.localDay('2026-11-28T04:30:00Z'),'2026-11-27');
+  const entregadoHoy={stage:'delivered',day:'2026-11-27',audit:[
+    {kind:'created',time:'2026-11-28T18:00:00Z'},
+    {kind:'delivered',time:'2026-11-28T19:15:00Z'}]};
+  const entregadoAyer={stage:'delivered',day:'2026-11-27',audit:[
+    {kind:'created',time:'2026-11-27T18:00:00Z'},
+    {kind:'delivered',time:'2026-11-27T23:15:00Z'}]};
+  // Manda el evento de entrega, no el día de captura del pedido.
+  assert.equal(Model.closedDay(entregadoHoy),'2026-11-28');
+  assert.equal(Model.closedDay(entregadoAyer),'2026-11-27');
+});
+
+test('día de cierre: anulación manda sobre la entrega previa',()=>{
+  const anulado={stage:'void',day:'2026-11-26',audit:[
+    {kind:'created-paid',time:'2026-11-26T18:00:00Z'},
+    {kind:'delivered',time:'2026-11-26T20:00:00Z'},
+    {kind:'void',time:'2026-11-28T15:00:00Z'}]};
+  assert.equal(Model.closedDay(anulado),'2026-11-28');
+  const anuladoSinEntrega={stage:'void',day:'2026-11-27',audit:[
+    {kind:'created',time:'2026-11-27T18:00:00Z'},
+    {kind:'void',time:'2026-11-27T21:00:00Z'}]};
+  assert.equal(Model.closedDay(anuladoSinEntrega),'2026-11-27');
+});
+
+test('día de cierre: registro legado sin evento de cierre usa su día guardado',()=>{
+  assert.equal(Model.closedDay({stage:'delivered',day:'2026-11-20'}),'2026-11-20');
+  assert.equal(Model.closedDay({stage:'void',day:'2026-11-21',audit:[]}),'2026-11-21');
+  // Eventos que no son de cierre no cuentan como día de cierre.
+  assert.equal(Model.closedDay({stage:'delivered',day:'2026-11-22',audit:[
+    {kind:'created',time:'2026-11-25T18:00:00Z'},
+    {kind:'pay',time:'2026-11-25T19:00:00Z'}]}),'2026-11-22');
+});
+
 test('zonas: tarifas confirmadas, búsqueda sin acentos y manual excepcional',()=>{
   assert.equal(Zones.byId('esperanza').fee,1500);
   assert.equal(Zones.byId('waspa').fee,1500);

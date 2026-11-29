@@ -86,11 +86,11 @@ async function chooseCustomer(id){
   if(id&&!customerById(id))return;
   const previous=order.customerId;
   if(id)order.customerId=id;else delete order.customerId;
-  // Con la entrega a domicilio activa y sin colonia elegida, se propone la
-  // colonia de la ficha del cliente si está en el catálogo de envíos.
+  // Si la ficha del cliente tiene una colonia del catálogo de envíos, el
+  // pedido queda automáticamente a domicilio con esa colonia y su tarifa.
   const chosen=customerById(id);
-  if(chosen&&order.delivery&&order.delivery.type==='delivery'&&!order.delivery.zoneId&&!order.delivery.manual){
-    const zone=chosen.colonia?Zones.find(chosen.colonia):null;
+  if(chosen&&chosen.colonia){
+    const zone=Zones.find(chosen.colonia);
     if(zone)order.delivery=Zones.delivery(zone);
   }
   saving=true;

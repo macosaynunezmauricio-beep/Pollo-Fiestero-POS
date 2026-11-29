@@ -21,7 +21,14 @@ async function orders(){
     const all=await Storage.range();
     if(request!==sequence||view!=='pedidos')return;
     const unpaid=t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t));
-    const matches=(t,k)=>k==='unpaid'?unpaid(t):Model.stage(t)===k;
+    // Entregados y anulados solo se listan el día en que se cerraron; los de
+    // días anteriores quedan en Historial y no deben confundir en Pedidos.
+    const today=Model.businessDay(new Date());
+    const matches=(t,k)=>{
+      if(k==='unpaid')return unpaid(t);
+      if(Model.stage(t)!==k)return false;
+      return ['delivered','void'].includes(k)?Model.closedDay(t)===today:true;
+    };
     const next=all.filter(t=>matches(t,ordersFilter)).sort((a,b)=>['active','unpaid'].includes(ordersFilter)?a.time.localeCompare(b.time):b.time.localeCompare(a.time));
     ordersRows=all;
     const tabs=Object.entries(labels).map(([k,v])=>'<button class="tab '+(k===ordersFilter?'active':'')+'" data-order-filter="'+k+'" aria-pressed="'+(k===ordersFilter)+'">'+v+' · '+all.filter(t=>matches(t,k)).length+'</button>').join('');

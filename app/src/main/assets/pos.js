@@ -31,7 +31,7 @@ function cartLines(editable) {
   return order.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g c/u':''}</small></div>${editable?`<div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button><b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>`:`<b>${money(p.qty*p.price)}</b>`}</div>`).join('');
 }
 const count=()=>order.items.reduce((s,p)=>s+p.qty,0);
-let zoneSearch='',zoneManual=false;
+let zoneSearch='',zoneManual=false,zoneOpen=false;
 const orderDelivery=()=>order.delivery&&order.delivery.type==='delivery'&&Model.feeOf(order.delivery)?order.delivery:null;
 const orderTotal=()=>Model.totalSale(order.items,order.delivery);
 function deliveryLine(d){
@@ -109,17 +109,24 @@ function deliveryCheckout(){
   let html=`<h3>Entrega</h3><div class="methods"><button data-delivery-type="pickup" aria-pressed="${type==='pickup'}" class="method ${type==='pickup'?'active':''}">Mostrador</button><button data-delivery-type="delivery" aria-pressed="${type==='delivery'}" class="method ${type==='delivery'?'active':''}">A domicilio</button></div>`;
   if(type!=='delivery')return html;
   const d=orderDelivery();
-  html+=`<label class="field">Colonia<input type="search" id="zoneSearch" autocomplete="off" maxlength="100" placeholder="Busca la colonia" value="${htmlText(zoneSearch)}"></label><div id="zoneList">${zoneListHtml()}</div>`;
-  if(zoneManual){
-    html+=`<p class="hint">Tarifa manual para «${htmlText(zoneSearch.trim()||'Otra colonia')}». Queda registrada como manual en la nota.</p><div class="methods">${Zones.manualFees.map(f=>`<button data-manual-fee="${f}" aria-pressed="${!!(d&&d.manual&&d.fee===f)}" class="method ${d&&d.manual&&d.fee===f?'active':''}">${money(f)}${f===3500?' excepcional':''}</button>`).join('')}</div><label class="field">Otro importe (pesos)<input id="manualFee" inputmode="decimal" placeholder="Ej. 40"></label><button class="secondary" data-manual-custom>Aplicar importe</button>`;
-  }else{
-    html+='<button class="quiet" data-zone-manual>Otra colonia / tarifa manual</button>';
+  // La colonia es un desplegable cerrado por defecto: el botón muestra la
+  // elección y su tarifa; al tocarlo se abre el buscador con la lista.
+  const label=d?`${htmlText(d.colonia||'Otra colonia')} · ${money(d.fee)}`:'Selecciona la colonia';
+  html+=`<div class="field"><span>Colonia</span><button type="button" class="secondary zoneToggle" data-zone-toggle aria-expanded="${zoneOpen}" aria-haspopup="true"><span>${label}</span><span aria-hidden="true">${zoneOpen?'▴':'▾'}</span></button></div>`;
+  if(zoneOpen){
+    html+=`<label class="field">Colonia<input type="search" id="zoneSearch" autocomplete="off" maxlength="100" placeholder="Busca la colonia" value="${htmlText(zoneSearch)}"></label><div id="zoneList">${zoneListHtml()}</div>`;
+    if(zoneManual){
+      html+=`<p class="hint">Tarifa manual para «${htmlText(zoneSearch.trim()||'Otra colonia')}». Queda registrada como manual en la nota.</p><div class="methods">${Zones.manualFees.map(f=>`<button data-manual-fee="${f}" aria-pressed="${!!(d&&d.manual&&d.fee===f)}" class="method ${d&&d.manual&&d.fee===f?'active':''}">${money(f)}${f===3500?' excepcional':''}</button>`).join('')}</div><label class="field">Otro importe (pesos)<input id="manualFee" inputmode="decimal" placeholder="Ej. 40"></label><button class="secondary" data-manual-custom>Aplicar importe</button>`;
+    }else{
+      html+='<button class="quiet" data-zone-manual>Otra colonia / tarifa manual</button>';
+    }
   }
   html+=d?`<p class="hint">${deliveryText(d)}${d.manual?' (tarifa manual)':''}</p>`
     :'<p class="hint">Elige la colonia para aplicar el envío. No cruzamos Av. Itzáes ni el Periférico.</p>';
   return html;
 }
 function setDeliveryType(type){
+  zoneOpen=false;
   if(type==='pickup'){
     order.delivery={type:'pickup',zoneId:null,colonia:null,fee:0};
   }else if(!order.delivery||order.delivery.type!=='delivery'){
@@ -136,14 +143,30 @@ function chooseZone(id){
   if(!zone)return;
   order.delivery=Zones.delivery(zone);
   zoneManual=false;
+  zoneOpen=false;
   persistDraft();
   payDialog($('#received')?.value||'');
 }
 function applyManualFee(fee){
   if(!Number.isSafeInteger(fee)||fee<=0){notice('Escribe un importe de envío válido.');return;}
   order.delivery=Zones.manual(fee,zoneSearch);
+  zoneOpen=false;
   persistDraft();
   payDialog($('#received')?.value||'');
+}
+// Al confirmar un pedido a domicilio con colonia del catálogo, esa colonia
+// se aprende en la ficha del cliente si aún no tenía ninguna. Nunca se
+// sobrescribe una colonia ya registrada ni se guardan tarifas manuales.
+async function rememberCustomerColonia(){
+  const customer=customerById(order.customerId),delivery=order.delivery;
+  if(!customer||customer.colonia||!delivery||delivery.type!=='delivery'||!delivery.zoneId)return;
+  const zone=Zones.byId(delivery.zoneId);
+  if(!zone)return;
+  try{
+    const result=await Storage.saveCustomer(
+      {name:customer.name,phone:customer.phone,address:customer.address||'',colonia:zone.name},customer.id);
+    if(result.customer)await loadCustomers();
+  }catch{/* La venta ya se guardó; aprender la colonia es best-effort. */}
 }
 function payDialog(received=''){
   const amount=money(orderTotal());
@@ -181,7 +204,8 @@ async function finish(payNow,delivered=false){
     await pending;
     const saved=await Storage.checkout(Model.initial(sale,date,delivered));
     lastCheckout={saved,cash,paid:payNow};
-    order=newOrder();method='Efectivo';zoneSearch='';zoneManual=false;modal.close();dialog='';catalog();
+    await rememberCustomerColonia();
+    order=newOrder();method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;modal.close();dialog='';catalog();
   }catch{buttons.forEach(b=>b.disabled=false);refreshPayment();notice('No se pudo guardar. La orden sigue abierta.');}
   finally{saving=false;}
 }
@@ -278,10 +302,11 @@ document.addEventListener('click',e=>{
   else if(d.product==='granel')bulkDialog();
   else if(d.product)change(Model.products.find(p=>p.id===d.product),1);
   else if(d.delta)change(order.items.find(p=>p.id===d.id),Number(d.delta));
-  else if(d.pay!==undefined&&count()){method='Efectivo';payDialog();}
+  else if(d.pay!==undefined&&count()){method='Efectivo';zoneOpen=false;payDialog();}
   else if(d.deliveryType)setDeliveryType(d.deliveryType);
+  else if(d.zoneToggle!==undefined){zoneOpen=!zoneOpen;payDialog($('#received')?.value||'');}
   else if(d.zone)chooseZone(d.zone);
-  else if(d.zoneManual!==undefined){zoneManual=true;payDialog($('#received')?.value||'');}
+  else if(d.zoneManual!==undefined){zoneManual=true;zoneOpen=true;payDialog($('#received')?.value||'');}
   else if(d.manualFee)applyManualFee(Number(d.manualFee));
   else if(d.manualCustom!==undefined)applyManualFee(cents($('#manualFee')?.value||''));
   else if(d.method&&method!==d.method){method=d.method;payDialog();}

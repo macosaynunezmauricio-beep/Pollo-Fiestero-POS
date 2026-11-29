@@ -125,6 +125,24 @@ const Model = (() => {
     const value=t=>parts.find(p=>p.type===t).value;
     return [value('year'),value('month'),value('day')].join('-');
   }
-  return {products,groups,methods,bulk,refreshBulkDraft,total,feeOf,totalSale,summarize,businessDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
+  // Día local (America/Merida) de un instante ISO, en formato YYYY-MM-DD.
+  function localDay(iso) {
+    const date=new Date(iso);
+    return Number.isNaN(date.getTime())?null:businessDay(date);
+  }
+  // Día en que un pedido se cerró (entregado o anulado): el del último
+  // evento de auditoría delivered/void. Los registros legados sin ese
+  // evento caen al día guardado en el propio registro.
+  function closedDay(t) {
+    const events=Array.isArray(t?.audit)?t.audit:[];
+    for (let i=events.length-1;i>=0;i--) {
+      if (['delivered','void'].includes(events[i].kind)) {
+        const day=localDay(events[i].time);
+        if (day) return day;
+      }
+    }
+    return t?.day||null;
+  }
+  return {products,groups,methods,bulk,refreshBulkDraft,total,feeOf,totalSale,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;
