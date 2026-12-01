@@ -28,7 +28,7 @@ function switchView(label){
 }
 function cartLines(editable) {
   if(!order.items.length)return '<p class="empty">Toca un producto para agregarlo a la orden.</p>';
-  return order.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g c/u':''}</small></div>${editable?`<div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button><b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>`:`<b>${money(p.qty*p.price)}</b>`}</div>`).join('');
+  return order.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div>${editable?`<div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button><b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>`:`<b>${money(p.qty*p.price)}</b>`}</div>`).join('');
 }
 const count=()=>order.items.reduce((s,p)=>s+p.qty,0);
 let zoneSearch='',zoneManual=false,zoneOpen=false;
@@ -48,10 +48,11 @@ function checkoutFeedback(){
 function catalog(){
   switchView('caja');
   const cards=Model.products.filter(p=>p.group===group);
-  if(group===1)cards.push({id:'granel',name:'Poc-chuc a granel',image:'granel'});
+  if(group===1)cards.push({id:'granel',name:'Poc-chuc a granel',image:'granel',priceNote:'$100 a $360'});
+  if(group===2)cards.push({id:'granelt',name:'Tortillas a granel',image:'granelt',priceNote:'$40 el kilo'});
   main.innerHTML=`<div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1>${checkoutFeedback()}<div class="layout"><section><div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid">${cards.map(p=>{
     const q=order.items.find(i=>i.id===p.id)?.qty;
-    return `<button class="product" data-product="${p.id}"><img alt="" src="img/${p.image}.webp">${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${p.name}</strong><span class="price">${p.price?money(p.price):'$100 a $360'}</span></span></button>`;
+    return `<button class="product" data-product="${p.id}"><img alt="" src="img/${p.image}.webp" onerror="this.closest('.product').classList.add('noimg');this.remove()">${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${p.name}</strong><span class="price">${p.price?money(p.price):(p.priceNote||'')}</span></span></button>`;
   }).join('')}</div></section><aside class="bag"><h2>Orden actual</h2><div id="bag">${bag()}</div></aside></div>${count()?`<button class="mobileBag" data-pay aria-label="Cobrar ${money(orderTotal())}"><span>Cobrar · ${count()}</span><span>${money(orderTotal())} →</span></button>`:''}`;
 }
 function refreshCart(){
@@ -88,13 +89,21 @@ function cents(input){
   if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(value))return NaN;
   return Math.round(Number(value)*100);
 }
-function bulkDialog(){
-  modalView('bulk','Poc-chuc a granel','<label class="field">Importe en pesos<input id="bulkAmount" inputmode="decimal" placeholder="$100 a $360"></label><p class="hint" id="bulkHint"></p><button class="primary" id="addBulk" disabled>Agregar a la orden</button>');
+let bulkKind='granel';
+function bulkDialog(kind){
+  bulkKind=kind||'granel';
+  const tort=bulkKind==='granelt';
+  modalView('bulk',tort?'Tortillas a granel':'Poc-chuc a granel',`<label class="field">Importe en pesos<input id="bulkAmount" inputmode="decimal" placeholder="${tort?'$5 a $120':'$100 a $360'}"></label><p class="hint" id="bulkHint"></p><button class="primary" id="addBulk" disabled>Agregar a la orden</button>`);
   bulkHint();$('#bulkAmount').focus();
 }
+function bulkLine(){
+  const amount=cents($('#bulkAmount').value);
+  return bulkKind==='granelt'?Model.bulkTortillas(amount):Model.bulk(amount);
+}
 function bulkHint(){
-  const line=Model.bulk(cents($('#bulkAmount').value));
-  $('#bulkHint').textContent=line?`${line.grams} g · Referencia ${money(line.rate)} por kg`:'Ingresa un importe entre $100 y $360.';
+  const line=bulkLine();
+  $('#bulkHint').textContent=line?`${line.grams} g · Referencia ${money(line.rate)} por kg`
+    :(bulkKind==='granelt'?'Ingresa un importe entre $5 y $120.':'Ingresa un importe entre $100 y $360.');
   $('#addBulk').disabled=!line;
 }
 function zoneListHtml(){
@@ -268,7 +277,7 @@ function receipt(t,fresh){
   if(!fresh&&(!Model.paid(t)||Model.stage(t)==='void')){orderDetail(t);return;}
   openedOrder=t;
   receiptSale={...t,time:t.paidAt||t.time,day:Model.saleDay(t)};
-  modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${Receipts.address}<br>${Receipts.city}<br>${Receipts.dateTime(receiptSale)}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div>${deliveryLine(t.delivery)}<div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><p class="hint">Recibo sin valor fiscal</p><div class="fileActions receiptFiles"><button class="secondary" data-receipt="png">Descargar imagen</button><button class="secondary" data-receipt="pdf">Descargar PDF</button><button class="secondary" data-receipt="share">Compartir imagen</button></div><button class="secondary holdOrder" data-receipt-detail>Ver pedido y bitácora</button><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
+  modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${Receipts.address}<br>${Receipts.city}<br>${Receipts.dateTime(receiptSale)}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div>${deliveryLine(t.delivery)}<div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><p class="hint">Recibo sin valor fiscal</p><div class="fileActions receiptFiles"><button class="secondary" data-receipt="png">Descargar imagen</button><button class="secondary" data-receipt="pdf">Descargar PDF</button><button class="secondary" data-receipt="share">Compartir imagen</button></div><button class="secondary holdOrder" data-receipt-detail>Ver pedido y bitácora</button><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
 }
 async function history(){
   switchView('historial');
@@ -291,7 +300,7 @@ async function history(){
     const productGroupHtml=g=>{
       const measure=g.group===0?`${g.quarters/4} pollos`
         :g.group===1?`${g.qty} piezas · ${kgText(g.grams)} kg`
-        :`${g.qty} piezas`;
+        :`${g.qty} piezas${g.grams?` · ${kgText(g.grams)} kg`:''}`;
       return `<div class="row"><span><b>${g.name}</b> · ${measure}</span><b>${money(g.total)}</b></div>`
         +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${v.name}</span><b>${money(v.total)}</b></div>`).join('');
     };
@@ -307,7 +316,8 @@ document.addEventListener('click',e=>{
   else if(b.id==='navOrders')orders();
   else if(b.id==='navHist'){selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
   else if(d.group!==undefined){group=Number(d.group);catalog();}
-  else if(d.product==='granel')bulkDialog();
+  else if(d.product==='granel')bulkDialog('granel');
+  else if(d.product==='granelt')bulkDialog('granelt');
   else if(d.product)change(Model.products.find(p=>p.id===d.product),1);
   else if(d.delta)change(order.items.find(p=>p.id===d.id),Number(d.delta));
   else if(d.pay!==undefined&&count()){method='Efectivo';zoneOpen=false;payDialog();}
@@ -319,7 +329,7 @@ document.addEventListener('click',e=>{
   else if(d.manualCustom!==undefined)applyManualFee(cents($('#manualFee')?.value||''));
   else if(d.method&&method!==d.method){method=d.method;payDialog();}
   else if(d.close!==undefined)close();
-  else if(b.id==='addBulk'){const p=Model.bulk(cents($('#bulkAmount').value));if(p){close();change(p,1);}}
+  else if(b.id==='addBulk'){const p=bulkLine();if(p){close();change(p,1);}}
   else if(d.hold!==undefined)finish(false);
   else if(d.counter!==undefined)finish(true,true);
   else if(d.lastCheckout!==undefined&&lastCheckout){

@@ -235,3 +235,48 @@ test('corte: envíos del repartidor solo de ventas reportables y sin contaminar 
   assert.equal(r.grams,0);
   assert.equal(r.sides,0);
 });
+test('extras nuevos: precios del catálogo y frijoles charros por presentación',()=>{
+  const price=id=>products.find(p=>p.id===id)?.price;
+  assert.equal(price('arroz'),2000);
+  assert.equal(price('sopa'),3000);
+  assert.equal(price('salsa-tomate-pollo'),1500);
+  assert.equal(price('salsa-tomate-poc'),1500);
+  assert.equal(price('salsa-verde'),1500);
+  assert.equal(price('charro'),3500);
+  assert.equal(products.find(p=>p.id==='charro').name,'Frijoles charros ½ litro');
+  assert.equal(price('charro4'),2000);
+  assert.equal(products.find(p=>p.id==='charro4').name,'Frijoles charros ¼ litro');
+  for(const id of ['arroz','sopa','salsa-tomate-pollo','salsa-tomate-poc','salsa-verde','charro4'])
+    assert.equal(products.find(p=>p.id===id).group,2);
+});
+test('tortillas a granel: tarifa plana de $40 el kilo, límites e identidad',()=>{
+  const {bulkTortillas,isBulk}=Model;
+  assert.equal(bulkTortillas(1000).grams,250);
+  assert.equal(bulkTortillas(2000).grams,500);
+  assert.equal(bulkTortillas(4000).grams,1000);
+  assert.equal(bulkTortillas(4000).rate,4000);
+  assert.equal(bulkTortillas(4000).group,2);
+  assert.equal(bulkTortillas(4000).name,'Tortillas a granel');
+  for(const cents of [499,12001,1000.5,NaN])assert.equal(bulkTortillas(cents),null);
+  assert.ok(isBulk('granel-15000'));assert.ok(isBulk('granelt-2000'));
+  assert.ok(!isBulk('entero'));assert.ok(!isBulk(undefined));
+  // El borrador con tortillas ya correctas no cambia de objeto.
+  const order={id:'x',items:[{...bulkTortillas(2000),qty:1}]};
+  assert.equal(refreshBulkDraft(order),order);
+});
+test('corte agrupado: las tortillas a granel son una presentación de Complementos',()=>{
+  const {bulkTortillas}=Model;
+  const cart=(id,qty)=>({...products.find(p=>p.id===id),qty});
+  const sales=[
+    {items:[{...bulkTortillas(2000),qty:1},{...bulkTortillas(4000),qty:1},cart('arroz',2)],total:10000,method:'Efectivo'},
+    {items:[{...bulk(15000),qty:1}],total:15000,method:'Efectivo'}
+  ];
+  const r=summarize(sales);
+  const comp=r.productGroups.find(g=>g.group===2);
+  assert.equal(comp.grams,1500);
+  assert.equal(comp.total,10000);
+  assert.deepEqual(comp.items.find(i=>i.name==='Tortillas a granel'),{name:'Tortillas a granel',qty:2,total:6000});
+  assert.deepEqual(comp.items.find(i=>i.name==='Arroz'),{name:'Arroz',qty:2,total:4000});
+  const poc=r.productGroups.find(g=>g.group===1);
+  assert.deepEqual(poc.items,[{name:'Poc-chuc a granel',qty:1,total:15000}]);
+});

@@ -6,7 +6,7 @@ const Receipts=(()=>{
   function dateTime(t){
     return new Intl.DateTimeFormat('es-MX',{dateStyle:'long',timeStyle:'short',timeZone:'America/Merida'}).format(new Date(t.time));
   }
-  const itemNote=p=>`${p.qty} × ${money(p.price)}${p.id.startsWith('granel-')?' · '+p.grams+' g por porción':''}`;
+  const itemNote=p=>`${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g por porción':''}`;
   function lines(t){
     const rows=[['El Pollo Fiestero','','brand'],[address], [city],
       [`Recibo de venta · Folio ${folio(t)}`,'','heading'],[dateTime(t)],['','','rule']];

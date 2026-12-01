@@ -166,6 +166,14 @@ with TemporaryDirectory() as out:
     assert 'Bitácora' in workbook.sheetnames
     page.click('.x')
     page.click('#navCaja')
+    page.click('[data-group="2"]')
+    extras = ['sopa', 'charro', 'charro4', 'arroz', 'granelt',
+              'salsa-verde', 'salsa-tomate-poc', 'salsa-tomate-pollo']
+    for product in extras:
+        selector = json.dumps(f'[data-product="{product}"] img')
+        page.wait(f'document.querySelector({selector})?.naturalWidth > 0')
+    print('APK: fotos de los ocho complementos cargadas desde el catálogo.')
+    page.click('[data-group="0"]')
     def checkout():
         page.click('[data-product="entero"]')
         mobile=page.evaluate("getComputedStyle(document.querySelector('.mobileBag')).display!=='none'")
