@@ -40,12 +40,12 @@ async function orders(){
 }
 function orderItems(t){
   return t.items.map(p=>'<div class="row"><div><b>'+htmlText(p.name)+'</b><small>'+p.qty+' × '+money(p.price)
-    +(p.id.startsWith('granel-')?' · '+p.grams+' g c/u':'')+'</small></div><b>'+money(p.qty*p.price)+'</b></div>').join('');
+    +(Model.isBulk(p.id)?' · '+p.grams+' g c/u':'')+'</small></div><b>'+money(p.qty*p.price)+'</b></div>').join('');
 }
 function describeSnapshot(s){
   if(!s)return '—';
   return Model.orderStages[s.stage]+' · '+(s.method||'Sin cobro')+' · '+money(s.total)+' · '
-    +s.items.map(p=>p.qty+' × '+p.name+(p.id.startsWith('granel-')?' ('+p.grams+' g c/u)':'')).join(', ')
+    +s.items.map(p=>p.qty+' × '+p.name+(Model.isBulk(p.id)?' ('+p.grams+' g c/u)':'')).join(', ')
     +(s.delivery&&s.delivery.type==='delivery'&&s.delivery.fee?' · Envío a domicilio — '+(s.delivery.colonia||'Otra colonia')+': '+money(s.delivery.fee):'');
 }
 function orderAudit(t){

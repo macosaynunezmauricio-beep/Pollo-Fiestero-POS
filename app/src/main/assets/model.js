@@ -12,8 +12,12 @@ const Model = (() => {
     ['salchicha','Salchicha asada',25,2], ['asadas','Cebollas asadas',25,2],
     ['curtida','Cebolla curtida',25,2], ['spaghetti','Spaghetti rojo',25,2],
     ['papas','Papas cambray adobadas',25,2], ['colado','Frijol colado',30,2],
-    ['charro','Frijol charro',35,2], ['crema','Crema de ajo',35,2],
-    ['platano','Plátano frito',35,2]
+    ['charro','Frijoles charros ½ litro',35,2], ['charro4','Frijoles charros ¼ litro',20,2],
+    ['crema','Crema de ajo',35,2],
+    ['platano','Plátano frito',35,2], ['arroz','Arroz',20,2],
+    ['sopa','Sopa',30,2], ['salsa-tomate-pollo','Salsa de tomate (pollos)',15,2],
+    ['salsa-tomate-poc','Salsa de tomate (poc-chuc)',15,2],
+    ['salsa-verde','Salsa verde',15,2]
   ];
   const products = rows.map(([id,name,price,group,units]) => ({
     id,name,price:price*100,group,image:group===1?'cerdo':id,
@@ -29,10 +33,20 @@ const Model = (() => {
       price:cents,quarters:0,grams:Math.round(cents*reference.grams/reference.price),
       rate:reference.price*1000/reference.grams};
   }
+  // Las tortillas se venden a granel con tarifa plana: $40 el kilo, sin
+  // bandas. El importe define los gramos (1 peso = 25 g).
+  function bulkTortillas(cents) {
+    if (!Number.isSafeInteger(cents) || cents<500 || cents>12000) return null;
+    return {id:'granelt-'+cents,name:'Tortillas a granel',image:'granelt',group:2,
+      price:cents,quarters:0,grams:Math.round(cents/4),rate:4000};
+  }
+  const isBulk=id=>typeof id==='string'&&(id.startsWith('granel-')||id.startsWith('granelt-'));
   function refreshBulkDraft(order) {
     let changed=false;
     const items=order.items.map(line=>{
-      const updated=line.id.startsWith('granel-')?bulk(line.price):null;
+      const updated=typeof line.id!=='string'?null
+        :line.id.startsWith('granelt-')?bulkTortillas(line.price)
+        :line.id.startsWith('granel-')?bulk(line.price):null;
       if(!updated||updated.grams===line.grams&&updated.rate===line.rate)return line;
       changed=true;
       return {...line,grams:updated.grams,rate:updated.rate};
@@ -121,9 +135,10 @@ const Model = (() => {
       acc.quarters+=(p.quarters||0)*p.qty;
       acc.grams+=(p.grams||0)*p.qty;
       // Todas las líneas a granel son una sola presentación de su grupo.
-      const bulkLine=typeof p.id==='string'&&p.id.startsWith('granel-');
-      const key=bulkLine?'granel':p.name;
-      const item=acc.items.get(key)||{name:bulkLine?'Poc-chuc a granel':p.name,qty:0,total:0};
+      const bulkLine=isBulk(p.id);
+      const tortillaLine=typeof p.id==='string'&&p.id.startsWith('granelt-');
+      const key=bulkLine?(tortillaLine?'granelt':'granel'):p.name;
+      const item=acc.items.get(key)||{name:bulkLine?(tortillaLine?'Tortillas a granel':'Poc-chuc a granel'):p.name,qty:0,total:0};
       item.qty+=p.qty;
       item.total+=p.qty*p.price;
       acc.items.set(key,item);
@@ -174,6 +189,6 @@ const Model = (() => {
     }
     return t?.day||null;
   }
-  return {products,groups,methods,bulk,refreshBulkDraft,total,feeOf,totalSale,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
+  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;
