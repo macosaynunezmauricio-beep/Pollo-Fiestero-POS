@@ -37,7 +37,7 @@ public final class MainActivity extends Activity {
                 Uri uri = request.getUrl();
                 String path = uri.getPath();
                 if ("https".equals(uri.getScheme()) && "caja.invalid".equals(uri.getHost())
-                        && path != null && path.matches("/(?:[a-z]+\\.(?:html|js|css)|img/[a-z]+\\.webp)")) {
+                        && path != null && path.matches("/(?:[a-z]+\\.(?:html|js|css)|img/[a-z][a-z0-9-]*\\.webp)")) {
                     String type = path.endsWith(".js") ? "application/javascript"
                             : path.endsWith(".css") ? "text/css"
                             : path.endsWith(".webp") ? "image/webp" : "text/html";
