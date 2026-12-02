@@ -170,6 +170,9 @@ test('zonas: tarifas confirmadas, búsqueda sin acentos y manual excepcional',()
   assert.equal(Zones.byId('mejorada').fee,2500);
   assert.equal(Zones.byId('pacabtun').fee,2500);
   assert.equal(Zones.byId('poligono-108').fee,2500);
+  assert.equal(Zones.byId('poligono-itzimna').fee,2500);
+  assert.ok(Zones.search('itzimna').some(z=>z.id==='poligono-itzimna'));
+  assert.equal(Zones.find('Polígono Itzimná').id,'poligono-itzimna');
   assert.equal(Zones.byId('kukulcan').fee,2500);
   assert.equal(Zones.byId('panteon-florido').fee,3000);
   assert.equal(Zones.byId('san-antonio-kaua-3').fee,3000);

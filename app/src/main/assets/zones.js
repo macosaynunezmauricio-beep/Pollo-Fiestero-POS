@@ -44,6 +44,7 @@ const Zones = (() => {
     ['kukulcan','Kukulcán',25], ['nueva-kukulcan','Nueva Kukulcán',25],
     ['zona-macroplaza','Zona Macroplaza',25,'Sur de Jardines del Norte'],
     ['poligono-108','Polígono 108',25], ['poligono-108-ctm','Polígono 108 CTM',25],
+    ['poligono-itzimna','Polígono Itzimná',25],
     ['leandro-valle','Leandro Valle',25], ['emiliano-zapata-oriente','Emiliano Zapata Oriente',25],
     ['las-brisas','Las Brisas',25], ['benito-juarez-oriente','Benito Juárez Oriente',25],
     ['francisco-villa-oriente','Francisco Villa Oriente',25], ['meliton-salazar','Melitón Salazar',25],
