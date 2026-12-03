@@ -211,9 +211,10 @@ function rememberCheckoutOptions(){
   }
 }
 const paySuffix={Efectivo:'en efectivo',Tarjeta:'con tarjeta',Transferencia:'por transferencia'};
-function payDialog(received=''){
+function payDialog(received='',collapseOptions=false){
   const fromPicker=dialog==='pickCustomer'||dialog==='newCustomerPicker';
   rememberCheckoutOptions();
+  if(collapseOptions)checkoutOpen.checkoutOptions=false;
   if(fromPicker&&received.trim())checkoutOpen.checkoutChange=true;
   const amount=money(orderTotal());
   const pickup=checkoutType()==='pickup';
