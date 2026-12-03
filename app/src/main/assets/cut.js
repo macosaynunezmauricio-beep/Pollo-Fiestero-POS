@@ -70,14 +70,14 @@ const CashClose=(()=>{
 
 if(typeof module!=='undefined')module.exports=CashClose;
 
-const drawerDays=new Map();
+const drawerDays=new Map(),drawerFixedEnd=new Set();
 const drawerKeys=['opening','withdrawals','counted','start','end','reason'];
 let savedCashCloses=[], drawerSales=[];
 async function loadCashCloses(){
   const saved=await Storage.getSetting('cashCloses');
   if(saved!=null&&!CashClose.validateStored(saved))throw new Error('No se pudo leer el historial de cortes.');
   savedCashCloses=saved??[];
-  drawerDays.clear();
+  drawerDays.clear();drawerFixedEnd.clear();
 }
 function cutTotals(report){
   return `<div class="cutBreakdown">
@@ -88,7 +88,9 @@ function cutTotals(report){
 function drawerPanel(report,sales=[]){
   drawerSales=sales;
   const now=CashClose.local(new Date());
-  const values=drawerDays.get(selectedDay)||{start:'00:00',end:selectedDay===now.day?now.time:'23:59'};
+  const values={start:'00:00',...drawerDays.get(selectedDay)};
+  // Reopening the cut includes new payments unless a specific closing time was chosen.
+  if(!drawerFixedEnd.has(selectedDay))values.end=selectedDay===now.day?now.time:'23:59';
   const cash=report.payments.Efectivo||0;
   const input=(key,label,placeholder)=>`<label class="field">${label}<input data-drawer-field="${key}" inputmode="decimal" maxlength="12" placeholder="${placeholder}" value="${htmlText(values[key]||'')}"></label>`;
   const time=(key,label)=>`<label class="field">${label}<input data-drawer-field="${key}" type="time" value="${htmlText(values[key]||'')}"></label>`;
@@ -186,6 +188,7 @@ async function saveDrawer(button){
       if((CashClose.latest(current,range)?.revision??0)!==versionSeen)throw new Error('Otro corte cambió. Abre el historial y vuelve a intentarlo.');
       return CashClose.append(current,{...range,...amounts,...cut,reason:values.reason});
     });
+    drawerFixedEnd.add(range.day);
     values.reason='';drawerDays.set(range.day,values);
     await history();
     if(view==='historial'&&selectedDay===range.day)cashCloseHistory();
@@ -204,6 +207,7 @@ function handleCashClose(button){
       const values={start:saved.start,end:saved.end,opening:drawerMoneyInput(saved.opening),
         withdrawals:drawerMoneyInput(saved.withdrawals),counted:drawerMoneyInput(saved.counted),reason:''};
       for(const key of drawerKeys)panel.querySelector('[data-drawer-field="'+key+'"]').value=values[key];
+      drawerFixedEnd.add(range.day);
       close();refreshDrawer();
       panel.querySelector('[data-drawer-field="counted"]').focus();
     }

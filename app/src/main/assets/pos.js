@@ -372,7 +372,10 @@ document.addEventListener('input',e=>{
     order.delivery={...order.delivery,[key]:e.target.value};
     persistDraft();
   }
-  if(e.target.dataset.drawerField!==undefined)refreshDrawer();
+  if(e.target.dataset.drawerField!==undefined){
+    if(e.target.dataset.drawerField==='end')drawerFixedEnd.add(selectedDay);
+    refreshDrawer();
+  }
   if(e.target.id==='zoneSearch'){zoneSearch=e.target.value;renderZoneList();}
   if(e.target.id==='bulkAmount')bulkHint();
   if(e.target.id==='received'){
