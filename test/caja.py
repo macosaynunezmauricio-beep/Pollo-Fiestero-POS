@@ -339,7 +339,7 @@ with sync_playwright() as p:
  deliveries.locator('[data-ticket="1"]').click()
  expect(deliveries.locator('.deliveryAddress')).to_have_text('Calle para este pedido')
  expect(deliveries.locator('.deliveryReference')).to_have_text('Referencia: Portón <azul>')
- expect(deliveries.locator('.badge.active')).to_have_text('En preparación')
+ expect(deliveries.locator('#modal .badge.active')).to_have_text('En preparación')
  deliveries.evaluate("""async cid => {const c=(await Storage.customers()).find(c=>c.id===cid); if(c.address!=='Calle habitual')throw new Error('La dirección de la ficha cambió'); await Storage.saveCustomer({...c,address:'Otra dirección de ficha'},cid);}""",cid)
  deliveries.reload()
  deliveries.locator('#navOrders').click()
