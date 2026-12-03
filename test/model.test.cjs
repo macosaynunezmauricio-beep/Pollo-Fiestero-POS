@@ -190,6 +190,18 @@ test('zonas: tarifas confirmadas, búsqueda sin acentos y manual excepcional',()
   assert.deepEqual(manual,{type:'delivery',zoneId:null,colonia:'Plan de Ayala Sur',fee:3500,manual:true});
 });
 
+test('Villa Fontana: aparece por nombre y añade exactamente $20 al pedido',()=>{
+  const matches=Zones.search('villa fontana');
+  assert.equal(matches.length,1);
+  const zone=Zones.find('Villa Fontana');
+  assert.equal(matches[0],zone);
+  assert.equal(Zones.byId('villa-fontana'),zone);
+  const delivery=Zones.delivery(zone);
+  assert.deepEqual(delivery,{type:'delivery',zoneId:'villa-fontana',colonia:'Villa Fontana',fee:2000});
+  const items=[{...products.find(p=>p.id==='entero'),qty:1}];
+  assert.equal(Model.totalSale(items,delivery)-Model.total(items),2000);
+});
+
 test('venta a domicilio: total con envío, snapshot, corrección y cobro en efectivo',()=>{
   const timestamp=new Date('2026-11-28T19:15:00Z');
   const items=[{...products.find(p=>p.id==='entero'),qty:2}];

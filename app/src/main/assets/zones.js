@@ -25,6 +25,7 @@ const Zones = (() => {
     ['centro-intermedio','Centro — intermedio',20,'Pasando la calle 36 hacia el poniente (referencia: 36 x 59 y 61)'],
     ['el-fenix','El Fénix',20], ['madrid','Madrid',20],
     ['trava-quintero','Trava Quintero',20], ['lourdes-industrial','Lourdes Industrial',20],
+    ['villa-fontana','Villa Fontana',20],
     // $25 — oriente y sur cercanos, barrios del Centro y accesos rápidos
     ['mejorada','Mejorada (Centro)',25], ['santa-lucia','Santa Lucía (Centro)',25],
     ['san-juan','San Juan (Centro)',25], ['san-cristobal','San Cristóbal (Centro)',25],
