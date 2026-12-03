@@ -295,3 +295,14 @@ test('corte agrupado: las tortillas a granel son una presentación de Complement
   const poc=r.productGroups.find(g=>g.group===1);
   assert.deepEqual(poc.items,[{name:'Poc-chuc a granel',qty:1,total:15000}]);
 });
+
+test('el corte no suma tortillas a los kilos de poc-chuc',()=>{
+  const items=[{...Model.bulk(15000),qty:1},{...Model.bulkTortillas(4000),qty:1}];
+  const delivery=Zones.delivery(Zones.find('Villa Fontana'));
+  const total=Model.totalSale(items,delivery);
+  const summary=Model.summarize([{items,total,delivery,method:'Efectivo'}]);
+  assert.equal(summary.grams,366);
+  assert.equal(summary.productGroups.find(g=>g.group===2).grams,1000);
+  assert.equal(summary.total,21000);
+  assert.equal(summary.deliveries.total,2000);
+});

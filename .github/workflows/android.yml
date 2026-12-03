@@ -32,12 +32,19 @@ jobs:
         with:
           path: ~/.android/pollo-caja-v2.keystore
           key: pollo-fiestero-caja-firma-v2
-      - name: Preparar firma de la caja
+      - name: Preparar la firma existente de la caja
+        env:
+          SIGNING_STORE_B64: ${{ secrets.POS_SIGNING_STORE_B64 }}
         run: |
           store="$HOME/.android/pollo-caja-v2.keystore"
           mkdir -p "$(dirname "$store")"
-          if [ ! -f "$store" ]; then
-            keytool -genkeypair -keystore "$store" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Pollo Fiestero Caja"
+          if [ -n "$SIGNING_STORE_B64" ]; then
+            umask 077
+            printf '%s' "$SIGNING_STORE_B64" | base64 --decode > "$store"
+          fi
+          if [ ! -s "$store" ]; then
+            echo "::error::No se encontró la clave de la Caja existente. No se generará una firma incompatible."
+            exit 1
           fi
           echo "POS_DEBUG_STORE=$store" >> "$GITHUB_ENV"
       - run: gradle --no-daemon :app:assembleDebug

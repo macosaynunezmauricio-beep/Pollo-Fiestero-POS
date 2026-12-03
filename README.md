@@ -97,3 +97,20 @@ muestra la partida **Envíos del día (a entregar al repartidor)** con el monto
 y el número de pedidos (solo ventas cobradas y no anuladas), y en Excel va en
 su propia columna en **Ventas** y **Resumen diario**, para apartarlo de lo
 cobrado y entregarlo al repartidor al final de la jornada.
+
+### Respaldo completo de la caja
+
+En **Historial → Respaldo de la caja → Crear respaldo** elige una contraseña
+de al menos 12 caracteres y guarda el archivo `.pfbackup` fuera de la app.
+La copia se cifra en el dispositivo (AES-256-GCM con una clave derivada de
+la contraseña) e incluye folios, ventas, pedidos, bitácora, clientes y la
+orden abierta. Guarda la contraseña por separado; no hay recuperación sin ella.
+En otro teléfono con una caja vacía, usa **Restaurar respaldo**, selecciona
+el archivo y revisa su fecha y contenido antes de confirmar. La restauración
+no combina cajas ni sobrescribe ventas o clientes. No borres ni desinstales
+tu caja original para probar. El Excel sigue siendo un reporte, no un respaldo.
+
+Para fijar la firma fuera de la caché, el secreto de CI `POS_SIGNING_STORE_B64`
+debe contener una copia segura de **la misma clave que firma la APK instalada**.
+La compilación no inventa una clave nueva si no encuentra la existente, y solo
+publica después de comprobar que su certificado coincide con el último APK.

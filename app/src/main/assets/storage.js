@@ -112,5 +112,30 @@ const Storage = (() => {
   function deleteCustomer(id) {
     return run(['clientes'],'readwrite',tx=>tx.objectStore('clientes').delete(id));
   }
-  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,deleteCustomer};
+  function backup() {
+    return run(['ventas','clientes','caja'],'readonly',(tx,done)=>{
+      const out={ventas:[],clientes:[],orden:null};
+      const requests=[
+        ['ventas',tx.objectStore('ventas').getAll()],
+        ['clientes',tx.objectStore('clientes').getAll()],
+        ['orden',tx.objectStore('caja').get('orden')]
+      ];
+      for(const [key,q] of requests)q.onsuccess=()=>{out[key]=q.result??null;done(out);};
+    });
+  }
+  function restore(copy) {
+    return run(['ventas','clientes','caja'],'readwrite',(tx,done)=>{
+      const sales=tx.objectStore('ventas'), clients=tx.objectStore('clientes'), box=tx.objectStore('caja');
+      const a=sales.count(),b=clients.count(),c=box.get('orden');
+      c.onsuccess=()=>{
+        if(a.result||b.result||c.result?.items?.length){done({occupied:true});return;}
+        for(const sale of copy.ventas)sales.add(sale);
+        for(const customer of copy.clientes)clients.add(customer);
+        if(copy.orden)box.put(copy.orden,'orden');
+        else box.delete('orden');
+        done({occupied:false});
+      };
+    });
+  }
+  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,deleteCustomer,backup,restore};
 })();

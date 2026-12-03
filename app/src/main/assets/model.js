@@ -150,7 +150,7 @@ const Model = (() => {
       if (fee) { result.deliveries.total+=fee; result.deliveries.count++; }
       for (const p of sale.items) {
         result.quarters+=p.quarters*p.qty;
-        result.grams+=p.grams*p.qty;
+        if(groupOf(p)===1)result.grams+=p.grams*p.qty;
         if (p.group===2) result.sides+=p.qty;
         const row=result.products[p.name] ||= {qty:0,total:0};
         row.qty+=p.qty;

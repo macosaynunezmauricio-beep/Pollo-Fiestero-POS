@@ -57,7 +57,7 @@ public final class MainActivity extends Activity {
         });
         getWindow().setStatusBarColor(0xff33271e);
         getWindow().setNavigationBarColor(0xff33271e);
-        exports = new ExportFiles(this, state);
+        exports = new ExportFiles(this, state, caja);
         caja.addJavascriptInterface(exports, "Archivos");
         FrameLayout content = new FrameLayout(this);
         content.setBackgroundColor(0xff33271e);
@@ -86,6 +86,7 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == ExportFiles.SAVE) exports.onResult(result, data);
+        if (request == ExportFiles.OPEN_BACKUP) exports.onBackupResult(result, data);
     }
 
     @Override public void onBackPressed() {

@@ -249,4 +249,65 @@ with sync_playwright() as p:
    assert not any('Ángela' in str(v) or '9990000000' in str(v) for row in sheet.values for v in row)
  assert not errors, errors
  print('OK: cartera, búsqueda, duplicados, edición, vínculo persistente, privacidad en PDF y Excel y baja sin borrar ventas.')
+ # Use isolated data for an encrypted restore, never the previous test context.
+ sample=browser.new_page(viewport={'width':390,'height':800},locale='es-MX',accept_downloads=True)
+ sample.goto('http://127.0.0.1:8363')
+ expect(sample.locator('[data-product="entero"]')).to_be_visible()
+ sample.evaluate("""async () => {
+   const time=new Date(), items=[{...Model.bulk(15000),qty:1},{...Model.bulkTortillas(4000),qty:1}];
+   const c=(await Storage.saveCustomer({name:'Respaldo prueba',phone:'9991231234',address:'Calle protegida',colonia:'Villa Fontana'})).customer;
+   const delivery=Zones.delivery(Zones.find('Villa Fontana'));
+   const t={orderId:'orden-prueba',customerId:c.id,items,total:Model.totalSale(items,delivery),delivery,method:'Efectivo',time:time.toISOString(),day:Model.businessDay(time)};
+   await Storage.checkout(Model.initial(t,time));
+   await Storage.saveDraft({id:'borrador-prueba',items:[{...Model.bulkTortillas(4000),qty:1}]});
+ }""")
+ sample.locator('#navHist').click()
+ expect(sample.locator('.stats')).to_contain_text('0.366 kg')
+ expect(sample.locator('.stats')).not_to_contain_text('1.366 kg')
+ with TemporaryDirectory() as folder:
+  sample.locator('#openExport').click()
+  with sample.expect_download() as download:
+   sample.locator('[data-excel="all"]').click()
+  xlsx=Path(folder)/'corte.xlsx'
+  download.value.save_as(xlsx)
+  w=load_workbook(xlsx)
+  detail=list(w['Detalle por producto'].values)
+  assert detail[1][8]==0.366 and detail[2][8]==0 and detail[2][12]==1
+  assert list(w['Resumen diario'].values)[1][4]==0.366
+  sample.locator('.x').click()
+  sample.locator('#openBackup').click()
+  sample.locator('[data-backup-action=create]').click()
+  sample.locator('#backupPassword').fill('Contraseña de prueba')
+  sample.locator('#backupRepeat').fill('Contraseña de prueba')
+  with sample.expect_download() as download:
+   sample.locator('[data-backup-action=save]').click()
+  path=Path(folder)/download.value.suggested_filename
+  download.value.save_as(path)
+  assert path.suffix=='.pfbackup' and b'Calle protegida' not in path.read_bytes()
+  def open_backup(target,password):
+   target.locator('#backupFile').set_input_files(path)
+   target.locator('#backupPassword').fill(password)
+   target.locator('[data-backup-action=read]').click()
+  open_backup(sample,'Contraseña de prueba')
+  sample.locator('[data-backup-action=restore]').click()
+  expect(sample.locator('#fileFeedback')).to_contain_text('No se cambió nada')
+  target=browser.new_page(viewport={'width':390,'height':800},locale='es-MX')
+  target.goto('http://127.0.0.1:8363')
+  target.locator('#navHist').click()
+  target.locator('#openBackup').click()
+  open_backup(target,'Contraseña errónea')
+  expect(target.locator('#fileFeedback')).to_contain_text('Contraseña incorrecta')
+  target.locator('#backupPassword').fill('Contraseña de prueba')
+  target.locator('[data-backup-action=read]').click()
+  expect(target.locator('#modalBody')).to_contain_text('un borrador')
+  target.locator('[data-backup-action=restore]').click()
+  expect(target.locator('.mobileBag')).to_contain_text('$40')
+  target.locator('#navHist').click()
+  expect(target.locator('.summary strong')).to_have_text('$210')
+  target.locator('.ticket').click()
+  expect(target.locator('#modalBody')).to_contain_text('Folio 0001')
+  target.locator('[data-receipt-detail]').click()
+  expect(target.locator('.clientSummary')).to_contain_text('Calle protegida')
+  expect(target.locator('.audit summary')).to_contain_text('Bitácora')
+ print('OK: corte y Excel separan tortillas; respaldo cifrado, bloqueo de caja ocupada y recuperación en caja vacía.')
  browser.close()

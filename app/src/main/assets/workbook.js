@@ -12,7 +12,7 @@ const Workbook=(()=>{
   const sheets=[
     {name:'Resumen diario',columns:['Fecha','Ventas',...amounts,'Efectivo (MXN)','Tarjeta (MXN)','Transferencia (MXN)','Total (MXN)','Envíos (pedidos)','Envíos (MXN)']},
     {name:'Ventas',columns:['Fecha','Hora','Folio','Forma de pago',...amounts,'Total (MXN)','Envío (MXN)']},
-    {name:'Detalle por producto',columns:['Fecha','Hora','Folio','Forma de pago','Categoría','Producto','Cantidad vendida','Pollos (equivalentes)','Poc-chuc (kg)','Complementos (unidades)','Precio unitario (MXN)','Importe (MXN)']},
+    {name:'Detalle por producto',columns:['Fecha','Hora','Folio','Forma de pago','Categoría','Producto','Cantidad vendida','Pollos (equivalentes)','Poc-chuc (kg)','Complementos (unidades)','Precio unitario (MXN)','Importe (MXN)','Tortillas (kg)']},
     {name:'Bitácora',columns:['Fecha','Hora','Folio','Movimiento','Motivo','Antes','Después','Devolución registrada (MXN)']}
   ];
   function sheetRows(sales){
@@ -26,7 +26,7 @@ const Workbook=(()=>{
         const units=[item.quarters*item.qty,item.grams*item.qty,item.group===2?item.qty:0];
         values[2*item.group]+=units[item.group];
         values[2*item.group+1]+=amount;
-        detail.push([...key,Model.groups[item.group],item.name,item.qty,units[0]/4,units[1]/1000,units[2],item.price/100,amount/100]);
+        detail.push([...key,Model.groups[item.group],item.name,item.qty,units[0]/4,item.group===1?units[1]/1000:0,units[2],item.price/100,amount/100,item.id.startsWith('granelt-')?units[1]/1000:0]);
       }
       const convert=v=>[v[0]/4,v[1]/100,v[2]/1000,v[3]/100,v[4],v[5]/100];
       // El envío va en su propia columna: entra en el total cobrado pero no
