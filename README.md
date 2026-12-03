@@ -130,3 +130,17 @@ como punto de partida y editarlo sin cambiar la dirección habitual. La
 dirección queda visible en el detalle interno del pedido y no en recibos
 compartibles o Excel. Cobrar un domicilio lo deja en preparación; el botón
 para cobrar y entregar de inmediato sigue disponible solo en mostrador.
+
+### Cierre guardado y disponibilidad (rama de prueba)
+
+En **Historial → Cuadre y cierre de turno**, elige el horario en Mérida.
+El cálculo toma los cobros del intervalo por su hora de pago. Con el efectivo
+contado, puedes guardar el cierre y consultarlo en **Cortes guardados**.
+Una corrección requiere motivo, conserva las versiones anteriores y no altera
+ventas ni el Excel. Los turnos del mismo día no pueden traslaparse.
+
+En **Caja → Disponibilidad de hoy** puedes marcar una presentación como
+**Agotado por hoy** o reactivarla. Se bloquean las nuevas cantidades, sin
+borrar lo que ya estaba en un pedido. El catálogo vuelve a estar disponible
+al cambiar el día en Mérida. Los cortes y la disponibilidad se incluyen en
+el respaldo cifrado de esta versión; las copias anteriores siguen abriendo.

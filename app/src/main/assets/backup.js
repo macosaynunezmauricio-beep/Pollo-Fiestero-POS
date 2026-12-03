@@ -31,6 +31,13 @@ const Backup=(()=>{
       !unique(data.clientes,'id')||!unique(data.clientes,'phone')||
       !(data.orden===null||obj(data.orden)&&id(data.orden.id)&&items(data.orden.items)))
       throw new Error('El respaldo no contiene datos válidos de esta caja.');
+    if(data.settings!==undefined&&(!obj(data.settings)||
+      Object.keys(data.settings).some(key=>!['cashCloses','stockDay'].includes(key))||
+      (Object.prototype.hasOwnProperty.call(data.settings,'cashCloses')&&
+        (typeof CashClose==='undefined'||!CashClose.validateStored(data.settings.cashCloses)))||
+      (Object.prototype.hasOwnProperty.call(data.settings,'stockDay')&&
+        (typeof Stock==='undefined'||!Stock.validateStored(data.settings.stockDay)))))
+      throw new Error('El respaldo contiene ajustes que esta versión no puede restaurar.');
     return data;
   }
   async function derive(password,salt) {
@@ -78,7 +85,7 @@ function backupDialog(){
   pendingBackup=null;
   backupFile=null;
   modalView('backup','Respaldo de la caja',
-    '<p>Copia cifrada de ventas, pedidos, bitácora, clientes y la orden abierta. No se envía a la nube.</p>'+
+    '<p>Copia cifrada de ventas, pedidos, bitácora, clientes, cortes, disponibilidad y la orden abierta. No se envía a la nube.</p>'+
     '<p class="hint">Guárdala fuera de la app. Sin la contraseña no se puede recuperar. Para proteger tus ventas, solo se restaura en una caja vacía.</p>'+
     '<div class="fileActions"><button class="primary" data-backup-action="create">Crear respaldo</button>'+
     '<button class="secondary" data-backup-action="choose">Restaurar respaldo</button></div>'+
@@ -135,10 +142,10 @@ function handleBackup(button){
     await pending;
     const copy=pendingBackup.data;
     const result=await Storage.restore(copy);
-    if(result.occupied)throw new Error('Esta caja ya tiene datos. No se cambió nada. Usa una instalación vacía.');
+    if(result.occupied)throw new Error('Esta caja ya tiene datos o ajustes de operación. No se cambió nada. Usa una instalación vacía.');
     pendingBackup=null;backupFile=null;lastCheckout=null;
     order=copy.orden||newOrder();
-    await loadCustomers();
+    await Promise.all([loadCustomers(),loadCashCloses(),Stock.load()]);
     modal.close();dialog='';catalog();
     notice('Respaldo restaurado. Revisa los pedidos y el corte.');
   });

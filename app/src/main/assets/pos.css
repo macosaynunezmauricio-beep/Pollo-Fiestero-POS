@@ -36,3 +36,11 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 .cutBreakdown span{font-size:.82rem;color:var(--muted)}.cutBreakdown b{font-size:1rem}
 .cashDrawer{margin-top:12px}.drawerInputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
 .deliveryAddress,.deliveryReference{white-space:pre-wrap;overflow-wrap:anywhere}
+
+#openStock{margin-bottom:12px}
+.product:disabled{opacity:.72;cursor:not-allowed}
+.product:disabled:active{transform:none}
+.stockBadge{font-weight:700;color:var(--accent)}
+.stockRow>span,.stockState{overflow-wrap:anywhere}
+.stockTabs{margin-top:12px}
+.cashCloses{margin-top:14px}
