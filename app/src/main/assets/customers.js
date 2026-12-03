@@ -30,8 +30,8 @@ function renderCustomerMatches(input){
   const list=$(pick?'#pickCustomerList':'#customersList');
   list.innerHTML=matches.slice(0,100).map(c=>'<button class="ticket customerTicket" data-'+(pick?'select':'edit')+'-customer="'+c.id+'">'
     +'<span><b>'+htmlText(c.name)+'</b><small>'+displayPhone(c.phone)+'</small>'
-    +(c.colonia&&t.delivery?.type!=='delivery'?'<small>'+htmlText(c.colonia)+'</small>':'')
-    +(c.address&&t.delivery?.type!=='delivery'?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</span><strong>'+ (pick?'Elegir':'Editar')+' ›</strong></button>').join('')
+    +(c.colonia?'<small>'+htmlText(c.colonia)+'</small>':'')
+    +(c.address?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</span><strong>'+ (pick?'Elegir':'Editar')+' ›</strong></button>').join('')
     +(matches.length>100?'<p class="hint">Acota la búsqueda para ver más resultados.</p>':'')
     +(!matches.length?'<p class="empty">'+(q?'No hay coincidencias.':'Todavía no hay clientes registrados.')+'</p>':'');
 }
@@ -48,8 +48,8 @@ function customerOrderDetails(t){
   const c=customerById(t.customerId);
   if(!c)return t.customerId?'<p class="hint">Cliente eliminado de la cartera.</p>':'';
   return '<section class="clientSummary"><b>'+htmlText(c.name)+'</b><small>'+displayPhone(c.phone)
-    +'</small>'+(c.colonia?'<small>'+htmlText(c.colonia)+'</small>':'')
-    +(c.address?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</section>';
+    +'</small>'+(c.colonia&&t.delivery?.type!=='delivery'?'<small>'+htmlText(c.colonia)+'</small>':'')
+    +(c.address&&t.delivery?.type!=='delivery'?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</section>';
 }
 function customerPicker(keep=false){
   if(!keep){cashBeforePicker=$('#received')?.value||'';pickSearch='';}
