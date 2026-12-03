@@ -60,6 +60,11 @@ const Model = (() => {
     return delivery&&delivery.type==='delivery'&&Number.isSafeInteger(delivery.fee)?delivery.fee:0;
   }
   function totalSale(items,delivery) { return total(items)+feeOf(delivery); }
+  function deliveryWithAddress(delivery,address='',reference=''){
+    if(!delivery||delivery.type!=='delivery')return delivery;
+    return {...delivery,address:String(address||'').trim().slice(0,300),
+      reference:String(reference||'').trim().slice(0,200)};
+  }
   const orderStages={active:'En preparación',ready:'Lista',delivered:'Entregada',void:'Anulada',legacy:'Sin seguimiento'};
   const stage=s=>s.stage||'legacy';
   const paid=s=>methods.includes(s.method);
@@ -77,7 +82,7 @@ const Model = (() => {
   function initial(s,now,delivered=false){
     const created=withEvent({...s,stage:'active',paidDay:s.method?businessDay(now):null,paidAt:s.method?now.toISOString():null},
       null,s.method?'created-paid':'created',now);
-    return delivered&&paid(created)?withEvent({...created,stage:'delivered'},created,'delivered',now):created;
+    return delivered&&paid(created)&&created.delivery?.type!=='delivery'?withEvent({...created,stage:'delivered'},created,'delivered',now):created;
   }
   function transition(s,action,now){
     if(stage(s)==='void')throw new Error('Este folio ya fue anulado.');
@@ -189,6 +194,6 @@ const Model = (() => {
     }
     return t?.day||null;
   }
-  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
+  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

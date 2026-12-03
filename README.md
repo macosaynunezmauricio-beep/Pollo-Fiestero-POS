@@ -114,3 +114,19 @@ Para fijar la firma fuera de la caché, el secreto de CI `POS_SIGNING_STORE_B64`
 debe contener una copia segura de **la misma clave que firma la APK instalada**.
 La compilación no inventa una clave nueva si no encuentra la existente, y solo
 publica después de comprobar que su certificado coincide con el último APK.
+
+### Cuadre de efectivo y domicilio por pedido (rama de prueba)
+
+En **Historial → Corte diario** se distinguen el total cobrado, el envío para
+el repartidor y el importe de productos. Para cuadrar el cajón, captura el
+fondo inicial y los retiros en efectivo si los hubo; al ingresar el efectivo
+contado se muestra el faltante, sobrante o que cuadra. El cálculo usa solo lo
+cobrado en efectivo según el corte. Es una hoja de cuadre para la sesión, no
+un asiento contable ni una modificación de los folios.
+
+En **Caja → A domicilio**, el domicilio y la referencia se guardan en el
+pedido, no en la ficha del cliente. Puedes copiar el domicilio de la ficha
+como punto de partida y editarlo sin cambiar la dirección habitual. La
+dirección queda visible en el detalle interno del pedido y no en recibos
+compartibles o Excel. Cobrar un domicilio lo deja en preparación; el botón
+para cobrar y entregar de inmediato sigue disponible solo en mostrador.

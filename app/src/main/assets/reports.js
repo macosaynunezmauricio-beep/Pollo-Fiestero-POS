@@ -58,6 +58,13 @@ const Reports = (() => {
     const guides=[0,ceiling/2,ceiling].map(n=>`<line x1="${left}" x2="${W-right}" y1="${y(n)}" y2="${y(n)}"/><text x="${left-8}" y="${y(n)+4}" text-anchor="end">${formatMoney(n)}</text>`).join('');
     return `<svg class="salesChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Ingresos registrados en pesos mexicanos"><g class="guides">${guides}${ticks}</g><polyline points="${line}"/>${visible.map(p=>`<circle cx="${x(p.i)}" cy="${y(p.total)}" r="3.5"><title>${p.label} · ${formatMoney(p.total)}</title></circle>`).join('')}</svg>`;
   }
-  return {period,adjacent,series,heading,chart};
+  function cashCut(cashSales,opening=0,withdrawals=0,counted=null){
+    const amount=n=>Number.isSafeInteger(n)&&n>=0;
+    if(![cashSales,opening,withdrawals].every(amount)||(counted!==null&&!amount(counted)))return null;
+    const expected=cashSales+opening-withdrawals;
+    if(!Number.isSafeInteger(expected)||expected<0)return null;
+    return {expected,difference:counted===null?null:counted-expected};
+  }
+  return {period,adjacent,series,heading,chart,cashCut};
 })();
 if(typeof module!=='undefined')module.exports=Reports;

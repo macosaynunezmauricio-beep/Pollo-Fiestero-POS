@@ -131,8 +131,13 @@ function deliveryCheckout(){
       html+='<button class="quiet" data-zone-manual>Otra colonia / tarifa manual</button>';
     }
   }
-  html+=d?`<p class="hint">${deliveryText(d)}${d.manual?' (tarifa manual)':''}</p>`
+  html+=d?`<p class="hint">${htmlText(deliveryText(d))}${d.manual?' (tarifa manual)':''}</p>`
     :'<p class="hint">Elige la colonia para aplicar el envío. No cruzamos Av. Itzáes ni el Periférico.</p>';
+  const c=customerById(order.customerId), address=order.delivery?.address||'', reference=order.delivery?.reference||'';
+  html+=`<label class="field">Domicilio de este pedido<textarea id="orderAddress" maxlength="300" rows="2" placeholder="Calle, número y cruces">${htmlText(address)}</textarea></label>
+    <label class="field">Referencias (opcional)<input id="orderReference" maxlength="200" value="${htmlText(reference)}" placeholder="Ej. portón blanco"></label>
+    ${c?.address?'<button type="button" class="quiet" data-copy-client-address>Usar domicilio de la ficha</button>':''}
+    <p class="hint">Este domicilio se guarda solo en el pedido. No cambia la ficha del cliente.</p>`;
   return html;
 }
 function setDeliveryType(type){
@@ -151,7 +156,7 @@ function setDeliveryType(type){
 function chooseZone(id){
   const zone=Zones.byId(id);
   if(!zone)return;
-  order.delivery=Zones.delivery(zone);
+  order.delivery=Model.deliveryWithAddress(Zones.delivery(zone),order.delivery?.address,order.delivery?.reference);
   zoneManual=false;
   zoneOpen=false;
   persistDraft();
@@ -159,38 +164,25 @@ function chooseZone(id){
 }
 function applyManualFee(fee){
   if(!Number.isSafeInteger(fee)||fee<=0){notice('Escribe un importe de envío válido.');return;}
-  order.delivery=Zones.manual(fee,zoneSearch);
+  order.delivery=Model.deliveryWithAddress(Zones.manual(fee,zoneSearch),order.delivery?.address,order.delivery?.reference);
   zoneOpen=false;
   persistDraft();
   payDialog($('#received')?.value||'');
-}
-// Al confirmar un pedido a domicilio con colonia del catálogo, esa colonia
-// se aprende en la ficha del cliente si aún no tenía ninguna. Nunca se
-// sobrescribe una colonia ya registrada ni se guardan tarifas manuales.
-async function rememberCustomerColonia(){
-  const customer=customerById(order.customerId),delivery=order.delivery;
-  if(!customer||customer.colonia||!delivery||delivery.type!=='delivery'||!delivery.zoneId)return;
-  const zone=Zones.byId(delivery.zoneId);
-  if(!zone)return;
-  try{
-    const result=await Storage.saveCustomer(
-      {name:customer.name,phone:customer.phone,address:customer.address||'',colonia:zone.name},customer.id);
-    if(result.customer)await loadCustomers();
-  }catch{/* La venta ya se guardó; aprender la colonia es best-effort. */}
 }
 function payDialog(received=''){
   const amount=money(orderTotal());
   modalView('payment','Revisar y cobrar',`${cartLines(true)}${deliveryLine(orderDelivery())}<div class="sum"><span>Total</span><b>${amount}</b></div>
     ${customerCheckout()}${deliveryCheckout()}<h3>Forma de pago</h3><div class="methods">${Model.methods.map(m=>`<button data-method="${m}" aria-pressed="${m===method}" class="method ${m===method?'active':''}">${m}</button>`).join('')}</div>
     ${method==='Efectivo'?'<label class="field checkoutCash">Efectivo recibido (opcional)<input id="received" inputmode="decimal" placeholder="Pago exacto"></label><p class="hint" id="change"></p>':''}
-    <div class="fileActions"><button class="primary" id="finish">Confirmar cobro · ${amount}</button><button class="secondary" data-counter>Cobrar y marcar entregado</button><button class="quiet" data-hold>Guardar sin cobrar</button></div>`);
+    <div class="fileActions"><button class="primary" id="finish">Confirmar cobro · ${amount}</button>${order.delivery?.type==='delivery'?'':'<button class="secondary" data-counter>Cobrar y marcar entregado</button>'}<button class="quiet" data-hold>Guardar sin cobrar</button></div>`);
   if($('#received'))$('#received').value=received;
   refreshPayment();
 }
 function refreshPayment(){
   const cash=cashState();
   const pendingDelivery=!!(order.delivery&&order.delivery.type==='delivery'&&!orderDelivery());
-  $('#finish').disabled=$('[data-counter]').disabled=!count()||!cash.valid||pendingDelivery;
+  $('#finish').disabled=!count()||!cash.valid||pendingDelivery;
+  if($('[data-counter]'))$('[data-counter]').disabled=$('#finish').disabled;
   $('[data-hold]').disabled=!count()||pendingDelivery;
   if($('#change'))$('#change').textContent=$('#received').value.trim()?
     (cash.valid?'Cambio '+money(cash.change):'Revisa el efectivo recibido.'):'';
@@ -201,20 +193,19 @@ function cashState(total=orderTotal()){
   return {received,valid:Number.isSafeInteger(received)&&received>=total,change:received-total};
 }
 async function finish(payNow,delivered=false){
-  if(saving||dialog!=='payment'||!count())return;
+  if(saving||dialog!=='payment'||!count()||order.delivery?.type==='delivery'&&(!orderDelivery()||delivered))return;
   const cash=payNow?cashState():null;
   if(payNow&&!cash.valid)return;
   saving=true;const buttons=[...body.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
   const date=new Date();
   const sale={orderId:order.id,items:JSON.parse(JSON.stringify(order.items)),time:date.toISOString(),day:Model.businessDay(date),total:orderTotal(),method:payNow?method:null};
-  if(order.delivery)sale.delivery={...order.delivery};
+  if(order.delivery)sale.delivery=Model.deliveryWithAddress({...order.delivery},order.delivery.address,order.delivery.reference);
   if(customerById(order.customerId))sale.customerId=order.customerId;
   if(payNow&&method==='Efectivo'){sale.received=cash.received;sale.change=cash.change;}
   try{
     await pending;
     const saved=await Storage.checkout(Model.initial(sale,date,delivered));
     lastCheckout={saved,cash,paid:payNow};
-    await rememberCustomerColonia();
     order=newOrder();method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;modal.close();dialog='';catalog();
   }catch{buttons.forEach(b=>b.disabled=false);refreshPayment();notice('No se pudo guardar. La orden sigue abierta.');}
   finally{saving=false;}
@@ -305,7 +296,8 @@ async function history(){
       return `<div class="row"><span><b>${g.name}</b> · ${measure}</span><b>${money(g.total)}</b></div>`
         +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${v.name}</span><b>${money(v.total)}</b></div>`).join('');
     };
-    main.innerHTML=`<section class="history"><div class="date">El Pollo Fiestero</div><h1>Historial de ventas</h1><button class="secondary excelButton" id="openExport">Exportar a Excel</button> <button class="secondary" id="openBackup">Respaldo de la caja</button>${trendPanel(range,shownPoints)}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas cobradas y vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small></div><div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${report.deliveries.count?`<section class="panel"><h2>Envíos a domicilio</h2><div class="row"><span>Envíos del día (a entregar al repartidor) · ${report.deliveries.count} ${report.deliveries.count===1?'pedido':'pedidos'}</span><b>${money(report.deliveries.total)}</b></div><p class="hint">El envío no es ingreso del negocio: se aparta de lo cobrado y se entrega al repartidor en el corte.</p></section>`:''}${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${other.length?`<section class="panel"><h2>Pedidos pendientes o anulados</h2>${other.map(orderButton).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
+    main.innerHTML=`<section class="history"><div class="date">El Pollo Fiestero</div><h1>Historial de ventas</h1><button class="secondary excelButton" id="openExport">Exportar a Excel</button> <button class="secondary" id="openBackup">Respaldo de la caja</button><h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas cobradas y vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div>${drawerPanel(report)}${trendPanel(range,shownPoints)}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${report.deliveries.count?`<section class="panel"><h2>Envíos a domicilio</h2><div class="row"><span>Envíos del día (a entregar al repartidor) · ${report.deliveries.count} ${report.deliveries.count===1?'pedido':'pedidos'}</span><b>${money(report.deliveries.total)}</b></div><p class="hint">El envío no es ingreso del negocio: se aparta de lo cobrado y se entrega al repartidor en el corte.</p></section>`:''}${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${other.length?`<section class="panel"><h2>Pedidos pendientes o anulados</h2>${other.map(orderButton).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
+    refreshDrawer();
   }catch{notice('No se pudo leer el historial.');}
 }
 document.addEventListener('click',e=>{
@@ -325,6 +317,13 @@ document.addEventListener('click',e=>{
   else if(d.deliveryType)setDeliveryType(d.deliveryType);
   else if(d.zoneToggle!==undefined){zoneOpen=!zoneOpen;payDialog($('#received')?.value||'');}
   else if(d.zone)chooseZone(d.zone);
+  else if(d.copyClientAddress!==undefined){
+    const c=customerById(order.customerId);
+    if(c?.address&&order.delivery?.type==='delivery'){
+      order.delivery=Model.deliveryWithAddress(order.delivery,c.address,order.delivery.reference);
+      persistDraft();payDialog($('#received')?.value||'');
+    }
+  }
   else if(d.zoneManual!==undefined){zoneManual=true;zoneOpen=true;payDialog($('#received')?.value||'');}
   else if(d.manualFee)applyManualFee(Number(d.manualFee));
   else if(d.manualCustom!==undefined)applyManualFee(cents($('#manualFee')?.value||''));
@@ -364,6 +363,12 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='customerSearch'||e.target.id==='pickCustomerSearch')renderCustomerMatches(e.target);
+  if(['orderAddress','orderReference'].includes(e.target.id)&&order.delivery?.type==='delivery'){
+    const key=e.target.id==='orderAddress'?'address':'reference';
+    order.delivery={...order.delivery,[key]:e.target.value};
+    persistDraft();
+  }
+  if(e.target.dataset.drawerField!==undefined)refreshDrawer();
   if(e.target.id==='zoneSearch'){zoneSearch=e.target.value;renderZoneList();}
   if(e.target.id==='bulkAmount')bulkHint();
   if(e.target.id==='received'){

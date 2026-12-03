@@ -59,12 +59,18 @@ function orderAudit(t){
       +(e.kind==='pay'?'<p>'+htmlText(e.after.method)+' · '+money(e.after.total)+'</p>':'')
       +'</article>').join('')+'</details>';
 }
+function orderDeliveryAddress(delivery){
+  if(delivery?.type!=='delivery')return '';
+  return '<section class="clientSummary"><b>Domicilio del pedido</b><small class="deliveryAddress">'+
+    htmlText(delivery.address||'No se capturó un domicilio para este pedido.')+'</small>'+
+    (delivery.reference?'<small class="deliveryReference">Referencia: '+htmlText(delivery.reference)+'</small>':'')+'</section>';
+}
 function orderDetail(t){
   openedOrder=t;
   const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
   const btn=(action,label,style='secondary')=>'<button class="'+style+'" data-order-action="'+action+'">'+label+'</button>';
   modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">'+htmlText(Receipts.dateTime(t))
-    +(paid?' · '+t.method:'')+'</p>'+customerOrderDetails(t)+'<div class="receipt">'+orderItems(t)+'</div>'+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
+    +(paid?' · '+t.method:'')+'</p>'+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)+'<div class="receipt">'+orderItems(t)+'</div>'+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'
       +(stage==='active'?btn('ready','Marcar como listo','primary'):stage==='ready'?btn('delivered','Marcar como entregado','primary'):'')
       +(!paid?btn('pay','Registrar cobro'):'')

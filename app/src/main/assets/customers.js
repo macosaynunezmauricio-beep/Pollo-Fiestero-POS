@@ -30,8 +30,8 @@ function renderCustomerMatches(input){
   const list=$(pick?'#pickCustomerList':'#customersList');
   list.innerHTML=matches.slice(0,100).map(c=>'<button class="ticket customerTicket" data-'+(pick?'select':'edit')+'-customer="'+c.id+'">'
     +'<span><b>'+htmlText(c.name)+'</b><small>'+displayPhone(c.phone)+'</small>'
-    +(c.colonia?'<small>'+htmlText(c.colonia)+'</small>':'')
-    +(c.address?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</span><strong>'+ (pick?'Elegir':'Editar')+' ›</strong></button>').join('')
+    +(c.colonia&&t.delivery?.type!=='delivery'?'<small>'+htmlText(c.colonia)+'</small>':'')
+    +(c.address&&t.delivery?.type!=='delivery'?'<small class="clientAddress">'+htmlText(c.address)+'</small>':'')+'</span><strong>'+ (pick?'Elegir':'Editar')+' ›</strong></button>').join('')
     +(matches.length>100?'<p class="hint">Acota la búsqueda para ver más resultados.</p>':'')
     +(!matches.length?'<p class="empty">'+(q?'No hay coincidencias.':'Todavía no hay clientes registrados.')+'</p>':'');
 }
@@ -84,19 +84,20 @@ function editCustomer(c,fromPicker=false){
 }
 async function chooseCustomer(id){
   if(id&&!customerById(id))return;
-  const previous=order.customerId;
+  const previous=order.customerId,previousDelivery=order.delivery;
   if(id)order.customerId=id;else delete order.customerId;
   // Si la ficha del cliente tiene una colonia del catálogo de envíos, el
   // pedido queda automáticamente a domicilio con esa colonia y su tarifa.
   const chosen=customerById(id);
-  if(chosen&&chosen.colonia){
+  if(chosen?.colonia&&(!order.delivery||order.delivery.type==='delivery'&&!Model.feeOf(order.delivery))){
     const zone=Zones.find(chosen.colonia);
-    if(zone)order.delivery=Zones.delivery(zone);
+    if(zone)order.delivery=Model.deliveryWithAddress(Zones.delivery(zone),order.delivery?.address,order.delivery?.reference);
   }
   saving=true;
   try{await persistDraft();payDialog(cashBeforePicker);}
   catch{
     if(previous)order.customerId=previous;else delete order.customerId;
+    if(previousDelivery)order.delivery=previousDelivery;else delete order.delivery;
     notice('No se pudo asociar el cliente. Intenta otra vez.');
   }finally{saving=false;}
 }

@@ -306,3 +306,22 @@ test('el corte no suma tortillas a los kilos de poc-chuc',()=>{
   assert.equal(summary.total,21000);
   assert.equal(summary.deliveries.total,2000);
 });
+
+test('el domicilio del pedido queda en el folio y un envío no sale entregado al cobrar',()=>{
+  const time=new Date('2026-12-02T20:00:00.000Z');
+  const zone=Zones.delivery(Zones.find('Villa Fontana'));
+  const delivery=Model.deliveryWithAddress(zone,' Calle 3 #5 ',' Puerta azul ');
+  assert.deepEqual(delivery,{...zone,address:'Calle 3 #5',reference:'Puerta azul'});
+  assert.equal(zone.address,undefined);
+  const items=[{...products.find(p=>p.id==='entero'),qty:1}];
+  const input={items,delivery,total:Model.totalSale(items,delivery),method:'Tarjeta',day:Model.businessDay(time)};
+  const door=Model.initial(input,time,true);
+  assert.equal(door.stage,'active');
+  assert.equal(door.total,20500);
+  assert.equal(door.audit[0].after.delivery.address,'Calle 3 #5');
+  const ready=Model.transition(door,{kind:'ready'},time);
+  const done=Model.transition(ready,{kind:'delivered'},time);
+  assert.equal(done.stage,'delivered');
+  assert.equal(done.delivery.reference,'Puerta azul');
+  assert.equal(Model.initial({...input,delivery:{type:'pickup'}},time,true).stage,'delivered');
+});
