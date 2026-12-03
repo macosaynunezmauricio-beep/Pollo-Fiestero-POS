@@ -70,9 +70,13 @@ function orderDetail(t){
   const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
   const btn=(action,label,style='secondary')=>'<button class="'+style+'" data-order-action="'+action+'">'+label+'</button>';
   modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">'+htmlText(Receipts.dateTime(t))
-    +(paid?' · '+t.method:'')+'</p>'+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)+'<div class="receipt">'+orderItems(t)+'</div>'+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
+    +(paid?' · '+t.method:'')+'</p>'+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)
+    +(Model.kitchenNote(t.kitchenNote)?'<div class="clientSummary checkoutKitchenNote"><b>Nota de cocina</b><small>'+htmlText(Model.kitchenNote(t.kitchenNote))+'</small></div>':'')
+    +'<div class="receipt">'+orderItems(t)+'</div>'+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'
       +(stage==='active'?btn('ready','Marcar como listo','primary'):stage==='ready'?btn('delivered','Marcar como entregado','primary'):'')
+      +(stage==='active'&&Model.canDeliverPickup(t)?btn('pickup-delivered','Marcar entregado (mostrador)'):'')
+      +'<button class="secondary" data-comanda>Descargar comanda PDF</button>'
       +(!paid?btn('pay','Registrar cobro'):'')
       +(paid?btn('receipt','Ver recibo'):'')
       +(!paid&&['active','ready'].includes(stage)?btn('correct','Corregir cantidades'):'')
@@ -115,6 +119,10 @@ async function updateOrder(kind){
     const updated=await Storage.updateOrder(t.id,(t.audit||[]).length,action);
     if(view==='historial')await history();
     if(view==='pedidos')await orders();
+    if(lastCheckout?.saved.id===updated.id){
+      lastCheckout={saved:updated};
+      if(view==='caja')catalog();
+    }
     orderDetail(updated);
   }catch(e){notice(e.message||'No se pudo modificar el pedido.');}
   finally{saving=false;}

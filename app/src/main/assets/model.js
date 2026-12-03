@@ -68,6 +68,9 @@ const Model = (() => {
   const orderStages={active:'En preparación',ready:'Lista',delivered:'Entregada',void:'Anulada',legacy:'Sin seguimiento'};
   const stage=s=>s.stage||'legacy';
   const paid=s=>methods.includes(s.method);
+  const kitchenNote=value=>typeof value==='string'?value.trim().slice(0,180):'';
+  const canDeliverPickup=s=>paid(s)&&['active','ready'].includes(stage(s))&&
+    (!s.delivery||s.delivery.type==='pickup');
   const saleDay=s=>s.paidDay||s.day;
   const reportable=s=>paid(s)&&stage(s)!=='void';
   function snapshot(s){
@@ -91,6 +94,7 @@ const Model = (() => {
     const next={...s};
     if(kind==='ready'&&stage(s)==='active')next.stage='ready';
     else if(kind==='delivered'&&stage(s)==='ready')next.stage='delivered';
+    else if(kind==='pickup-delivered'&&canDeliverPickup(s))next.stage='delivered';
     else if(kind==='pay'&&!paid(s)&&methods.includes(action.method)){
       next.method=action.method;next.paidAt=now.toISOString();next.paidDay=businessDay(now);
       if(action.method==='Efectivo'){
@@ -115,7 +119,7 @@ const Model = (() => {
       if(paid(s)&&action.refunded!==true)throw new Error('Confirma que el cobro fue devuelto o revertido.');
       next.stage='void';
     }else throw new Error('Este pedido ya cambió. Vuelve a abrirlo.');
-    return withEvent(next,s,kind,now,reason);
+    return withEvent(next,s,kind==='pickup-delivered'?'delivered':kind,now,reason);
   }
   function summarize(sales) {
     // Quien llama decide qué ventas entran (la caja pasa solo las
@@ -194,6 +198,6 @@ const Model = (() => {
     }
     return t?.day||null;
   }
-  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,saleDay,reportable,initial,transition};
+  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

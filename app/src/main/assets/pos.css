@@ -44,3 +44,15 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 .stockRow>span,.stockState{overflow-wrap:anywhere}
 .stockTabs{margin-top:12px}
 .cashCloses{margin-top:14px}
+
+.checkoutDetails{border:1px solid var(--line);border-radius:9px;padding:0 10px;margin:8px 0}
+.checkoutDetails>summary{cursor:pointer;padding:9px 0;min-height:44px;font-weight:650;color:var(--ink)}
+.checkoutDetails>summary small{float:right;font-weight:500;font-size:.8em;margin-left:4px}
+.checkoutDetails[open]>summary{border-bottom:1px solid var(--line);margin-bottom:8px}
+.checkoutDetails h3{margin:10px 0 6px}
+.checkoutChoice{font-size:1rem}
+#modal .checkoutActions{display:flex;flex-direction:column;gap:9px;margin:12px 0}
+#modal .checkoutActions>.primary{width:100%;min-height:48px}
+#modal .checkoutActions>[data-hold]{min-height:44px;align-self:flex-start}
+.lastCheckout .checkoutActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.checkoutKitchenNote{white-space:pre-wrap;overflow-wrap:anywhere}

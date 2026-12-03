@@ -1,5 +1,5 @@
 'use strict';
-const Receipts=(()=>{
+const Receipts=((model)=>{
   const address='Calle 59 entre 14 y 16, Colonia Esperanza';
   const city='Mérida, Yucatán';
   const folio=t=>String(t.id).padStart(4,'0');
@@ -15,6 +15,18 @@ const Receipts=(()=>{
     rows.push(['','','rule'],['Total MXN',money(t.total),'heading'],['Forma de pago',t.method]);
     if(t.method==='Efectivo')rows.push(['Recibido',money(t.received)],['Cambio',money(t.change)]);
     rows.push(['Recibo sin valor fiscal','','footer']);
+    return rows;
+  }
+  const kitchenClock=new Intl.DateTimeFormat('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Merida'});
+  function comandaLines(t){
+    const rows=[[`Comanda · Folio ${folio(t)}`,'','heading'],
+      ['Hora: '+kitchenClock.format(new Date(t.time))],['','','rule']];
+    for(const p of t.items){
+      const weight=model.isBulk(p.id)&&Number.isFinite(p.grams)?` · ${p.grams} g por porción`:'';
+      rows.push([`${p.qty} × ${p.name}${weight}`,'','bold']);
+    }
+    const note=model.kitchenNote(t.kitchenNote);
+    if(note)rows.push(['','','rule'],['Nota de cocina','','bold'],[note,'','small']);
     return rows;
   }
   const sizes={brand:26,heading:17,bold:13,small:11,footer:11,rule:0,normal:13};
@@ -45,19 +57,41 @@ const Receipts=(()=>{
     }
     return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('No se pudo generar la imagen.')),'image/png'));
   }
-  async function pdf(t){
+  async function pdfRows(t,rows,title,kitchen=false){
     const {PDFDocument,StandardFonts,rgb}=PDFLib;
     const document=await PDFDocument.create();
-    document.setTitle('El Pollo Fiestero · Recibo '+folio(t));
+    document.setTitle(title);
     const regular=await document.embedFont(StandardFonts.Helvetica);
     const bold=await document.embedFont(StandardFonts.HelveticaBold);
     const width=440,height=650,margin=22;
     let page=document.addPage([width,height]),y=height-margin;
-    for(const [left,right,kind='normal'] of lines(t)){
+    // Standard Android PDF fonts cover Spanish text but not every Unicode
+    // character. Replace only unsupported glyphs so arbitrary notes export.
+    const kitchenText=(value,font)=>[...value.replace(/[\s\p{Cc}]+/gu,' ')].map(ch=>{
+      try{font.encodeText(ch);return ch;}catch{return '?';}
+    }).join('');
+    let rendered=rows;
+    if(kitchen){
+      rendered=rows.flatMap(([left,right,kind='normal'])=>{
+        const font=heavy(kind)?bold:regular,size=sizes[kind]||13;
+        let line='';
+        const fragments=[];
+        for(const ch of kitchenText(left,font)){
+          if(line&&font.widthOfTextAtSize(line+ch,size)>width-2*margin){
+            let split=line.lastIndexOf(' ');
+            if(split<1)split=line.length;
+            fragments.push([line.slice(0,split),'',kind]);
+            line=(line.slice(split)+ch).trimStart();
+          }else line+=ch;
+        }
+        return [...fragments,[line,right,kind]];
+      });
+    }
+    for(const [left,right,kind='normal'] of rendered){
       const h=heights[kind];
       if(y-h-(kind==='bold'?heights.small:0)<margin){
         page=document.addPage([width,height]);y=height-margin;
-        page.drawText(`El Pollo Fiestero · Folio ${folio(t)}`,{x:margin,y:y-14,font:bold,size:13});y-=32;
+        page.drawText(kitchen?`Comanda · Folio ${folio(t)}`:`El Pollo Fiestero · Folio ${folio(t)}`,{x:margin,y:y-14,font:bold,size:13});y-=32;
       }
       if(kind==='rule'){
         page.drawLine({start:{x:margin,y:y-7},end:{x:width-margin,y:y-7},color:rgb(.8,.77,.72),thickness:1});
@@ -74,8 +108,11 @@ const Receipts=(()=>{
     }
     return new Blob([await document.save()],{type:'application/pdf'});
   }
-  return {address,city,folio,dateTime,itemNote,png,pdf};
-})();
+  const pdf=t=>pdfRows(t,lines(t),'El Pollo Fiestero · Recibo '+folio(t));
+  const comanda=t=>pdfRows(t,comandaLines(t),'Comanda · Folio '+folio(t),true);
+  return {address,city,folio,dateTime,itemNote,png,pdf,comanda,comandaLines};
+})(typeof module==='undefined'?Model:require('./model.js'));
+if(typeof module!=='undefined')module.exports=Receipts;
 async function outputFile(blob,name,share=false){
   if(window.Archivos){
     if(!Archivos.begin(name))throw new Error('Termina la descarga anterior y vuelve a intentar.');

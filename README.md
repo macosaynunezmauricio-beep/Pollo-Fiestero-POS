@@ -147,3 +147,18 @@ En **Caja → Disponibilidad de hoy** puedes marcar una presentación como
 borrar lo que ya estaba en un pedido. El catálogo vuelve a estar disponible
 al cambiar el día en Mérida. Los cortes y la disponibilidad se incluyen en
 el respaldo cifrado de esta versión; las copias anteriores siguen abriendo.
+
+### Caja compacta (rama de prueba)
+
+En mostrador, **Cobrar** usa efectivo como opción visible por defecto. En
+**Cambiar** puedes elegir otra forma de pago o domicilio; **Calcular cambio**,
+cliente y nota de cocina son opcionales. **Guardar sin cobrar** no registra
+ningún pago. Cobrar deja el pedido en preparación y crea un folio; el aviso
+permite abrir el pedido y, si es de mostrador y está pagado, marcarlo entregado
+en un paso distinto, sin cobrar de nuevo. Los domicilios conservan el flujo
+preparación, listo y entregado.
+
+La nota se guarda con el pedido. Desde **Ver pedido** puedes guardar una
+**Comanda PDF** con folio, hora, cantidades y nota, sin precios ni datos de
+contacto. No es necesario guardarla para que el pedido aparezca en la fila.
+El PDF se imprime desde una app de Android si la impresora es compatible.
