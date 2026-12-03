@@ -65,19 +65,89 @@ const CashClose=(()=>{
     if(!validRecord(row))throw new Error('Revisa los importes del corte.');
     return [...saved,row];
   }
-  return {local,validRange,canClose,inRange,same,overlaps,latest,validateStored,append};
+  const dailyRecord=(daily,day)=>daily.find(r=>r.day===day);
+  const latestOpening=(daily,day)=>dailyRecord(daily,day)?.openings.at(-1)??null;
+  const latestClose=(daily,day)=>dailyRecord(daily,day)?.closes.at(-1)??null;
+  function suggestOpening(daily,day,legacy=[]){
+    const prior=daily.reduce((last,r)=>r.day<day&&(!last||r.day>last.day)?r:last,null);
+    const old=legacy.reduce((last,r)=>r.day<day&&r.start==='00:00'&&r.end==='23:59'&&
+      (!last||r.day>last.day||r.day===last.day&&r.revision>last.revision)?r:last,null);
+    return prior&&(!old||prior.day>=old.day)?{day:prior.day,amount:prior.openings.at(-1).amount}
+      :old?{day:old.day,amount:old.opening}:null;
+  }
+  const dailyDate=(day,instant)=>validDay(day)&&typeof instant==='string'&&instant.length<=40&&!!local(instant)&&day<=local(instant).day;
+  function validDailyVersion(r,index,day){
+    return r&&typeof r==='object'&&r.revision===index+1&&dailyDate(day,r.savedAt)&&
+      typeof r.reason==='string'&&r.reason.trim()===r.reason&&r.reason.length<=200&&
+      (index===0?r.reason==='':r.reason.length>0);
+  }
+  function validDailyClose(r,index,day,openings){
+    if(!validDailyVersion(r,index,day)||![r.cashSales,r.gross,r.delivery,r.orders,r.opening,r.withdrawals,r.counted,r.expected].every(unsigned)||
+      !Number.isSafeInteger(r.openingRevision)||r.openingRevision<1)return false;
+    const opening=openings[r.openingRevision-1];
+    return !!opening&&opening.amount===r.opening&&Date.parse(opening.savedAt)<=Date.parse(r.savedAt)&&
+      r.cashSales<=r.gross&&r.delivery<=r.gross&&Number.isSafeInteger(r.cashSales+r.opening)&&
+      r.expected===r.cashSales+r.opening-r.withdrawals&&r.difference===r.counted-r.expected;
+  }
+  const chronological=(row,index,list)=>!index||Date.parse(row.savedAt)>=Date.parse(list[index-1].savedAt);
+  function validateDaily(value){
+    if(!Array.isArray(value)||value.length>100000)return false;
+    const days=new Set();
+    for(const r of value){
+      if(!r||!validDay(r.day)||days.has(r.day)||!Array.isArray(r.openings)||!r.openings.length||!Array.isArray(r.closes)||
+        !r.openings.every((q,i,a)=>validDailyVersion(q,i,r.day)&&unsigned(q.amount)&&chronological(q,i,a))||
+        !r.closes.every((q,i,a)=>validDailyClose(q,i,r.day,r.openings)&&chronological(q,i,a)&&
+          (!i||q.openingRevision>=a[i-1].openingRevision))) return false;
+      days.add(r.day);
+    }
+    return true;
+  }
+  function appendOpening(daily,fields,now=new Date()){
+    const {day,amount}=fields,savedAt=now.toISOString();
+    if(!dailyDate(day,savedAt))throw new Error('No puedes registrar una apertura futura.');
+    if(!unsigned(amount))throw new Error('Escribe un fondo inicial válido.');
+    if(amount===0&&fields.zeroConfirmed!==true)throw new Error('Confirma que abres sin fondo.');
+    const cur=dailyRecord(daily,day),prior=cur?.openings??[];
+    const reason=prior.length?String(fields.reason||'').trim():'';
+    if(prior.length&&!reason)throw new Error('Indica por qué corriges la apertura.');
+    if(prior.at(-1)?.amount===amount)throw new Error('El fondo ya está registrado con ese importe.');
+    const row={amount,savedAt,revision:prior.length+1,reason};
+    if(!validDailyVersion(row,prior.length,day)||prior.length&&Date.parse(savedAt)<Date.parse(prior.at(-1).savedAt))
+      throw new Error('Revisa la hora del dispositivo y el motivo de corrección.');
+    const changed={day,openings:[...prior,row],closes:cur?.closes??[]};
+    return cur?daily.map(r=>r===cur?changed:r):[...daily,changed];
+  }
+  function appendDailyClose(daily,fields,now=new Date()){
+    const {day}=fields,savedAt=now.toISOString();
+    if(!dailyDate(day,savedAt))throw new Error('No puedes cerrar una fecha futura.');
+    const cur=dailyRecord(daily,day),opening=cur?.openings.at(-1);
+    if(!opening)throw new Error('Registra el fondo de apertura antes de cerrar la caja.');
+    const reason=cur.closes.length?String(fields.reason||'').trim():'';
+    if(cur.closes.length&&!reason)throw new Error('Indica por qué corriges el cierre.');
+    if(fields.opening!==opening.amount||fields.openingRevision!==opening.revision)
+      throw new Error('El fondo de apertura cambió. Revísalo antes de guardar.');
+    const amounts=Object.fromEntries(['cashSales','gross','delivery','orders','opening','openingRevision','withdrawals','counted','expected','difference'].map(k=>[k,fields[k]]));
+    const row={...amounts,savedAt,revision:cur.closes.length+1,reason};
+    if(!validDailyClose(row,cur.closes.length,day,cur.openings)||
+      cur.closes.length&&Date.parse(savedAt)<Date.parse(cur.closes.at(-1).savedAt))throw new Error('Revisa los importes y la fecha del cierre.');
+    return daily.map(r=>r===cur?{...r,closes:[...cur.closes,row]}:r);
+  }
+  return {local,validRange,canClose,inRange,same,overlaps,latest,validateStored,append,
+    dailyRecord,latestOpening,latestClose,suggestOpening,validateDaily,appendOpening,appendDailyClose};
 })();
 
 if(typeof module!=='undefined')module.exports=CashClose;
 
-const drawerDays=new Map(),drawerFixedEnd=new Set();
-const drawerKeys=['opening','withdrawals','counted','start','end','reason'];
-let savedCashCloses=[], drawerSales=[];
+const drawerDays=new Map();
+const drawerKeys=['opening','withdrawals','counted','reason'];
+let savedCashCloses=[], savedDailyCash=[], drawerSales=[];
 async function loadCashCloses(){
-  const saved=await Storage.getSetting('cashCloses');
-  if(saved!=null&&!CashClose.validateStored(saved))throw new Error('No se pudo leer el historial de cortes.');
+  const [saved,daily]=await Promise.all([Storage.getSetting('cashCloses'),Storage.getSetting('cashDaily')]);
+  if(saved!=null&&!CashClose.validateStored(saved)||daily!=null&&!CashClose.validateDaily(daily))
+    throw new Error('No se pudo leer el historial de caja.');
   savedCashCloses=saved??[];
-  drawerDays.clear();drawerFixedEnd.clear();
+  savedDailyCash=daily??[];
+  drawerDays.clear();
 }
 function cutTotals(report){
   return `<div class="cutBreakdown">
@@ -85,39 +155,52 @@ function cutTotals(report){
     <div><span>Venta de productos</span><b data-cut="products">${money(report.total-report.deliveries.total)}</b></div>
   </div>`;
 }
+const drawerMoneyInput=n=>(n/100).toFixed(2);
 function drawerPanel(report,sales=[]){
   drawerSales=sales;
-  const now=CashClose.local(new Date());
-  const values={start:'00:00',...drawerDays.get(selectedDay)};
-  // Reopening the cut includes new payments unless a specific closing time was chosen.
-  if(!drawerFixedEnd.has(selectedDay))values.end=selectedDay===now.day?now.time:'23:59';
+  const day=selectedDay, now=CashClose.local(new Date());
+  const opening=CashClose.latestOpening(savedDailyCash,day), lastClose=CashClose.latestClose(savedDailyCash,day);
+  const suggested=!opening?CashClose.suggestOpening(savedDailyCash,day,savedCashCloses):null;
+  const values=drawerDays.get(day)||{
+    opening:opening?drawerMoneyInput(opening.amount):'',
+    withdrawals:lastClose?drawerMoneyInput(lastClose.withdrawals):'',
+    counted:lastClose?drawerMoneyInput(lastClose.counted):'',reason:''
+  };
   const cash=report.payments.Efectivo||0;
-  const input=(key,label,placeholder)=>`<label class="field">${label}<input data-drawer-field="${key}" inputmode="decimal" maxlength="12" placeholder="${placeholder}" value="${htmlText(values[key]||'')}"></label>`;
-  const time=(key,label)=>`<label class="field">${label}<input data-drawer-field="${key}" type="time" value="${htmlText(values[key]||'')}"></label>`;
-  return `<section class="panel cashDrawer" data-drawer-day="${selectedDay}">
-      <h2>Cuadre y cierre de turno</h2>
-      <p class="hint">Elige el horario del turno, en hora de Mérida. Incluye los pagos hechos desde el minuto de inicio hasta el minuto de fin. Para el día completo elige 00:00 a 23:59.</p>
-      <div class="drawerInputs">${time('start','Inicio del turno')}${time('end','Fin del turno')}</div>
-      <div class="row"><span>Ventas cobradas en efectivo en el turno</span><b id="drawerCashSales">${money(cash)}</b></div>
+  const versions=CashClose.dailyRecord(savedDailyCash,day);
+  const legacyCount=savedCashCloses.filter(r=>r.day===day).length;
+  const input=(key,label,placeholder,readonly=false)=>`<label class="field">${label}<input data-drawer-field="${key}" inputmode="decimal" maxlength="12" placeholder="${placeholder}" value="${htmlText(values[key]||'')}" ${readonly?'readonly':''}></label>`;
+  const openingActions=day>now.day?'' : opening
+    ? `<button class="secondary" data-cash-close="open-edit">Corregir fondo</button>`
+    : `<button class="secondary" data-cash-close="open">Registrar apertura</button>
+       <button class="secondary" data-cash-close="zero">Abrir sin fondo ($0)</button>
+       ${suggested?`<button class="quiet" data-cash-close="use-suggested" data-amount="${suggested.amount}">Usar último fondo como sugerencia · ${money(suggested.amount)}</button>`:''}`;
+  return `<section class="panel cashDrawer" data-drawer-day="${day}">
+      <h2>Apertura y cierre de caja</h2>
+      <p class="hint">Horario habitual: 8:00 a. m. a 4:00 p. m., hora de Mérida. El corte cuenta todos los pagos de la fecha, incluso fuera de ese horario.</p>
+      <p class="hint" id="drawerOpeningState">${opening?`Fondo registrado: ${money(opening.amount)} · ${htmlText(fmtDate(new Date(opening.savedAt),{hour:'numeric',minute:'2-digit'}))}.`:'Apertura sin registrar. El cuadre mostrado es provisional.'}</p>
+      <div class="drawerInputs">${input('opening','Fondo inicial','Por confirmar',!!opening)}</div>
+      <div class="fileActions">${openingActions}</div>
+      <div class="row"><span>Ventas cobradas en efectivo</span><b id="drawerCashSales">${money(cash)}</b></div>
       <p class="hint">No incluye tarjeta ni transferencia. Si ya entregaste efectivo al repartidor, anótalo en retiros. No repitas devoluciones de ventas anuladas que ya quedaron fuera del corte.</p>
-      <div class="drawerInputs">${input('opening','Fondo inicial (opcional)','0.00')}${input('withdrawals','Retiros de efectivo (opcional)','0.00')}${input('counted','Efectivo contado','Por contar')}</div>
+      <div class="drawerInputs">${input('withdrawals','Retiros de efectivo (opcional)','0.00')}${input('counted','Efectivo contado','Por contar')}</div>
       <div class="row"><span>Efectivo esperado</span><b id="drawerExpected">${money(cash)}</b></div>
       <p class="hint" id="drawerResult" role="status">Captura el efectivo contado para ver la diferencia.</p>
       <label class="field" id="drawerReasonField" hidden>Motivo de la corrección<input data-drawer-field="reason" maxlength="200" value="${htmlText(values.reason||'')}"></label>
       <p class="hint" id="drawerCloseHint" role="status"></p>
-      <div class="fileActions"><button class="primary" data-cash-close="save" disabled>Guardar corte</button><button class="secondary" data-cash-close="history">Cortes guardados · ${savedCashCloses.filter(r=>r.day===selectedDay).length}</button></div>
-      <small>Los cortes guardados conservan el cuadre de ese momento. No modifican ventas ni el Excel.</small>
+      <div class="fileActions"><button class="primary" data-cash-close="save" disabled>Guardar cierre del día</button>
+        <button class="secondary" data-cash-close="history">Cortes guardados · ${(versions?.closes.length??0)+legacyCount}</button></div>
+      <small>Los cortes guardados conservan el cuadre de ese momento. No modifican las ventas ni el Excel.</small>
     </section>`;
 }
 function drawerFields(panel){
   return Object.fromEntries(drawerKeys.map(key=>[key,panel.querySelector('[data-drawer-field="'+key+'"]').value]));
 }
-function drawerValues(range,values,sales){
-  if(!CashClose.validRange(range))return null;
-  const subset=CashClose.inRange(sales,range),report=Model.summarize(subset);
+function drawerValues(day,values,sales,openingRecord){
+  const subset=CashClose.inRange(sales,{day,start:'00:00',end:'23:59'}),report=Model.summarize(subset);
   const cashSales=report.payments.Efectivo||0;
   const parse=(key,empty)=>values[key].trim()?cents(values[key]):empty;
-  const opening=parse('opening',0),withdrawals=parse('withdrawals',0),counted=parse('counted',null);
+  const opening=openingRecord?.amount??parse('opening',0),withdrawals=parse('withdrawals',0),counted=parse('counted',null);
   const cut=Reports.cashCut(cashSales,opening,withdrawals,counted);
   return {cashSales,gross:report.total,delivery:report.deliveries.total,orders:subset.length,opening,withdrawals,counted,cut};
 }
@@ -125,89 +208,132 @@ function refreshDrawer(){
   const panel=$('[data-drawer-day]');
   if(!panel)return;
   const values=drawerFields(panel),day=panel.dataset.drawerDay;
+  const opening=CashClose.latestOpening(savedDailyCash,day),old=CashClose.latestClose(savedDailyCash,day);
   drawerDays.set(day,values);
-  const range={day,start:values.start,end:values.end};
-  const snapshot=drawerValues(range,values,drawerSales),cut=snapshot?.cut;
-  const old=CashClose.latest(savedCashCloses,range);
-  const clash=savedCashCloses.some(r=>CashClose.overlaps(r,range)&&!CashClose.same(r,range));
-  const canClose=CashClose.canClose(range);
-  $('#drawerCashSales').textContent=snapshot?money(snapshot.cashSales):'—';
+  const snapshot=drawerValues(day,values,drawerSales,opening),cut=snapshot.cut;
+  const future=day>CashClose.local(new Date()).day;
+  $('#drawerCashSales').textContent=money(snapshot.cashSales);
   $('#drawerExpected').textContent=cut?money(cut.expected):'—';
-  $('#drawerResult').textContent=!snapshot?'El inicio no puede ser posterior al fin del turno.'
-    :!cut?'Revisa los importes. Los retiros no pueden superar el efectivo disponible.'
+  $('#drawerResult').textContent=!cut?'Revisa los importes. Los retiros no pueden superar el efectivo disponible.'
     :cut.difference===null?'Captura el efectivo contado para ver la diferencia.'
     :cut.difference===0?'Cuadra: sin diferencia.'
     :cut.difference<0?'Faltan '+money(-cut.difference)+'.':'Sobran '+money(cut.difference)+'.';
   const field=$('#drawerReasonField');field.hidden=!old;field.style.display=old?'':'none';
   const button=panel.querySelector('[data-cash-close="save"]');
-  button.textContent=old?'Guardar corrección':'Guardar corte';
-  button.disabled=!canClose||!!clash||!cut||cut.difference===null||!!(old&&!values.reason.trim());
-  $('#drawerCloseHint').textContent=!canClose&&snapshot?'No puedes guardar un corte que termina en el futuro.'
-    :clash?'Este horario coincide con otro corte. Ajusta el rango.'
-    :old?'Se guardará una nueva versión. El corte anterior se conserva.':'';
+  button.textContent=old?'Guardar corrección':'Guardar cierre del día';
+  button.disabled=future||!opening||!cut||cut.difference===null||!!(old&&!values.reason.trim());
+  $('#drawerCloseHint').textContent=future?'No puedes guardar un cierre de una fecha futura.'
+    :!opening?'Confirma la apertura antes de guardar el cierre, incluso si es de $0.'
+    :old&&opening.revision!==old.openingRevision?'Cambió el fondo desde el último cierre. Guarda una corrección con motivo para que el cierre use la nueva apertura.'
+    :old?'Se guardará una nueva versión. El cierre anterior se conserva.':'';
 }
-const drawerMoneyInput=n=>(n/100).toFixed(2);
+function drawerDetails(r,label,expanded=false,canEdit=false){
+  return `<details class="panel" ${expanded?'open':''}>
+    <summary>${label} · Versión ${r.revision}</summary>
+    <p class="hint">Guardado: ${htmlText(fmtDate(new Date(r.savedAt),{dateStyle:'medium',timeStyle:'short'}))}</p>
+    ${r.reason?'<p><b>Motivo:</b> '+htmlText(r.reason)+'</p>':''}
+    <div class="row"><span>Total cobrado</span><b>${money(r.gross)}</b></div>
+    <div class="row"><span>Para el repartidor</span><b>${money(r.delivery)}</b></div>
+    <div class="row"><span>Venta de productos</span><b>${money(r.gross-r.delivery)}</b></div>
+    <div class="row"><span>Cobros en efectivo</span><b>${money(r.cashSales)}</b></div>
+    <div class="row"><span>Fondo inicial</span><b>${money(r.opening)}</b></div>
+    <div class="row"><span>Retiros</span><b>${money(r.withdrawals)}</b></div>
+    <div class="row"><span>Efectivo esperado</span><b>${money(r.expected)}</b></div>
+    <div class="row"><span>Efectivo contado</span><b>${money(r.counted)}</b></div>
+    <div class="row"><span>Diferencia</span><b>${r.difference===0?'Sin diferencia':(r.difference<0?'Faltan ':'Sobran ')+money(Math.abs(r.difference))}</b></div>
+    ${canEdit?'<button class="secondary" data-cash-close="edit">Corregir este cierre</button>':''}
+  </details>`;
+}
 function cashCloseHistory(){
-  const rows=savedCashCloses.filter(r=>r.day===selectedDay).slice().sort((a,b)=>b.start.localeCompare(a.start)||b.revision-a.revision);
-  const range=r=>r.start==='00:00'&&r.end==='23:59'?'Día completo · 00:00 a 23:59':r.start+' a '+r.end;
+  const day=selectedDay,daily=CashClose.dailyRecord(savedDailyCash,day),closes=daily?.closes??[];
+  const old=savedCashCloses.filter(r=>r.day===day).slice().sort((a,b)=>b.start.localeCompare(a.start)||b.revision-a.revision);
   modalView('cashCloses','Cortes guardados',
-    `<p class="hint">${htmlText(selectedDay)} · Hora de Mérida. Los importes muestran lo que quedó guardado.</p>`+
-    (rows.length?rows.map(r=>`<details class="panel" ${CashClose.latest(rows,r)===r?'open':''}>
-        <summary>${range(r)} · Versión ${r.revision}</summary>
-        <p class="hint">Guardado: ${htmlText(fmtDate(new Date(r.savedAt),{dateStyle:'medium',timeStyle:'short'}))}</p>
-        ${r.reason?'<p><b>Motivo:</b> '+htmlText(r.reason)+'</p>':''}
-        <div class="row"><span>Total cobrado</span><b>${money(r.gross)}</b></div>
-        <div class="row"><span>Para el repartidor</span><b>${money(r.delivery)}</b></div>
-        <div class="row"><span>Venta de productos</span><b>${money(r.gross-r.delivery)}</b></div>
-        <div class="row"><span>Cobros en efectivo</span><b>${money(r.cashSales)}</b></div>
-        <div class="row"><span>Fondo inicial</span><b>${money(r.opening)}</b></div>
-        <div class="row"><span>Retiros</span><b>${money(r.withdrawals)}</b></div>
-        <div class="row"><span>Efectivo esperado</span><b>${money(r.expected)}</b></div>
-        <div class="row"><span>Efectivo contado</span><b>${money(r.counted)}</b></div>
-        <div class="row"><span>Diferencia</span><b>${r.difference===0?'Sin diferencia':(r.difference<0?'Faltan ':'Sobran ')+money(Math.abs(r.difference))}</b></div>
-        ${CashClose.latest(rows,r)===r?`<button class="secondary" data-cash-close="edit" data-start="${r.start}" data-end="${r.end}">Corregir este turno</button>`:''}
-      </details>`).join(''):'<p class="empty">Aún no hay cortes guardados para este día.</p>'));
+    `<p class="hint">${htmlText(day)} · Hora de Mérida. Los importes muestran lo que quedó guardado.</p>`+
+    (closes.length?[...closes].reverse().map((r,i)=>drawerDetails(r,'Cierre del día',i===0,i===0)).join('')
+      :'<p class="empty">Aún no hay cierre diario guardado para esta fecha.</p>')+
+    (daily?`<details class="panel"><summary>Historial del fondo de apertura</summary>
+      ${[...daily.openings].reverse().map(r=>`<div class="row"><div><b>Apertura · Versión ${r.revision}</b><small>${htmlText(fmtDate(new Date(r.savedAt),{dateStyle:'medium',timeStyle:'short'}))}</small>${r.reason?'<small>Motivo: '+htmlText(r.reason)+'</small>':''}</div><b>${money(r.amount)}</b></div>`).join('')}</details>`:'')+
+    (old.length?'<h3>Cortes por turno anteriores (solo lectura)</h3><p class="hint">Se conservan tal como estaban. No se convierten ni recalculan con el cierre diario.</p>'+
+      old.map(r=>drawerDetails(r,r.start+' a '+r.end)).join(''):''));
+}
+function openingDialog(action,panel){
+  const day=panel.dataset.drawerDay,existing=CashClose.latestOpening(savedDailyCash,day),zero=action==='zero';
+  const value=zero?'0':existing?drawerMoneyInput(existing.amount):drawerFields(panel).opening;
+  modalView('cashOpening',zero?'Confirmar apertura sin fondo':existing?'Corregir fondo de apertura':'Confirmar fondo de apertura',
+    `<p class="hint">${htmlText(day)} · ${zero?'Confirma que el efectivo de apertura es $0.':'Confirma cuánto efectivo había en la caja al abrir.'}</p>
+    <label class="field">Fondo de apertura<input id="drawerOpeningAmount" inputmode="decimal" maxlength="12" value="${htmlText(value)}" ${zero?'readonly':''}></label>
+    ${existing?'<p class="hint">Se conserva la apertura anterior y, si ya hubo cierre, quedará intacto hasta que guardes un cierre corregido.</p><label class="field">Motivo obligatorio<input id="drawerOpeningReason" maxlength="200"></label>':''}
+    <div class="fileActions"><button class="primary" data-cash-close="open-confirm" data-opening-day="${day}" data-zero-confirmed="${zero?'yes':'no'}">${zero?'Confirmar fondo de $0':existing?'Guardar corrección de apertura':'Confirmar apertura'}</button></div>`);
+}
+async function saveOpening(button){
+  const day=button.dataset.openingDay,amount=cents($('#drawerOpeningAmount').value),reason=$('#drawerOpeningReason')?.value||'';
+  const zeroConfirmed=button.dataset.zeroConfirmed==='yes';
+  if(!Number.isSafeInteger(amount)||amount<0){notice('Escribe un fondo inicial válido.');return;}
+  if(amount===0&&!zeroConfirmed){
+    $('#drawerOpeningAmount').readOnly=true;
+    button.dataset.zeroConfirmed='yes';button.textContent='Confirmar fondo de $0';
+    notice('Vuelve a tocar para confirmar que no había fondo.');return;
+  }
+  const prev=CashClose.latestOpening(savedDailyCash,day)?.revision??0;
+  saving=true;button.disabled=true;
+  try{
+    savedDailyCash=await Storage.updateSetting('cashDaily',stored=>{
+      const current=stored??[];
+      if((CashClose.latestOpening(current,day)?.revision??0)!==prev)throw new Error('La apertura cambió. Vuelve a abrir Historial.');
+      return CashClose.appendOpening(current,{day,amount,reason,zeroConfirmed});
+    });
+    const values=drawerDays.get(day)||{};
+    drawerDays.set(day,{...values,opening:drawerMoneyInput(amount)});
+    modal.close();dialog='';
+    await history();
+    notice('Fondo de apertura guardado.');
+  }catch(e){notice(e.message||'No se pudo guardar la apertura.');}
+  finally{saving=false;button.disabled=false;refreshDrawer();}
 }
 async function saveDrawer(button){
   const panel=button.closest('[data-drawer-day]');
   if(!panel||button.disabled)return;
-  const values=drawerFields(panel),range={day:panel.dataset.drawerDay,start:values.start,end:values.end};
-  const previous=drawerValues(range,values,drawerSales);
-  if(!previous?.cut||previous.cut.difference===null)return;
+  const values=drawerFields(panel),day=panel.dataset.drawerDay;
+  const opening=CashClose.latestOpening(savedDailyCash,day);
+  if(!opening)return;
+  const previous=drawerValues(day,values,drawerSales,opening);
+  if(!previous.cut||previous.cut.difference===null)return;
   saving=true;button.disabled=true;
   try{
     const sales=(await Storage.range()).filter(Model.reportable);
-    const next=drawerValues(range,values,sales);
+    const next=drawerValues(day,values,sales,opening);
     if(['cashSales','gross','delivery','orders'].some(k=>next[k]!==previous[k])){
-      drawerSales=sales;notice('Cambiaron las ventas de este turno. Revisa los importes antes de guardar.');return;
+      drawerSales=sales;notice('Cambiaron las ventas de este día. Revisa los importes antes de guardar.');return;
     }
     const {cut,...amounts}=next;
-    const versionSeen=CashClose.latest(savedCashCloses,range)?.revision??0;
-    savedCashCloses=await Storage.updateSetting('cashCloses',stored=>{
+    const seen=CashClose.latestClose(savedDailyCash,day)?.revision??0;
+    savedDailyCash=await Storage.updateSetting('cashDaily',stored=>{
       const current=stored??[];
-      if((CashClose.latest(current,range)?.revision??0)!==versionSeen)throw new Error('Otro corte cambió. Abre el historial y vuelve a intentarlo.');
-      return CashClose.append(current,{...range,...amounts,...cut,reason:values.reason});
+      if((CashClose.latestClose(current,day)?.revision??0)!==seen)throw new Error('El cierre cambió. Vuelve a abrir Historial.');
+      return CashClose.appendDailyClose(current,{day,...amounts,...cut,openingRevision:opening.revision,reason:values.reason});
     });
-    drawerFixedEnd.add(range.day);
-    values.reason='';drawerDays.set(range.day,values);
+    values.reason='';drawerDays.set(day,values);
     await history();
-    if(view==='historial'&&selectedDay===range.day)cashCloseHistory();
-  }catch(e){notice(e.message||'No se pudo guardar el corte.');}
+    if(view==='historial'&&selectedDay===day)cashCloseHistory();
+  }catch(e){notice(e.message||'No se pudo guardar el cierre.');}
   finally{saving=false;refreshDrawer();}
 }
 function handleCashClose(button){
   const action=button.dataset.cashClose;
   if(!action)return false;
+  const panel=$('[data-drawer-day]');
   if(action==='history')cashCloseHistory();
   else if(action==='save')saveDrawer(button);
-  else if(action==='edit'){
-    const range={day:selectedDay,start:button.dataset.start,end:button.dataset.end};
-    const saved=CashClose.latest(savedCashCloses,range),panel=$('[data-drawer-day]');
-    if(saved&&panel){
-      const values={start:saved.start,end:saved.end,opening:drawerMoneyInput(saved.opening),
-        withdrawals:drawerMoneyInput(saved.withdrawals),counted:drawerMoneyInput(saved.counted),reason:''};
-      for(const key of drawerKeys)panel.querySelector('[data-drawer-field="'+key+'"]').value=values[key];
-      drawerFixedEnd.add(range.day);
+  else if(['open','zero','open-edit'].includes(action)&&panel)openingDialog(action,panel);
+  else if(action==='open-confirm')saveOpening(button);
+  else if(action==='use-suggested'&&panel){
+    panel.querySelector('[data-drawer-field="opening"]').value=drawerMoneyInput(Number(button.dataset.amount));
+    refreshDrawer();
+  }else if(action==='edit'&&panel){
+    const saved=CashClose.latestClose(savedDailyCash,selectedDay);
+    if(saved){
+      const values={withdrawals:drawerMoneyInput(saved.withdrawals),counted:drawerMoneyInput(saved.counted),reason:''};
+      for(const key of Object.keys(values))panel.querySelector('[data-drawer-field="'+key+'"]').value=values[key];
       close();refreshDrawer();
       panel.querySelector('[data-drawer-field="counted"]').focus();
     }

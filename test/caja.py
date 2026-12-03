@@ -370,6 +370,14 @@ with sync_playwright() as p:
  deliveries.locator('[data-drawer-field=counted]').fill('285')
  expect(deliveries.locator('#drawerResult')).to_have_text('Cuadra: sin diferencia.')
  print('OK: envío queda en preparación; domicilio del folio no cambia con la ficha; cuadre de efectivo y recibo sin domicilio.')
+ # Save the real opening first; a provisional estimate alone cannot close the day.
+ expect(deliveries.locator('[data-drawer-field=start]')).to_have_count(0)
+ expect(deliveries.locator('[data-cash-close=save]')).to_be_disabled()
+ deliveries.locator('[data-cash-close=open]').click()
+ expect(deliveries.locator('#drawerOpeningAmount')).to_have_value('100')
+ deliveries.locator('[data-cash-close=open-confirm]').click()
+ expect(deliveries.locator('#drawerOpeningState')).to_contain_text('Fondo registrado: $100')
+ expect(deliveries.locator('#drawerExpected')).to_have_text('$285')
  # Persist the close, preserve the old revision, and keep availability local through reload.
  deliveries.locator('[data-cash-close=save]').click()
  expect(deliveries.locator('#modalTitle')).to_have_text('Cortes guardados')
@@ -410,7 +418,7 @@ with sync_playwright() as p:
  expect(deliveries.locator('[data-stock-toggle=spaghetti]')).to_have_text('Marcar agotado')
  deliveries.locator('.x').click()
  expect(deliveries.locator('[data-product=spaghetti]')).to_be_enabled()
- assert deliveries.evaluate("async () => (await Storage.backup()).settings.cashCloses.length") == 2
+ assert deliveries.evaluate("async () => (await Storage.backup()).settings.cashDaily[0].closes.length") == 2
  assert deliveries.evaluate("async () => (await Storage.backup()).settings.stockDay.ids.length") == 0
  print('OK: corte guardado y corregido con historial; disponibilidad local, bloqueo de nuevas cantidades y reactivación.')
  browser.close()

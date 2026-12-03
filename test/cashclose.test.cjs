@@ -62,3 +62,57 @@ test('el respaldo rechaza totales inconsistentes, duplicados y una corrección s
   const cents=Close.append([],{...initial,counted:0,difference:-50000},now);
   assert.equal(cents[0].counted,0);
 });
+
+const dailyDay='2026-12-03';
+const openTime=new Date('2026-12-03T14:00:00Z');
+const closeTime=new Date('2026-12-04T00:00:00Z');
+const opening={day:dailyDay,amount:15000};
+const dailyFields={day:dailyDay,cashSales:40000,gross:60000,delivery:5000,orders:4,opening:15000,openingRevision:1,
+  withdrawals:5000,counted:49000,expected:50000,difference:-1000};
+test('apertura diaria explícita, incluidos cero confirmado y ninguna apertura automática',()=>{
+  assert.equal(Close.latestOpening([],dailyDay),null);
+  assert.throws(()=>Close.appendDailyClose([],dailyFields,closeTime),/apertura/);
+  assert.throws(()=>Close.appendOpening([],{...opening,amount:0},openTime),/Confirma/);
+  const zero=Close.appendOpening([],{...opening,amount:0,zeroConfirmed:true},openTime);
+  assert.equal(Close.latestOpening(zero,dailyDay).amount,0);
+  assert.ok(Close.validateDaily(zero));
+  assert.throws(()=>Close.appendOpening([],{...opening,day:'2026-12-04'},openTime),/futura/);
+  const previous=Close.appendOpening([],{...opening,day:'2026-12-02'},openTime);
+  assert.deepEqual(Close.suggestOpening(previous,dailyDay),{day:'2026-12-02',amount:15000});
+  assert.equal(Close.latestOpening(previous,dailyDay),null);
+  assert.equal(Close.suggestOpening(previous,'2026-12-02'),null);
+});
+test('habrá un solo cierre diario y correcciones auditadas; una nueva apertura no cambia el cierre viejo',()=>{
+  const open=Close.appendOpening([],opening,openTime);
+  const closed=Close.appendDailyClose(open,dailyFields,closeTime);
+  const version=Close.latestClose(closed,dailyDay);
+  assert.deepEqual(version,{...Object.fromEntries(Object.entries(dailyFields).filter(([k])=>k!=='day')),
+    savedAt:closeTime.toISOString(),revision:1,reason:''});
+  assert.equal(open[0].closes.length,0);
+  assert.throws(()=>Close.appendDailyClose(closed,dailyFields,closeTime),/corriges el cierre/);
+  assert.throws(()=>Close.appendOpening(closed,{...opening,amount:14000},closeTime),/corriges la apertura/);
+  const revisedOpening=Close.appendOpening(closed,{...opening,amount:14000,reason:' Se contó un billete dos veces '},closeTime);
+  assert.equal(Close.latestOpening(revisedOpening,dailyDay).revision,2);
+  assert.equal(Close.latestClose(revisedOpening,dailyDay).opening,15000);
+  assert.throws(()=>Close.appendDailyClose(revisedOpening,{...dailyFields,reason:'Otra versión'},closeTime),/fondo.*cambió/);
+  const revised=Close.appendDailyClose(revisedOpening,{...dailyFields,opening:14000,openingRevision:2,
+    expected:49000,difference:0,reason:' Apertura corregida '},closeTime);
+  assert.equal(revised[0].closes.length,2);
+  assert.equal(revised[0].closes[0].difference,-1000);
+  assert.equal(revised[0].closes[1].reason,'Apertura corregida');
+  assert.equal(Close.latestClose(revised,dailyDay).difference,0);
+  assert.ok(Close.validateDaily(revised));
+  assert.equal(Close.validateDaily([...revised,...revised]),false);
+  assert.equal(Close.validateDaily([{...revised[0],openings:revised[0].openings.slice(0,1)}]),false);
+});
+test('el cierre incluye cobros antes de las 8 y después de las 4, sin arrastrar otra fecha',()=>{
+  const payments=[
+    {id:1,time:'2026-12-03T13:27:00.000Z'},                 // 7:27 local
+    {id:2,time:'2026-12-03T16:15:00.000Z'},                 // Durante el turno
+    {id:3,time:'2026-12-03T16:30:00.000Z',paidAt:'2026-12-03T22:01:00.000Z'}, // 16:01 local
+    {id:4,time:'2026-12-04T05:59:59.999Z'},                 // 23:59 local
+    {id:5,time:'2026-12-04T06:00:00.000Z'},                 // Otro día
+    {id:6,time:'2026-12-03T05:59:59.999Z'},                 // Día anterior
+  ];
+  assert.deepEqual(Close.inRange(payments,{day:dailyDay,start:'00:00',end:'23:59'}).map(s=>s.id),[1,2,3,4]);
+});

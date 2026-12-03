@@ -133,11 +133,14 @@ para cobrar y entregar de inmediato sigue disponible solo en mostrador.
 
 ### Cierre guardado y disponibilidad (rama de prueba)
 
-En **Historial → Cuadre y cierre de turno**, elige el horario en Mérida.
-El cálculo toma los cobros del intervalo por su hora de pago. Con el efectivo
-contado, puedes guardar el cierre y consultarlo en **Cortes guardados**.
-Una corrección requiere motivo, conserva las versiones anteriores y no altera
-ventas ni el Excel. Los turnos del mismo día no pueden traslaparse.
+En **Historial → Corte diario**, registra al abrir el fondo real que quedó para
+dar cambio. Puedes usar como referencia el fondo del día anterior, pero debes
+confirmar cuánto dejaste hoy, incluso si es $0. Al cerrar, la caja suma el fondo
+y los cobros en efectivo del día de Mérida y resta los retiros. El horario de
+operación de 8:00 a 16:00 es orientativo: no excluye pagos registrados más tarde.
+El cierre guarda lo esperado, lo contado y la diferencia. Las correcciones
+requieren un motivo; los cortes por horario de versiones anteriores se
+conservan como consulta. No cambia los folios, las ventas ni el Excel.
 
 En **Caja → Disponibilidad de hoy** puedes marcar una presentación como
 **Agotado por hoy** o reactivarla. Se bloquean las nuevas cantidades, sin
