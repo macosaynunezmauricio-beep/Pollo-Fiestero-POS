@@ -560,6 +560,19 @@ with sync_playwright() as p:
  assert not errors, errors
  print('OK: cuatro toques sin reconstruir catálogo ni cambiar scroll; ajuste en el cobro sin recrear el efectivo.')
 
+ for width,total in [(320,23),(375,123),(390,123)]:
+  rapid.set_viewport_size({'width':width,'height':460})
+  assert rapid.evaluate("""total => {
+    setPendingOrders(Array.from({length:total},(_,id)=>({id,stage:'active'})));
+    const nav=document.querySelector('#navOrders'), button=nav.getBoundingClientRect();
+    const range=document.createRange();
+    range.selectNodeContents(nav);
+    const text=range.getBoundingClientRect();
+    return text.left>=button.left-.5 && text.right<=button.right+.5;
+  }""", total), (width,total)
+ rapid.evaluate("() => setPendingOrders([])")
+ print('OK: el contador de Pedidos cabe en pantallas de 320 a 390 px.')
+
  wide=browser.new_page(viewport={'width':1000,'height':720},locale='es-MX')
  wide.goto('http://127.0.0.1:8363')
  expect(wide.locator('#bag [data-fast-delivery]')).to_be_disabled()

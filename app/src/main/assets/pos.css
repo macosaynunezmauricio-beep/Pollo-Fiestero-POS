@@ -57,4 +57,5 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 .lastCheckout .checkoutActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .checkoutKitchenNote{white-space:pre-wrap;overflow-wrap:anywhere}
 
+@media(max-width:450px){#navOrders{white-space:normal}}
 @media(max-width:365px){#navOrders{font-size:12px}}
