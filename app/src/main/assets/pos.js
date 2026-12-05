@@ -315,7 +315,12 @@ async function finish(payNow){
   }catch{buttons.forEach(b=>b.disabled=false);refreshPayment();notice('No se pudo guardar. La orden sigue abierta.');}
   finally{saving=false;}
 }
-let periodMode='week',trendAnchor=selectedDay,shownRange,shownPoints=[],receiptSale;
+let historyTab='cut',periodMode='week',trendAnchor=selectedDay,shownRange,shownPoints=[],receiptSale;
+const historyControls=()=>`<div class="historyActions"><button class="secondary" id="openExport">Exportar a Excel</button>
+  <button class="secondary" id="openBackup">Respaldo de la caja</button></div>`;
+const historyHeader=()=>`<div class="date">El Pollo Fiestero</div><h1>Historial de ventas</h1>
+  <div class="tabs" aria-label="Vistas del historial">${[['cut','Corte diario'],['trend','Evolución de ventas']].map(([tab,label])=>
+    `<button type="button" class="tab ${historyTab===tab?'active':''}" data-history-tab="${tab}" aria-pressed="${historyTab===tab}">${label}</button>`).join('')}</div>`;
 let busyFile=false;
 function trendPanel(range,points){
   const amount=points.reduce((sum,p)=>sum+(p.total||0),0);
@@ -390,7 +395,12 @@ async function history(){
     if(request!==sequence||view!=='historial')return;
     tickets=[...list,...other];
     shownRange=range;
-    shownPoints=Reports.series(range,periodSales,Model.businessDay(new Date()));
+    if(historyTab==='trend'){
+      shownPoints=Reports.series(range,periodSales,Model.businessDay(new Date()));
+      main.innerHTML=`<section class="history">${historyHeader()}${trendPanel(range,shownPoints)}${historyControls()}</section>`;
+      return;
+    }
+    shownPoints=[];
     const report=Model.summarize(list);
     const kgText=grams=>new Intl.NumberFormat('es-MX',{maximumFractionDigits:3}).format(grams/1000);
     const kg=kgText(report.grams);
@@ -401,7 +411,7 @@ async function history(){
       return `<div class="row"><span><b>${g.name}</b> · ${measure}</span><b>${money(g.total)}</b></div>`
         +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${v.name}</span><b>${money(v.total)}</b></div>`).join('');
     };
-    main.innerHTML=`<section class="history"><div class="date">El Pollo Fiestero</div><h1>Historial de ventas</h1><button class="secondary excelButton" id="openExport">Exportar a Excel</button> <button class="secondary" id="openBackup">Respaldo de la caja</button><h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas cobradas y vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div>${drawerPanel(report,list)}${trendPanel(range,shownPoints)}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${report.deliveries.count?`<section class="panel"><h2>Envíos a domicilio</h2><div class="row"><span>Envíos del día (a entregar al repartidor) · ${report.deliveries.count} ${report.deliveries.count===1?'pedido':'pedidos'}</span><b>${money(report.deliveries.total)}</b></div><p class="hint">El envío no es ingreso del negocio: se aparta de lo cobrado y se entrega al repartidor en el corte.</p></section>`:''}${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${other.length?`<section class="panel"><h2>Pedidos pendientes o anulados</h2>${other.map(orderButton).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
+    main.innerHTML=`<section class="history">${historyHeader()}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas cobradas y vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div>${drawerPanel(report,list)}${historyControls()}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${report.deliveries.count?`<section class="panel"><h2>Envíos a domicilio</h2><div class="row"><span>Envíos del día (a entregar al repartidor) · ${report.deliveries.count} ${report.deliveries.count===1?'pedido':'pedidos'}</span><b>${money(report.deliveries.total)}</b></div><p class="hint">El envío no es ingreso del negocio: se aparta de lo cobrado y se entrega al repartidor en el corte.</p></section>`:''}${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${other.length?`<section class="panel"><h2>Pedidos pendientes o anulados</h2>${other.map(t=>orderButton(t)).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
     refreshDrawer();
   }catch{notice('No se pudo leer el historial.');}
 }
@@ -413,7 +423,14 @@ document.addEventListener('click',e=>{
   if(handleCashClose(b)||handleStock(b)||handleBackup(b)||handleCustomerClick(b))return;
   if(b.id==='navCaja')catalog();
   else if(b.id==='navOrders')orders();
-  else if(b.id==='navHist'){selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
+  else if(b.id==='navHist'){historyTab='cut';selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
+  else if(d.historyTab&&d.historyTab!==historyTab){
+    historyTab=d.historyTab;
+    history().then(()=>{
+      if(view==='historial'&&historyTab===d.historyTab)
+        main.querySelector('[data-history-tab="'+historyTab+'"]')?.focus({preventScroll:true});
+    });
+  }
   else if(d.group!==undefined){group=Number(d.group);catalog();}
   else if(d.product==='granel')bulkDialog('granel');
   else if(d.product==='granelt')bulkDialog('granelt');
@@ -504,8 +521,9 @@ function refreshStockDay(){
   window.scrollTo(0,y);
   if(dialog==='stock')stockDialog();
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshStockDay();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshStockDay();refreshOrderAges();}});
 setInterval(refreshStockDay,30000);
+setInterval(refreshOrderAges,10000);
 window.posBack=()=>{
   if(modal.open){if(!saving&&!backFromCustomerDialog())close();return true;}
   if(view!=='caja'){catalog();return true;}

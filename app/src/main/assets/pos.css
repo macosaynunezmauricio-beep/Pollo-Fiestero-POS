@@ -59,3 +59,11 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 
 @media(max-width:450px){#navOrders{white-space:normal}}
 @media(max-width:365px){#navOrders{font-size:12px}}
+
+.stepper .step{min-width:44px;min-height:44px}
+.stockFamily{width:100%;margin:0 0 8px}
+.orderTicket .orderAge{font-weight:750;color:var(--ink)}
+.orderTicket.orderDelayed{border-left:4px solid var(--accent);background:#faece5;padding-inline:9px}
+.orderTicket.orderDelayed .orderAge{color:var(--accent)}
+.historyActions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.history .cutTitle{margin-top:0}

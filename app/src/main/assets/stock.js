@@ -24,13 +24,17 @@ const Stock = ((model) => {
   function idsFor(value,date){
     return validateStored(value)&&value.day===forDate(date)?value.ids:[];
   }
-  function update(value,id,date,markOut){
+  function updateMany(value,productIds,date,markOut){
     const day=forDate(date);
-    if(!validIds.has(id)||!validDay(day))throw new Error('No se pudo cambiar la disponibilidad de ese producto.');
+    if(!productIds.length||!productIds.every(id=>validIds.has(id))||!validDay(day))
+      throw new Error('No se pudo cambiar la disponibilidad.');
     const ids=new Set(idsFor(value,day));
-    if(markOut)ids.add(id);else ids.delete(id);
+    for(const id of productIds){
+      if(markOut)ids.add(id);else ids.delete(id);
+    }
     return {day,ids:[...ids].sort()};
   }
+  const update=(value,id,date,markOut)=>updateMany(value,[id],date,markOut);
   function toggled(value,id,date){
     return update(value,id,date,!idsFor(value,date).includes(id));
   }
@@ -48,21 +52,35 @@ const Stock = ((model) => {
   function forGroup(group){
     return [...model.products,...bulkCards].filter(p=>p.group===group);
   }
-  return {load,isOut,validateStored,setOut,forGroup,productId,idsFor,toggled};
+  async function setGroupOut(group,markOut,date=new Date()){
+    const ids=forGroup(group).map(p=>p.id);
+    current=await Storage.updateSetting(storageKey,value=>updateMany(value,ids,date,markOut));
+  }
+  return {load,isOut,validateStored,setOut,setGroupOut,forGroup,productId,idsFor,toggled};
 })(typeof module==='undefined'?Model:require('./model.js'));
 if(typeof module!=='undefined')module.exports=Stock;
 
 let stockGroup=0;
+const stockFamilyLabels=[
+  ['Todo Pollo agotado','Reactivar todo el pollo'],
+  ['Todo Poc-chuc agotado','Reactivar todo el poc-chuc'],
+  ['Todos los complementos agotados','Reactivar todos los complementos']
+];
 function stockDialog(){
   const day=Model.businessDay(new Date());
   const tabs=Model.groups.map((name,i)=>`<button type="button" class="tab ${i===stockGroup?'active':''}" data-stock-group="${i}" aria-pressed="${i===stockGroup}">${htmlText(name)}</button>`).join('');
-  const rows=Stock.forGroup(stockGroup).map(p=>{
+  const products=Stock.forGroup(stockGroup);
+  const allOut=products.every(p=>Stock.isOut(p.id,day));
+  const familyAction=stockFamilyLabels[stockGroup][allOut?1:0];
+  const rows=products.map(p=>{
     const out=Stock.isOut(p.id,day);
     return `<div class="row stockRow"><div><b>${htmlText(p.name)}</b><small class="stockState">${out?'Agotado por hoy':'Disponible'}</small></div>
       <button type="button" class="secondary" data-stock-toggle="${p.id}" data-stock-out="${!out}" aria-label="${out?'Reactivar':'Marcar agotado'}: ${htmlText(p.name)}">${out?'Reactivar':'Marcar agotado'}</button></div>`;
   }).join('');
-  modalView('stock','Disponibilidad de hoy',`<p class="hint">Los cambios solo afectan las nuevas cantidades. Puedes reactivar un producto cuando vuelva a estar disponible. La disponibilidad se reinicia al cambiar de día en Mérida.</p>
-    <div class="tabs stockTabs" aria-label="Categorías">${tabs}</div><div class="stockList">${rows}</div>`);
+  modalView('stock','Disponibilidad de hoy',`<p class="hint">Los cambios solo afectan las nuevas cantidades. Puedes reactivar una presentación o toda la categoría cuando vuelva a estar disponible. La disponibilidad se reinicia al cambiar de día en Mérida.</p>
+    <div class="tabs stockTabs" aria-label="Categorías">${tabs}</div>
+    <button type="button" class="secondary stockFamily" data-stock-family="${stockGroup}" data-stock-out="${!allOut}">${familyAction}</button>
+    <div class="stockList">${rows}</div>`);
 }
 function handleStock(b){
   if(b.id==='openStock'){
@@ -81,17 +99,21 @@ function handleStock(b){
     }
     return true;
   }
-  if(b.dataset.stockToggle!==undefined&&dialog==='stock'){
+  if(dialog==='stock'&&(b.dataset.stockToggle!==undefined||b.dataset.stockFamily!==undefined)){
+    const family=b.dataset.stockFamily!==undefined;
     const id=b.dataset.stockToggle, y=modal.scrollTop, catalogY=window.scrollY;
+    const markOut=b.dataset.stockOut==='true', now=new Date();
     saving=true;
     b.disabled=true;
-    Stock.setOut(id,b.dataset.stockOut==='true').then(()=>{
+    const commit=family?Stock.setGroupOut(stockGroup,markOut,now):Stock.setOut(id,markOut,now);
+    commit.then(()=>{
       catalog();
       window.scrollTo(0,catalogY);
       stockDialog();
-      modal.querySelector('[data-stock-toggle="'+id+'"]')?.focus({preventScroll:true});
+      modal.querySelector(family?'[data-stock-family]':'[data-stock-toggle="'+id+'"]')?.focus({preventScroll:true});
       modal.scrollTop=y;
-      notice(Stock.isOut(id)?'Producto marcado como agotado por hoy.':'Producto disponible de nuevo.');
+      notice(family?(markOut?'Categoría marcada como agotada por hoy.':'Categoría disponible de nuevo.')
+        :(markOut?'Producto marcado como agotado por hoy.':'Producto disponible de nuevo.'));
     }).catch(()=>{
       b.disabled=false;
       notice('No se guardó el cambio de disponibilidad. Intenta de nuevo.');

@@ -28,9 +28,30 @@ function orderStatus(t){
     +'</span><span class="badge '+(Model.paid(t)?'paid':'unpaid')+'">'
     +(Model.stage(t)==='void'?(Model.paid(t)?'Devolución registrada':'Sin cobro'):Model.paid(t)?'Pagado':'Por cobrar')+'</span></div>';
 }
-function orderButton(t){
-  return '<button class="ticket orderTicket" data-ticket="'+t.id+'"><span><b>Folio '+folio(t)
-    +'</b><small>'+t.day+' · '+clock(t.time)+'</small>'+customerOrderName(t)+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
+const fulfillable=t=>['active','ready'].includes(Model.stage(t));
+function fulfillmentAge(placed,now){
+  const minutes=Math.max(0,Math.floor((now-placed)/60000));
+  const hours=Math.floor(minutes/60), days=Math.floor(hours/24);
+  const label=days?'hace '+days+' d'+(hours%24?' '+hours%24+' h':'')
+    :hours?'hace '+hours+' h'+(minutes%60?' '+minutes%60+' min':'')
+    :minutes?'hace '+minutes+' min':'Ahora';
+  return {label,late:minutes>=20};
+}
+function orderButton(t,showAge=false,now=Date.now()){
+  const placed=showAge&&fulfillable(t)?Date.parse(t.time):NaN;
+  const age=Number.isFinite(placed)?fulfillmentAge(placed,now):null;
+  return '<button class="ticket orderTicket'+(age?.late?' orderDelayed':'')+'" data-ticket="'+t.id+'"><span><b>Folio '+folio(t)
+    +'</b><small>'+t.day+' · '+clock(t.time)+'</small>'
+    +(age?'<small class="orderAge" data-order-placed="'+placed+'">'+age.label+'</small>':'')
+    +customerOrderName(t)+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
+}
+function refreshOrderAges(now=Date.now()){
+  if(view!=='pedidos')return;
+  for(const node of main.querySelectorAll('[data-order-placed]')){
+    const age=fulfillmentAge(Number(node.dataset.orderPlaced),now);
+    if(node.textContent!==age.label)node.textContent=age.label;
+    node.closest('.orderTicket').classList.toggle('orderDelayed',age.late);
+  }
 }
 async function orders(){
   switchView('pedidos');
@@ -41,7 +62,7 @@ async function orders(){
     setPendingOrders(all);
     // Entregados y anulados solo se listan el día en que se cerraron; los de
     // días anteriores quedan en Historial y no deben confundir en Pedidos.
-    const today=Model.businessDay(new Date());
+    const now=Date.now(),today=Model.businessDay(new Date(now));
     const matches=(t,k)=>{
       if(k==='unpaid')return isUnpaidOrder(t);
       if(Model.stage(t)!==k)return false;
@@ -53,7 +74,7 @@ async function orders(){
     main.innerHTML='<section class="history"><h1>Pedidos</h1>'
       +'<div class="tabs" aria-label="Estado de pedidos">'+tabs+'</div><section class="panel">'
       +(ordersFilter==='unpaid'&&next.length?'<p class="hint">Total pendiente: '+money(next.reduce((a,t)=>a+t.total,0))+'</p>':'')
-      +(next.map(orderButton).join('')||'<p class="empty">'+(ordersFilter==='unpaid'?'No hay cobros pendientes.':'No hay pedidos en esta etapa.')+'</p>')+'</section></section>';
+      +(next.map(t=>orderButton(t,true,now)).join('')||'<p class="empty">'+(ordersFilter==='unpaid'?'No hay cobros pendientes.':'No hay pedidos en esta etapa.')+'</p>')+'</section></section>';
   }catch{notice('No se pudieron leer los pedidos.');}
 }
 function orderItems(t){

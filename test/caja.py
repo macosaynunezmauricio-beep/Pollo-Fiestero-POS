@@ -83,6 +83,12 @@ with sync_playwright() as p:
     assert 'El Pollo Fiestero' in text and '366 g' in text and '$335' in text
     assert 'Mérida, Yucatán' in text and 'Colonia Esperanza' in text
  page.locator('.x').click()
+ expect(page.locator('.cutTitle')).to_be_visible()
+ expect(page.locator('.salesChart')).to_have_count(0)
+ expect(page.locator('[data-history-tab=cut]')).to_have_attribute('aria-pressed','true')
+ page.locator('[data-history-tab=trend]').click()
+ expect(page.locator('#day')).to_have_count(0)
+ expect(page.locator('.salesChart')).to_be_visible()
  for mode in ['month','year','week']:
   page.locator('[data-period="'+mode+'"]').click()
   page.locator('[data-period="'+mode+'"][aria-pressed="true"]').wait_for()
@@ -91,6 +97,17 @@ with sync_playwright() as p:
  expect(page.locator(".trendTotal strong")).to_have_text("$0")
  page.locator('[data-move="1"]').click()
  expect(page.locator(".trendTotal strong")).to_have_text("$385")
+ page.locator('#openExport').click()
+ with TemporaryDirectory() as folder:
+  with page.expect_download() as period_file:
+   page.locator('[data-excel="period"]').click()
+  path=Path(folder)/period_file.value.suggested_filename
+  period_file.value.save_as(path)
+  assert load_workbook(path)['Resumen diario']['L2'].value==385
+ page.locator('.x').click()
+ page.locator('[data-history-tab=cut]').click()
+ expect(page.locator('#day')).to_be_visible()
+ expect(page.locator('.salesChart')).to_have_count(0)
  page.locator('#openExport').click()
  with TemporaryDirectory() as folder:
   with page.expect_download() as d:
@@ -548,6 +565,9 @@ with sync_playwright() as p:
  rapid.locator('.mobileBag').click()
  rapid.locator('#received').fill('200')
  rapid.evaluate("() => { window.tenderBefore=document.querySelector('#received'); }")
+ for step in rapid.locator('#paymentCart .stepper .step').all():
+  box=step.bounding_box()
+  assert box and box['width']>=44 and box['height']>=44
  rapid.locator('#paymentCart [data-delta="-1"]').click()
  expect(rapid.locator('#change')).to_have_text('Cambio $125')
  expect(rapid.locator('#finish')).to_have_text('Cobrar $75 en efectivo')
@@ -582,4 +602,65 @@ with sync_playwright() as p:
  expect(wide.locator('#checkoutOptions > summary')).to_contain_text('A domicilio · Efectivo')
  expect(wide.locator('#zoneSearch')).to_be_visible()
  print('OK: atajo de domicilio independiente en la bolsa de escritorio.')
+
+ family=browser.new_page(viewport={'width':390,'height':800},locale='es-MX')
+ family.goto('http://127.0.0.1:8363')
+ family.locator('#openStock').click()
+ family.locator('[data-stock-toggle=medio]').click()
+ expect(family.locator('[data-stock-toggle=medio]')).to_have_text('Reactivar')
+ family.locator('[data-stock-group="2"]').click()
+ family.locator('[data-stock-toggle=spaghetti]').click()
+ expect(family.locator('[data-stock-toggle=spaghetti]')).to_have_text('Reactivar')
+ family.locator('[data-stock-group="0"]').click()
+ expect(family.locator('[data-stock-family="0"]')).to_have_text('Todo Pollo agotado')
+ family.locator('[data-stock-family="0"]').click()
+ expect(family.locator('[data-stock-family="0"]')).to_have_text('Reactivar todo el pollo')
+ expect(family.locator('[data-stock-toggle][data-stock-out=false]')).to_have_count(5)
+ family.locator('.x').click()
+ expect(family.locator('.grid [data-product]:disabled')).to_have_count(5)
+ family.reload()
+ expect(family.locator('.grid [data-product]:disabled')).to_have_count(5)
+ family.locator('#openStock').click()
+ family.locator('[data-stock-family="0"]').click()
+ expect(family.locator('[data-stock-family="0"]')).to_have_text('Todo Pollo agotado')
+ family.locator('.x').click()
+ expect(family.locator('.grid [data-product]:disabled')).to_have_count(0)
+ family.locator('[data-group="2"]').click()
+ expect(family.locator('[data-product=spaghetti]')).to_be_disabled()
+ print('OK: todas las presentaciones de pollo se agotan y reactivan juntas, sin tocar complementos.')
+
+ ages=browser.new_page(viewport={'width':390,'height':800},locale='es-MX')
+ ages.goto('http://127.0.0.1:8363')
+ expect(ages.locator('[data-product=entero]')).to_be_visible()
+ ages.evaluate("""async () => {
+   for(const [ago,stage] of [[12,'active'],[20,'ready'],[36,'delivered']]){
+     const placed=new Date(Date.now()-ago*60000-1000);
+     const items=[{...Model.products[0],qty:1}];
+     const draft=Model.initial({orderId:'edad-'+ago,time:placed.toISOString(),day:Model.businessDay(placed),
+       total:Model.total(items),method:null,items},placed);
+     // Use real persistence and mark fulfillment states through the model.
+     const saved=await Storage.checkout(draft);
+     if(stage!=='active')await Storage.updateOrder(saved.id,saved.audit.length,{kind:'ready'});
+     if(stage==='delivered')await Storage.updateOrder(saved.id,saved.audit.length+1,{kind:'delivered'});
+   }
+ }""")
+ ages.locator('#navOrders').click()
+ expect(ages.locator('.orderAge')).to_have_text('hace 12 min')
+ expect(ages.locator('.orderDelayed')).to_have_count(0)
+ assert ages.evaluate("""() => {
+   const card=document.querySelector('.orderTicket');
+   const age=card.querySelector('.orderAge');
+   refreshOrderAges(Number(age.dataset.orderPlaced)+20*60000);
+   return card===document.querySelector('.orderTicket') && age===card.querySelector('.orderAge')
+     && age.textContent==='hace 20 min' && card.classList.contains('orderDelayed');
+ }""")
+ ages.locator('[data-order-filter=ready]').click()
+ expect(ages.locator('.orderDelayed .orderAge')).to_have_text('hace 20 min')
+ ages.locator('[data-order-filter=delivered]').click()
+ expect(ages.locator('.orderTicket')).to_have_count(1)
+ expect(ages.locator('.orderAge, .orderDelayed')).to_have_count(0)
+ ages.locator('[data-order-filter=unpaid]').click()
+ expect(ages.locator('[data-ticket="3"]')).to_have_count(1)
+ expect(ages.locator('[data-ticket="3"] .orderAge')).to_have_count(0)
+ print('OK: antigüedad y aviso a los 20 minutos, sin redibujar ni marcar entregados.')
  browser.close()

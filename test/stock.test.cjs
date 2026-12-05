@@ -56,3 +56,29 @@ test('lee y guarda disponibilidad por día, sin invertir accidentalmente una acc
     delete global.Storage;
   }
 });
+
+test('agota una familia con una sola escritura, conserva otras y vence a medianoche',async()=>{
+  let persisted, writes=0;
+  global.Storage={
+    async getSetting(){return persisted;},
+    async updateSetting(key,apply){assert.equal(key,'stockDay');writes++;return persisted=apply(persisted);}
+  };
+  try{
+    const before=new Date('2026-12-03T05:59:59Z'),after=new Date('2026-12-03T06:00:00Z');
+    await Stock.setOut('spaghetti',true,before);
+    await Stock.setOut('medio',true,before);
+    await Stock.setGroupOut(0,true,before);
+    assert.equal(writes,3);
+    assert.ok(Stock.forGroup(0).every(p=>Stock.isOut(p.id,before)));
+    assert.equal(Stock.isOut('spaghetti',before),true);
+    assert.equal(Stock.isOut('pc250',before),false);
+    assert.deepEqual(Stock.idsFor(persisted,after),[]);
+    await Stock.setGroupOut(0,false,before);
+    assert.deepEqual(persisted.ids,['spaghetti']);
+    await Stock.setGroupOut(1,true,after);
+    assert.equal(Stock.isOut('granel-15000',after),true);
+    assert.equal(Stock.isOut('spaghetti',after),false);
+  }finally{
+    delete global.Storage;
+  }
+});
