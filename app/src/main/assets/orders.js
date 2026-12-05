@@ -5,6 +5,24 @@ const eventNames={created:'Pedido registrado','created-paid':'Pedido registrado 
   ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado',correct:'Cantidades corregidas',void:'Pedido anulado'};
 const labels={active:'En preparación',ready:'Listos',unpaid:'Por cobrar',delivered:'Entregados',void:'Anulados'};
 let ordersFilter='active',ordersRows=[],openedOrder;
+const isUnpaidOrder=t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t));
+const requiresOrderAttention=t=>['active','ready'].includes(Model.stage(t))||isUnpaidOrder(t);
+let pendingFolios=new Set();
+function renderPendingOrders(){
+  const nav=$('#navOrders');
+  const total=pendingFolios.size;
+  nav.textContent=total?'Pedidos · '+total:'Pedidos';
+  if(total)nav.setAttribute('aria-label','Pedidos · '+total+(total===1?' pendiente':' pendientes'));
+  else nav.removeAttribute('aria-label');
+}
+function setPendingOrders(rows){
+  pendingFolios=new Set(rows.filter(requiresOrderAttention).map(t=>t.id));
+  renderPendingOrders();
+}
+function trackPendingOrder(row){
+  if(requiresOrderAttention(row))pendingFolios.add(row.id);else pendingFolios.delete(row.id);
+  renderPendingOrders();
+}
 function orderStatus(t){
   return '<div class="orderBadges"><span class="badge '+Model.stage(t)+'">'+Model.orderStages[Model.stage(t)]
     +'</span><span class="badge '+(Model.paid(t)?'paid':'unpaid')+'">'
@@ -20,12 +38,12 @@ async function orders(){
   try{
     const all=await Storage.range();
     if(request!==sequence||view!=='pedidos')return;
-    const unpaid=t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t));
+    setPendingOrders(all);
     // Entregados y anulados solo se listan el día en que se cerraron; los de
     // días anteriores quedan en Historial y no deben confundir en Pedidos.
     const today=Model.businessDay(new Date());
     const matches=(t,k)=>{
-      if(k==='unpaid')return unpaid(t);
+      if(k==='unpaid')return isUnpaidOrder(t);
       if(Model.stage(t)!==k)return false;
       return ['delivered','void'].includes(k)?Model.closedDay(t)===today:true;
     };
@@ -117,6 +135,7 @@ async function updateOrder(kind){
   saving=true;
   try{
     const updated=await Storage.updateOrder(t.id,(t.audit||[]).length,action);
+    trackPendingOrder(updated);
     if(view==='historial')await history();
     if(view==='pedidos')await orders();
     if(lastCheckout?.saved.id===updated.id){

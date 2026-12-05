@@ -147,6 +147,7 @@ function handleBackup(button){
     if(result.occupied)throw new Error('Esta caja ya tiene datos o ajustes de operación. No se cambió nada. Usa una instalación vacía.');
     pendingBackup=null;backupFile=null;lastCheckout=null;
     order=copy.orden||newOrder();
+    setPendingOrders(copy.ventas);
     await Promise.all([loadCustomers(),loadCashCloses(),Stock.load()]);
     modal.close();dialog='';catalog();
     notice('Respaldo restaurado. Revisa los pedidos y el corte.');
