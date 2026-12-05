@@ -35,10 +35,23 @@ with sync_playwright() as p:
  expect(page.locator('#finish')).to_have_text('Cobrar $335 en efectivo')
  expect(page.locator('[data-counter]')).to_have_count(0)
  expect(page.locator('#received')).to_be_visible()
- page.locator('#received').fill('300')
- assert page.locator('#finish').is_disabled()
- page.locator('#received').fill('500')
- assert '$165' in page.locator('#change').inner_text()
+ expect(page.locator('.cashShortcuts button')).to_have_text(['$50','$100','$200','$500','Exacto'])
+ for amount in [50,100,200]:
+  page.locator(f'[data-cash-amount="{amount}"]').click()
+  expect(page.locator('#received')).to_have_value(str(amount))
+  expect(page.locator('#finish')).to_be_disabled()
+ page.locator('[data-cash-amount="500"]').click()
+ expect(page.locator('#change')).to_have_text('Cambio $165')
+ page.locator('[data-cash-amount="exact"]').click()
+ expect(page.locator('#received')).to_have_value('')
+ expect(page.locator('#change')).to_have_text('Cambio $0 · Pago exacto')
+ page.locator('#paymentCart [data-delta="1"]').first.click()
+ expect(page.locator('#finish')).to_have_text('Cobrar $520 en efectivo')
+ expect(page.locator('#finish')).to_be_enabled()
+ expect(page.locator('#received')).to_have_value('')
+ page.locator('#paymentCart [data-delta="-1"]').first.click()
+ page.locator('[data-cash-amount="500"]').click()
+ assert page.evaluate("async () => (await Storage.range()).length") == 0
  page.locator('#finish').click()
  expect(page.locator('.lastCheckout')).to_contain_text('Cambio $165')
  expect(page.locator('#modal')).not_to_be_visible()
@@ -167,8 +180,16 @@ with sync_playwright() as p:
  page.locator('[data-ticket="4"]').click()
  expect(page.locator('#modalBody .badge.unpaid')).to_have_text('Por cobrar')
  page.get_by_role('button',name='Registrar cobro').click()
- page.locator('#received').fill('200')
+ expect(page.locator('.cashShortcuts button')).to_have_count(5)
+ page.locator('[data-cash-amount="100"]').click()
+ expect(page.locator('#finish')).to_be_disabled()
+ page.locator('[data-cash-amount="200"]').click()
  expect(page.locator('#change')).to_have_text('Cambio $15')
+ assert page.evaluate("async () => (await Storage.getOrder(4)).method") is None
+ page.locator('[data-cash-amount="exact"]').click()
+ expect(page.locator('#received')).to_have_value('')
+ expect(page.locator('#finish')).to_be_enabled()
+ page.locator('[data-cash-amount="200"]').click()
  page.get_by_role('button',name='Confirmar cobro').click()
  expect(page.locator('#modalBody .badge.paid')).to_have_text('Pagado')
  page.get_by_role('button',name='Anular y registrar devolución').click()
@@ -289,6 +310,9 @@ with sync_playwright() as p:
    const delivery=Model.deliveryWithAddress(Zones.delivery(Zones.find('Villa Fontana')),'Calle protegida');
    const t={orderId:'orden-prueba',customerId:c.id,items,total:Model.totalSale(items,delivery),delivery,method:'Efectivo',time:time.toISOString(),day:Model.businessDay(time)};
    await Storage.checkout(Model.initial(t,time));
+   const agedAt=new Date(time.getTime()-25*60000);
+   await Storage.checkout(Model.initial({...t,orderId:'pendiente-restaurado',method:null,time:agedAt.toISOString(),
+     day:Model.businessDay(agedAt)},agedAt));
    await Storage.saveDraft({id:'borrador-prueba',items:[{...Model.bulkTortillas(4000),qty:1}]});
  }""")
  sample.locator('#navHist').click()
@@ -332,9 +356,11 @@ with sync_playwright() as p:
   expect(target.locator('#modalBody')).to_contain_text('un borrador')
   target.locator('[data-backup-action=restore]').click()
   expect(target.locator('.mobileBag')).to_contain_text('$40')
+  expect(target.locator('#navOrders')).to_have_text('Pedidos · 2')
+  expect(target.locator('#navOrders.navDelayed')).to_have_count(1)
   target.locator('#navHist').click()
   expect(target.locator('.summary strong')).to_have_text('$210')
-  target.locator('.ticket').click()
+  target.locator('[data-ticket="1"]').click()
   expect(target.locator('#modalBody')).to_contain_text('Folio 0001')
   target.locator('[data-receipt-detail]').click()
   expect(target.locator('.deliveryAddress')).to_have_text('Calle protegida')
@@ -629,7 +655,7 @@ with sync_playwright() as p:
  expect(family.locator('[data-product=spaghetti]')).to_be_disabled()
  print('OK: todas las presentaciones de pollo se agotan y reactivan juntas, sin tocar complementos.')
 
- ages=browser.new_page(viewport={'width':390,'height':800},locale='es-MX')
+ ages=browser.new_page(viewport={'width':320,'height':750},locale='es-MX')
  ages.goto('http://127.0.0.1:8363')
  expect(ages.locator('[data-product=entero]')).to_be_visible()
  ages.evaluate("""async () => {
@@ -637,12 +663,23 @@ with sync_playwright() as p:
      const placed=new Date(Date.now()-ago*60000-1000);
      const items=[{...Model.products[0],qty:1}];
      const draft=Model.initial({orderId:'edad-'+ago,time:placed.toISOString(),day:Model.businessDay(placed),
-       total:Model.total(items),method:null,items},placed);
+       total:Model.total(items),method:stage==='ready'?'Tarjeta':null,items},placed);
      // Use real persistence and mark fulfillment states through the model.
      const saved=await Storage.checkout(draft);
      if(stage!=='active')await Storage.updateOrder(saved.id,saved.audit.length,{kind:'ready'});
      if(stage==='delivered')await Storage.updateOrder(saved.id,saved.audit.length+1,{kind:'delivered'});
    }
+ }""")
+ ages.reload()
+ expect(ages.locator('#navOrders')).to_have_text('Pedidos · 3')
+ expect(ages.locator('#navOrders.navDelayed')).to_have_count(1)
+ expect(ages.locator('#navOrders')).to_have_attribute('aria-label','Pedidos · 3 pendientes. Hay pedidos con 20 minutos o más.')
+ assert ages.evaluate("""() => {
+   const oldest=oldestFulfillment;
+   refreshOrderAges(oldest+19*60000+59999);
+   if(document.querySelector('#navOrders').classList.contains('navDelayed'))return false;
+   refreshOrderAges(oldest+20*60000);
+   return document.querySelector('#navOrders').classList.contains('navDelayed');
  }""")
  ages.locator('#navOrders').click()
  expect(ages.locator('.orderAge')).to_have_text('hace 12 min')
@@ -654,13 +691,37 @@ with sync_playwright() as p:
    return card===document.querySelector('.orderTicket') && age===card.querySelector('.orderAge')
      && age.textContent==='hace 20 min' && card.classList.contains('orderDelayed');
  }""")
+ expect(ages.locator('.orderTicket [data-quick-id]')).to_have_count(0)
+ expect(ages.locator('[data-quick-id="1"][data-quick-kind=ready]')).to_have_text('Listo')
+ ages.locator('[data-quick-id="1"][data-quick-kind=ready]').click()
+ expect(ages.locator('#toast')).to_have_text('Folio 0001 marcado como listo.')
+ expect(ages.locator('#modal')).not_to_be_visible()
+ expect(ages.locator('[data-ticket="1"]')).to_have_count(0)
+ assert ages.evaluate("async () => { const t=await Storage.getOrder(1); return t.stage==='ready' && t.method===null && t.audit.at(-1).kind==='ready'; }")
  ages.locator('[data-order-filter=ready]').click()
  expect(ages.locator('.orderDelayed .orderAge')).to_have_text('hace 20 min')
+ expect(ages.locator('[data-quick-id="2"][data-quick-kind=delivered]')).to_have_text('Entregado')
+ ages.locator('[data-quick-id="2"][data-quick-kind=delivered]').click()
+ expect(ages.locator('#toast')).to_have_text('Folio 0002 marcado como entregado.')
+ expect(ages.locator('#modal')).not_to_be_visible()
+ expect(ages.locator('#navOrders')).to_have_text('Pedidos · 2')
+ expect(ages.locator('#navOrders.navDelayed')).to_have_count(0)
+ assert ages.evaluate("async () => { const t=await Storage.getOrder(2); return t.stage==='delivered' && t.method==='Tarjeta' && t.audit.at(-1).kind==='delivered'; }")
  ages.locator('[data-order-filter=delivered]').click()
- expect(ages.locator('.orderTicket')).to_have_count(1)
- expect(ages.locator('.orderAge, .orderDelayed')).to_have_count(0)
+ expect(ages.locator('.orderTicket')).to_have_count(2)
+ expect(ages.locator('.orderAge, .orderDelayed, .quickOrder')).to_have_count(0)
  ages.locator('[data-order-filter=unpaid]').click()
  expect(ages.locator('[data-ticket="3"]')).to_have_count(1)
  expect(ages.locator('[data-ticket="3"] .orderAge')).to_have_count(0)
- print('OK: antigüedad y aviso a los 20 minutos, sin redibujar ni marcar entregados.')
+ expect(ages.locator('[data-quick-id="3"]')).to_have_count(0)
+ ages.locator('[data-quick-id="1"][data-quick-kind=delivered]').click()
+ expect(ages.locator('#toast')).to_have_text('Folio 0001 marcado como entregado.')
+ expect(ages.locator('#navOrders')).to_have_text('Pedidos · 2')
+ expect(ages.locator('#navOrders.navDelayed')).to_have_count(0)
+ ages.locator('#navCaja').click()
+ ages.reload()
+ expect(ages.locator('#navOrders')).to_have_text('Pedidos · 2')
+ expect(ages.locator('#navOrders.navDelayed')).to_have_count(0)
+ assert ages.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ print('OK: Listo y Entregado actualizan sin abrir detalle ni cobrar; el aviso global se apaga con entregados por cobrar.')
  browser.close()

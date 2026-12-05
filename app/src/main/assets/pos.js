@@ -272,7 +272,7 @@ function payDialog(received='',collapseOptions=false){
   const details=(id,label,content)=>`<details class="checkoutDetails" id="${id}" ${checkoutOpen[id]?'open':''}><summary>${label}</summary>${content}</details>`;
   const methods=`<h3>Forma de pago</h3><div class="methods">${Model.methods.map(m=>`<button data-method="${m}" aria-pressed="${m===method}" class="method ${m===method?'active':''}">${m}</button>`).join('')}</div>`;
   const choice=details('checkoutOptions',`<span class="checkoutChoice">${pickup?'Mostrador':'A domicilio'} · ${method}</span> <small>Cambiar</small>`,deliveryChoice()+methods);
-  const change=method==='Efectivo'?'<label class="field checkoutCash">Efectivo recibido<input id="received" inputmode="decimal" placeholder="Pago exacto"></label><p class="hint" id="change" role="status"></p>':'';
+  const change=method==='Efectivo'?cashControls():'';
   const note=details('checkoutNote',order.kitchenNote?.trim()?'Nota de cocina · capturada':'Agregar nota de cocina',`<label class="field">Nota corta para cocina<textarea id="kitchenNote" maxlength="180" rows="2" placeholder="Ej. Salsa aparte">${htmlText(order.kitchenNote||'')}</textarea></label><small>No incluyas teléfonos ni domicilios.</small>`);
   modalView('payment','Revisar y cobrar',`<div id="paymentCart">${cartSummary()}</div>
     ${choice}${deliveryCheckout()}${change}
@@ -286,8 +286,31 @@ function refreshPayment(){
   const pendingDelivery=checkoutType()==='delivery'&&!orderDelivery();
   $('#finish').disabled=!count()||!cash.valid||pendingDelivery;
   $('[data-hold]').disabled=!count()||pendingDelivery;
-  if($('#change'))$('#change').textContent=$('#received').value.trim()?
-    (cash.valid?'Cambio '+money(cash.change):'Revisa el efectivo recibido.'):'Cambio $0 · Pago exacto';
+  refreshCashPreview(cash);
+}
+const quickCashAmounts=[50,100,200,500];
+function cashControls(optional=false){
+  return `<label class="field checkoutCash">Efectivo recibido${optional?' (opcional)':''}<input id="received" inputmode="decimal" placeholder="Pago exacto"></label>
+    <div class="cashShortcuts" role="group" aria-label="Efectivo: importes rápidos">
+      ${quickCashAmounts.map(amount=>`<button type="button" class="secondary cashShortcut" data-cash-amount="${amount}" aria-pressed="false">${money(amount*100)}</button>`).join('')}
+      <button type="button" class="secondary cashShortcut" data-cash-amount="exact" aria-pressed="false">Exacto</button>
+    </div><p class="hint" id="change" role="status"></p>`;
+}
+function refreshCashPreview(cash){
+  const received=$('#received'),label=$('#change');
+  if(!received||!label)return;
+  const entered=received.value.trim();
+  label.textContent=entered?(cash.valid?'Cambio '+money(cash.change):'Revisa el efectivo recibido.'):'Cambio $0 · Pago exacto';
+  const selected=entered?String(cents(entered)/100):'exact';
+  for(const button of body.querySelectorAll('[data-cash-amount]'))button.setAttribute('aria-pressed',String(button.dataset.cashAmount===selected));
+}
+function chooseCashAmount(amount){
+  const received=$('#received');
+  if(!received||method!=='Efectivo'||!['payment','orderpay'].includes(dialog))return;
+  if(amount!=='exact'&&!quickCashAmounts.includes(Number(amount)))return;
+  received.value=amount==='exact'?'':amount;
+  // Solo prellena efectivo; cobrar conserva su propio botón y validación.
+  if(dialog==='payment')refreshPayment();else refreshOrderPayment();
 }
 function cashState(total=orderTotal()){
   const input=$('#received');
@@ -463,6 +486,8 @@ document.addEventListener('click',e=>{
     }).catch(()=>notice('No se pudo abrir el folio. Búscalo en Historial.'));
   }
   else if(d.orderFilter){ordersFilter=d.orderFilter;orders();}
+  else if(d.quickKind)quickOrder(b);
+  else if(d.cashAmount!==undefined)chooseCashAmount(d.cashAmount);
   else if(d.orderMethod){method=d.orderMethod;orderPayDialog(openedOrder);}
   else if(d.commitOrder)updateOrder(d.commitOrder);
   else if(d.receiptDetail!==undefined)orderDetail(openedOrder);
@@ -507,10 +532,8 @@ document.addEventListener('input',e=>{
   if(e.target.id==='zoneSearch'){zoneSearch=e.target.value;renderZoneList();}
   if(e.target.id==='bulkAmount')bulkHint();
   if(e.target.id==='received'){
-    if(dialog==='payment'){refreshPayment();return;}
-    const cash=cashState(openedOrder.total);
-    $('#finish').disabled=!cash.valid;
-    $('#change').textContent=cash.valid?'Cambio '+money(cash.change):'Revisa el efectivo recibido.';
+    if(dialog==='payment')refreshPayment();
+    else if(dialog==='orderpay')refreshOrderPayment();
   }
 });
 document.addEventListener('change',e=>{if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;trendAnchor=selectedDay;history();}});

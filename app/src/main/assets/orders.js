@@ -6,21 +6,44 @@ const eventNames={created:'Pedido registrado','created-paid':'Pedido registrado 
 const labels={active:'En preparación',ready:'Listos',unpaid:'Por cobrar',delivered:'Entregados',void:'Anulados'};
 let ordersFilter='active',ordersRows=[],openedOrder;
 const isUnpaidOrder=t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t));
-const requiresOrderAttention=t=>['active','ready'].includes(Model.stage(t))||isUnpaidOrder(t);
-let pendingFolios=new Set();
-function renderPendingOrders(){
+const fulfillable=t=>['active','ready'].includes(Model.stage(t));
+const requiresOrderAttention=t=>fulfillable(t)||isUnpaidOrder(t);
+const orderDelayMinutes=20;
+const delayedSince=(placed,now)=>now-placed>=orderDelayMinutes*60000;
+const pendingFolios=new Set(),fulfillmentTimes=new Map();
+let oldestFulfillment=Infinity;
+function renderPendingOrders(now=Date.now()){
   const nav=$('#navOrders');
-  const total=pendingFolios.size;
-  nav.textContent=total?'Pedidos · '+total:'Pedidos';
-  if(total)nav.setAttribute('aria-label','Pedidos · '+total+(total===1?' pendiente':' pendientes'));
-  else nav.removeAttribute('aria-label');
+  const total=pendingFolios.size, late=delayedSince(oldestFulfillment,now);
+  const label=total?'Pedidos · '+total:'Pedidos';
+  if(nav.textContent!==label)nav.textContent=label;
+  nav.classList.toggle('navDelayed',late);
+  const description=total?label+(total===1?' pendiente':' pendientes')+(late?'. Hay pedidos con '+orderDelayMinutes+' minutos o más.':''):null;
+  if(nav.getAttribute('aria-label')!==description){
+    if(description)nav.setAttribute('aria-label',description);else nav.removeAttribute('aria-label');
+  }
 }
 function setPendingOrders(rows){
-  pendingFolios=new Set(rows.filter(requiresOrderAttention).map(t=>t.id));
+  pendingFolios.clear();fulfillmentTimes.clear();oldestFulfillment=Infinity;
+  for(const row of rows)cachePendingOrder(row);
   renderPendingOrders();
 }
-function trackPendingOrder(row){
+function cachePendingOrder(row){
   if(requiresOrderAttention(row))pendingFolios.add(row.id);else pendingFolios.delete(row.id);
+  const previous=fulfillmentTimes.get(row.id);
+  const placed=fulfillable(row)?Date.parse(row.time):NaN;
+  if(Number.isFinite(placed)){
+    fulfillmentTimes.set(row.id,placed);
+    if(placed<=oldestFulfillment){oldestFulfillment=placed;return;}
+  }else fulfillmentTimes.delete(row.id);
+  // Buscar el siguiente más antiguo solo cuando cambia el mínimo, no en cada aviso.
+  if(previous===oldestFulfillment){
+    oldestFulfillment=Infinity;
+    for(const time of fulfillmentTimes.values())if(time<oldestFulfillment)oldestFulfillment=time;
+  }
+}
+function trackPendingOrder(row){
+  cachePendingOrder(row);
   renderPendingOrders();
 }
 function orderStatus(t){
@@ -28,14 +51,13 @@ function orderStatus(t){
     +'</span><span class="badge '+(Model.paid(t)?'paid':'unpaid')+'">'
     +(Model.stage(t)==='void'?(Model.paid(t)?'Devolución registrada':'Sin cobro'):Model.paid(t)?'Pagado':'Por cobrar')+'</span></div>';
 }
-const fulfillable=t=>['active','ready'].includes(Model.stage(t));
 function fulfillmentAge(placed,now){
   const minutes=Math.max(0,Math.floor((now-placed)/60000));
   const hours=Math.floor(minutes/60), days=Math.floor(hours/24);
   const label=days?'hace '+days+' d'+(hours%24?' '+hours%24+' h':'')
     :hours?'hace '+hours+' h'+(minutes%60?' '+minutes%60+' min':'')
     :minutes?'hace '+minutes+' min':'Ahora';
-  return {label,late:minutes>=20};
+  return {label,late:delayedSince(placed,now)};
 }
 function orderButton(t,showAge=false,now=Date.now()){
   const placed=showAge&&fulfillable(t)?Date.parse(t.time):NaN;
@@ -46,6 +68,7 @@ function orderButton(t,showAge=false,now=Date.now()){
     +customerOrderName(t)+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
 }
 function refreshOrderAges(now=Date.now()){
+  renderPendingOrders(now);
   if(view!=='pedidos')return;
   for(const node of main.querySelectorAll('[data-order-placed]')){
     const age=fulfillmentAge(Number(node.dataset.orderPlaced),now);
@@ -53,8 +76,16 @@ function refreshOrderAges(now=Date.now()){
     node.closest('.orderTicket').classList.toggle('orderDelayed',age.late);
   }
 }
-async function orders(){
-  switchView('pedidos');
+function orderRow(t,now){
+  const stage=Model.stage(t);
+  const quick=stage==='active'?['ready','Listo','listo']:stage==='ready'?['delivered','Entregado','entregado']:null;
+  return '<div class="orderActionRow">'+orderButton(t,true,now)+(quick
+    ?'<button type="button" class="secondary quickOrder" data-quick-kind="'+quick[0]+'" data-quick-id="'+t.id+'" aria-label="Marcar folio '+folio(t)+' como '+quick[2]+'">'+quick[1]+'</button>'
+    :'')+'</div>';
+}
+async function orders({keepScroll=false}={}){
+  const position=window.scrollY;
+  if(view!=='pedidos'||!keepScroll)switchView('pedidos');
   const request=++sequence;
   try{
     const all=await Storage.range();
@@ -74,8 +105,34 @@ async function orders(){
     main.innerHTML='<section class="history"><h1>Pedidos</h1>'
       +'<div class="tabs" aria-label="Estado de pedidos">'+tabs+'</div><section class="panel">'
       +(ordersFilter==='unpaid'&&next.length?'<p class="hint">Total pendiente: '+money(next.reduce((a,t)=>a+t.total,0))+'</p>':'')
-      +(next.map(t=>orderButton(t,true,now)).join('')||'<p class="empty">'+(ordersFilter==='unpaid'?'No hay cobros pendientes.':'No hay pedidos en esta etapa.')+'</p>')+'</section></section>';
+      +(next.map(t=>orderRow(t,now)).join('')||'<p class="empty">'+(ordersFilter==='unpaid'?'No hay cobros pendientes.':'No hay pedidos en esta etapa.')+'</p>')+'</section></section>';
+    if(keepScroll)window.scrollTo(0,position);
   }catch{notice('No se pudieron leer los pedidos.');}
+}
+async function quickOrder(button){
+  if(saving||view!=='pedidos'||modal.open)return;
+  const id=Number(button.dataset.quickId),kind=button.dataset.quickKind;
+  const t=ordersRows.find(row=>row.id===id);
+  if(!t||!((kind==='ready'&&Model.stage(t)==='active')||(kind==='delivered'&&Model.stage(t)==='ready')))return;
+  const row=button.closest('.orderActionRow');
+  const near=row.nextElementSibling?.querySelector('[data-ticket]')?.dataset.ticket
+    ||row.previousElementSibling?.querySelector('[data-ticket]')?.dataset.ticket;
+  saving=true;button.disabled=true;
+  try{
+    const updated=await commitOrderChange(t,{kind});
+    await orders({keepScroll:true});
+    notice('Folio '+folio(updated)+(kind==='ready'?' marcado como listo.':' marcado como entregado.'));
+  }catch(e){
+    await orders({keepScroll:true});
+    notice(e.message||'No se pudo modificar el pedido.');
+  }finally{
+    saving=false;button.disabled=false;
+    if(view==='pedidos'){
+      const detail=main.querySelector('[data-ticket="'+id+'"]');
+      const next=near?main.querySelector('[data-ticket="'+near+'"]'):null;
+      (detail||next||main.querySelector('[data-order-filter][aria-pressed=true]'))?.focus({preventScroll:true});
+    }
+  }
 }
 function orderItems(t){
   return t.items.map(p=>'<div class="row"><div><b>'+htmlText(p.name)+'</b><small>'+p.qty+' × '+money(p.price)
@@ -137,8 +194,20 @@ function orderPayDialog(t){
   modalView('orderpay','Registrar cobro',orderItems(t)+deliveryLine(t.delivery)
     +'<div class="sum"><span>Total</span><b>'+money(t.total)+'</b></div><h3>Forma de pago</h3><div class="methods">'
     +Model.methods.map(m=>'<button data-order-method="'+m+'" aria-pressed="'+(m===method)+'" class="method '+(m===method?'active':'')+'">'+m+'</button>').join('')+'</div>'
-    +(method==='Efectivo'?'<label class="field">Efectivo recibido (opcional)<input id="received" inputmode="decimal" placeholder="Pago exacto"></label><p class="hint" id="change"></p>':'')
+    +(method==='Efectivo'?cashControls(true):'')
     +'<button class="primary" id="finish" data-commit-order="pay">Confirmar cobro</button>');
+  refreshOrderPayment();
+}
+function refreshOrderPayment(){
+  const cash=cashState(openedOrder.total);
+  $('#finish').disabled=!cash.valid;
+  refreshCashPreview(cash);
+}
+async function commitOrderChange(t,action){
+  const updated=await Storage.updateOrder(t.id,(t.audit||[]).length,action);
+  trackPendingOrder(updated);
+  if(lastCheckout?.saved.id===updated.id)lastCheckout={saved:updated};
+  return updated;
 }
 async function updateOrder(kind){
   if(saving||!openedOrder)return;
@@ -155,14 +224,10 @@ async function updateOrder(kind){
   }
   saving=true;
   try{
-    const updated=await Storage.updateOrder(t.id,(t.audit||[]).length,action);
-    trackPendingOrder(updated);
+    const updated=await commitOrderChange(t,action);
     if(view==='historial')await history();
     if(view==='pedidos')await orders();
-    if(lastCheckout?.saved.id===updated.id){
-      lastCheckout={saved:updated};
-      if(view==='caja')catalog();
-    }
+    if(lastCheckout?.saved.id===updated.id&&view==='caja')catalog();
     orderDetail(updated);
   }catch(e){notice(e.message||'No se pudo modificar el pedido.');}
   finally{saving=false;}
