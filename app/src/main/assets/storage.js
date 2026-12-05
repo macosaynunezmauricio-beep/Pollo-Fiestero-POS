@@ -89,15 +89,22 @@ const Storage = (() => {
       q.onsuccess=()=>done(q.result);
     });
   }
-  function saveCustomer(data,id) {
-    return run(['clientes'],'readwrite',(tx,done)=>{
+  function saveDraftCustomer(data,order) {
+    return saveCustomer(data,undefined,order);
+  }
+  function saveCustomer(data,id,draft) {
+    return run(draft?['clientes','caja']:['clientes'],'readwrite',(tx,done)=>{
       const store=tx.objectStore('clientes');
       const lookup=store.index('celular').get(data.phone);
       lookup.onsuccess=()=>{
         if(lookup.result && lookup.result.id!==id){done({duplicate:true});return;}
         if(!id){
           const q=store.add(data);
-          q.onsuccess=()=>done({customer:{...data,id:q.result}});
+          q.onsuccess=()=>{
+            const customer={...data,id:q.result};
+            if(draft)tx.objectStore('caja').put({...draft,customerId:customer.id},'orden');
+            done({customer});
+          };
         }else{
           const q=store.get(id);
           q.onsuccess=()=>{
@@ -167,5 +174,5 @@ const Storage = (() => {
       };
     });
   }
-  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,deleteCustomer,backup,restore,getSetting,updateSetting};
+  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting};
 })();

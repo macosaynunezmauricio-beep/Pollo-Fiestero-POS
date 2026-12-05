@@ -208,7 +208,7 @@ function deliveryCheckout(){
   html+=`<label class="field">Domicilio de este pedido<textarea id="orderAddress" maxlength="300" rows="2" placeholder="Calle, número y cruces">${htmlText(address)}</textarea></label>
     <label class="field">Referencias (opcional)<input id="orderReference" maxlength="200" value="${htmlText(reference)}" placeholder="Ej. portón blanco"></label>
     ${c?.address?'<button type="button" class="quiet" data-copy-client-address>Usar domicilio de la ficha</button>':''}
-    <p class="hint">Este domicilio se guarda solo en el pedido. No cambia la ficha del cliente.</p>`;
+    <p class="hint">Este domicilio no cambia la ficha de un cliente existente.</p>`;
   return html;
 }
 function applyDeliveryType(type){
@@ -442,7 +442,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!b||!ready||saving)return;
   const d=b.dataset;
-  if(d.pickCustomer!==undefined)rememberCheckoutOptions();
+  if(d.pickCustomer!==undefined||d.saveCustomerCheckout!==undefined)rememberCheckoutOptions();
   if(handleCashClose(b)||handleStock(b)||handleBackup(b)||handleCustomerClick(b))return;
   if(b.id==='navCaja')catalog();
   else if(b.id==='navOrders')orders();

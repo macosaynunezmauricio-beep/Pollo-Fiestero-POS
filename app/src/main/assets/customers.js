@@ -8,8 +8,11 @@ function mexicoPhone(input){
   return /^[0-9]{10}$/.test(digits) && /^[0-9+().\s-]+$/.test(input)?digits:null;
 }
 const displayPhone=p=>p.slice(0,3)+' '+p.slice(3,6)+' '+p.slice(6);
+function sortCustomers(rows){
+  return rows.sort((a,b)=>a.name.localeCompare(b.name,'es-MX',{sensitivity:'base'})||a.id-b.id);
+}
 async function loadCustomers(){
-  clientRows=(await Storage.customers()).sort((a,b)=>a.name.localeCompare(b.name,'es-MX',{sensitivity:'base'})||a.id-b.id);
+  clientRows=sortCustomers(await Storage.customers());
 }
 function customersView(){
   switchView('clientes');
@@ -38,7 +41,8 @@ function renderCustomerMatches(input){
 function customerCheckout(){
   const c=customerById(order.customerId);
   return '<div class="customerCheckout"><button class="quiet" data-pick-customer>'
-    +(c?'Cliente: '+htmlText(c.name)+' · Cambiar':'+ Agregar cliente (opcional)')+'</button></div>';
+    +(c?'Cliente: '+htmlText(c.name)+' · Cambiar':'Buscar cliente')+'</button>'
+    +(c?'':'<button type="button" class="quiet" data-save-customer-checkout>Guardar cliente en cartera</button>')+'</div>';
 }
 function customerOrderName(t){
   const c=customerById(t.customerId);
@@ -62,8 +66,8 @@ function customerPicker(keep=false){
   $('#pickCustomerSearch').value=pickSearch;
   renderCustomerMatches($('#pickCustomerSearch'));
 }
-function editCustomer(c,fromPicker=false){
-  modalView(fromPicker?'newCustomerPicker':'customerForm',c?'Editar cliente':'Nuevo cliente',
+function editCustomer(c,fromPicker=false,fromCheckout=false){
+  modalView(fromCheckout?'newCustomerCheckout':fromPicker?'newCustomerPicker':'customerForm',c?'Editar cliente':'Nuevo cliente',
     '<form id="customerForm" data-client-id="'+(c?.id||'')+'">'
     +'<label class="field">Nombre<input id="clientName" required maxlength="100" autocomplete="off"></label>'
     +'<label class="field">Celular<input id="clientPhone" type="tel" required maxlength="24" placeholder="10 dígitos, con o sin +52" autocomplete="off"></label>'
@@ -74,9 +78,15 @@ function editCustomer(c,fromPicker=false){
     +'<div class="fileActions"><button class="primary" type="submit">Guardar cliente</button>'
     +(c?'<button class="quiet danger" type="button" data-delete-customer="'+c.id+'">Eliminar cliente</button>':'')
     +(fromPicker?'<button class="quiet" type="button" data-customer-picker-back>Volver a la búsqueda</button>':'')
+    +(fromCheckout?'<button class="quiet" type="button" data-back-pay>Volver a la nota</button> <button class="quiet" type="button" data-find-duplicate hidden>Buscar por ese celular</button>':'')
     +'</div></form>');
   if(c){
     $('#clientName').value=c.name;$('#clientPhone').value=displayPhone(c.phone);$('#clientAddress').value=c.address||'';$('#clientColonia').value=c.colonia||'';
+  }else if(fromCheckout){
+    const delivery=order.delivery?.type==='delivery'?order.delivery:null;
+    $('#clientAddress').value=(delivery?.address||'').slice(0,300);
+    $('#clientColonia').value=(delivery?.colonia||'').slice(0,100);
+    $('#clientName').focus();
   }else if(fromPicker&&pickSearch.trim()){
     if(/^[+0-9().\s-]+$/.test(pickSearch.trim()))$('#clientPhone').value=pickSearch.trim().slice(0,24);
     else $('#clientName').value=pickSearch.trim().slice(0,100);
@@ -101,6 +111,12 @@ async function chooseCustomer(id){
     notice('No se pudo asociar el cliente. Intenta otra vez.');
   }finally{saving=false;}
 }
+document.addEventListener('input',e=>{
+  if(dialog==='newCustomerCheckout'&&e.target.id==='clientPhone'){
+    $('[data-find-duplicate]').hidden=true;
+    $('#fileFeedback').textContent='';
+  }
+});
 document.addEventListener('submit',async e=>{
   if(e.target.id!=='customerForm')return;
   e.preventDefault();
@@ -109,9 +125,28 @@ document.addEventListener('submit',async e=>{
   if(!name){notice('Escribe el nombre del cliente.');return;}
   if(!phone){notice('Escribe un celular mexicano de 10 dígitos. Puedes incluir +52.');return;}
   const fromPicker=dialog==='newCustomerPicker',id=Number(e.target.dataset.clientId)||undefined;
+  const fromCheckout=dialog==='newCustomerCheckout';
+  const data={name,phone,address,colonia};
   saving=true;
   try{
-    const result=await Storage.saveCustomer({name,phone,address,colonia},id);
+    if(fromCheckout){
+      await pending;
+      const result=await Storage.saveDraftCustomer(data,order);
+      if(result.duplicate){
+        const search=$('[data-find-duplicate]');
+        search.hidden=false;
+        notice('Ya hay un cliente con ese celular. Puedes elegirlo sin cambiar su ficha.');
+        return;
+      }
+      order.customerId=result.customer.id;
+      clientRows=sortCustomers([...clientRows,result.customer]);
+      document.body.dataset.draft='saved';
+      payDialog(cashBeforePicker);
+      notice('Cliente guardado en cartera y asociado al pedido.');
+      $('[data-pick-customer]')?.focus({preventScroll:true});
+      return;
+    }
+    const result=await Storage.saveCustomer(data,id);
     if(result.duplicate){notice('Ya hay un cliente con ese celular. Búscalo por su número.');return;}
     if(result.missing){notice('Ese cliente ya no está en la cartera.');return;}
     await loadCustomers();
@@ -134,13 +169,22 @@ async function removeCustomer(id){
 }
 function backFromCustomerDialog(){
   if(dialog==='newCustomerPicker'){customerPicker(true);return true;}
-  if(dialog==='pickCustomer'){payDialog(cashBeforePicker);return true;}
+  if(dialog==='pickCustomer'||dialog==='newCustomerCheckout'){payDialog(cashBeforePicker);return true;}
   return false;
 }
 function handleCustomerClick(b){
   const d=b.dataset;
   if(b.id==='navCustomers')customersView();
   else if(d.pickCustomer!==undefined)customerPicker();
+  else if(d.saveCustomerCheckout!==undefined&&dialog==='payment'&&!customerById(order.customerId)){
+    cashBeforePicker=$('#received')?.value||'';
+    editCustomer(null,false,true);
+  }
+  else if(d.findDuplicate!==undefined&&dialog==='newCustomerCheckout'&&!b.hidden){
+    pickSearch=mexicoPhone($('#clientPhone').value.trim())||'';
+    loadCustomers().then(()=>{if(dialog==='newCustomerCheckout')customerPicker(true);})
+      .catch(()=>notice('No se pudo buscar al cliente. Intenta otra vez.'));
+  }
   else if(d.newCustomer!==undefined)editCustomer(null,d.newCustomer==='pick');
   else if(d.editCustomer){const c=customerById(Number(d.editCustomer));if(c)editCustomer(c);}
   else if(d.selectCustomer!==undefined)chooseCustomer(Number(d.selectCustomer));
