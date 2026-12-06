@@ -126,7 +126,7 @@ const Model = (() => {
     // reportables: cobradas y no anuladas). Los pagos por método incluyen el
     // envío porque ese dinero sí entró; aparte se suma cuánto de eso es del
     // repartidor para liquidarlo en el corte.
-    const result = {total:0, quarters:0, grams:0, sides:0, payments:{}, products:{}, deliveries:{total:0,count:0}, productGroups:[]};
+    const result = {total:0, quarters:0, grams:0, sides:0, payments:{}, products:{}, deliveries:{total:0,count:0,gross:0}, productGroups:[]};
     // Desglose agrupado por familia para el corte: se acumula por grupo del
     // catálogo y al final se ordena como el catálogo, con 'Otros' al final.
     const byGroup=new Map();
@@ -155,8 +155,11 @@ const Model = (() => {
     for (const sale of sales) {
       result.total += sale.total;
       result.payments[sale.method]=(result.payments[sale.method]||0)+sale.total;
-      const fee=feeOf(sale.delivery);
-      if (fee) { result.deliveries.total+=fee; result.deliveries.count++; }
+      if (sale.delivery?.type==='delivery') {
+        result.deliveries.total+=feeOf(sale.delivery);
+        result.deliveries.count++;
+        result.deliveries.gross+=sale.total;
+      }
       for (const p of sale.items) {
         result.quarters+=p.quarters*p.qty;
         if(groupOf(p)===1)result.grams+=p.grams*p.qty;

@@ -481,6 +481,8 @@ with sync_playwright() as p:
  deliveries.locator('.x').click()
  deliveries.locator('#navHist').click()
  expect(deliveries.locator('.summary strong')).to_have_text('$205')
+ expect(deliveries.locator('[data-cut=delivery-gross]')).to_have_text('$205')
+ expect(deliveries.locator('[data-cut=delivery-count]')).to_have_text('1 pedido cobrado')
  expect(deliveries.locator('[data-cut=delivery]')).to_have_text('$20')
  expect(deliveries.locator('[data-cut=products]')).to_have_text('$185')
  deliveries.locator('[data-drawer-field=opening]').fill('100')
@@ -504,6 +506,7 @@ with sync_playwright() as p:
  # Persist the close, preserve the old revision, and keep availability local through reload.
  deliveries.locator('[data-cash-close=save]').click()
  expect(deliveries.locator('#modalTitle')).to_have_text('Cortes guardados')
+ expect(deliveries.locator('[data-saved-delivery-gross]').first).to_have_text('$205')
  expect(deliveries.locator('#modalBody')).to_contain_text('Versión 1')
  expect(deliveries.locator('#modalBody')).to_contain_text('Sin diferencia')
  deliveries.reload()

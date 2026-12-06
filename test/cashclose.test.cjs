@@ -116,3 +116,19 @@ test('el cierre incluye cobros antes de las 8 y después de las 4, sin arrastrar
   ];
   assert.deepEqual(Close.inRange(payments,{day:dailyDay,start:'00:00',end:'23:59'}).map(s=>s.id),[1,2,3,4]);
 });
+
+test('el cierre conserva el total y conteo a domicilio sin imponerlos a los cortes viejos',()=>{
+  const opened=Close.appendOpening([],opening,openTime);
+  const old=Close.appendDailyClose(opened,dailyFields,closeTime);
+  assert.equal(Close.latestClose(old,dailyDay).deliveryGross,undefined);
+  assert.ok(Close.validateDaily(old));
+  const deliveryFields={...dailyFields,deliveryCount:2,deliveryGross:27500};
+  const saved=Close.appendDailyClose(old,{...deliveryFields,reason:'Agregar desglose'},closeTime);
+  assert.equal(Close.latestClose(saved,dailyDay).deliveryGross,27500);
+  assert.equal(Close.latestClose(saved,dailyDay).deliveryCount,2);
+  assert.equal(Close.latestClose(saved,dailyDay).delivery,5000);
+  assert.ok(Close.validateDaily(JSON.parse(JSON.stringify(saved))));
+  for(const invalid of [{deliveryCount:5},{deliveryGross:65000},{deliveryGross:4999},{deliveryCount:undefined}]){
+    assert.throws(()=>Close.appendDailyClose(opened,{...deliveryFields,...invalid},closeTime),/Revisa/);
+  }
+});

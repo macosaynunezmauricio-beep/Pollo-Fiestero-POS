@@ -240,7 +240,7 @@ test('corte: envíos del repartidor solo de ventas reportables y sin contaminar 
     {items:[cart('cuarto',1)],total:7000,method:'Tarjeta',stage:'delivered'} // mostrador: no es envío
   ];
   const r=summarize(sales.filter(Model.reportable));
-  assert.deepEqual(r.deliveries,{total:2500,count:1});
+  assert.deepEqual(r.deliveries,{total:2500,count:1,gross:9500});
   // Los pagos por método sí incluyen el envío cobrado (ese dinero entró).
   assert.deepEqual(r.payments,{Efectivo:9500,Tarjeta:7000});
   assert.equal(r.total,16500);
