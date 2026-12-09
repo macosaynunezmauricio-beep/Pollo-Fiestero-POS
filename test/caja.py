@@ -310,6 +310,7 @@ with sync_playwright() as p:
    const delivery=Model.deliveryWithAddress(Zones.delivery(Zones.find('Villa Fontana')),'Calle protegida');
    const t={orderId:'orden-prueba',customerId:c.id,items,total:Model.totalSale(items,delivery),delivery,method:'Efectivo',time:time.toISOString(),day:Model.businessDay(time)};
    await Storage.checkout(Model.initial(t,time));
+   await Zones.add('Zona de respaldo',2400);
    const agedAt=new Date(time.getTime()-25*60000);
    await Storage.checkout(Model.initial({...t,orderId:'pendiente-restaurado',method:null,time:agedAt.toISOString(),
      day:Model.businessDay(agedAt)},agedAt));
@@ -356,6 +357,7 @@ with sync_playwright() as p:
   expect(target.locator('#modalBody')).to_contain_text('un borrador')
   target.locator('[data-backup-action=restore]').click()
   expect(target.locator('.mobileBag')).to_contain_text('$40')
+  assert target.evaluate("Zones.find('zona de respaldo').fee") == 2400
   expect(target.locator('#navOrders')).to_have_text('Pedidos · 2')
   expect(target.locator('#navOrders.navDelayed')).to_have_count(1)
   target.locator('#navHist').click()
@@ -836,4 +838,35 @@ with sync_playwright() as p:
  expect(ages.locator('#navOrders.navDelayed')).to_have_count(0)
  assert ages.evaluate('document.documentElement.scrollWidth<=innerWidth')
  print('OK: Listo y Entregado actualizan sin abrir detalle ni cobrar; el aviso global se apaga con entregados por cobrar.')
+
+ local=browser.new_page(viewport={'width':390,'height':750},locale='es-MX')
+ local.goto('http://127.0.0.1:8363')
+ local.locator('[data-product=entero]').click()
+ local.locator('.mobileCheckout [data-fast-delivery]').click()
+ local.locator('#zoneSearch').fill('Villé  de prueba')
+ local.locator('[data-zone-add]').click()
+ expect(local.locator('#newZoneName')).to_have_value('Villé  de prueba')
+ local.locator('#newZoneFee').fill('28,50')
+ local.locator('[data-zone-save]').click()
+ expect(local.locator('#fileFeedback')).to_contain_text('Confirma')
+ local.locator('#newZoneCovered').check()
+ local.locator('[data-zone-save]').click()
+ expect(local.locator('[data-zone-toggle]')).to_contain_text('Villé de prueba')
+ expect(local.locator('#paymentCart .sum')).to_contain_text('$213.50')
+ local.locator('[data-hold]').click()
+ expect(local.locator('.lastCheckout')).to_contain_text('Por cobrar')
+ local.reload()
+ assert local.evaluate("async () => (await Storage.getOrder(1)).delivery.fee") == 2850
+ local.locator('[data-product=entero]').click()
+ local.locator('.mobileCheckout [data-fast-delivery]').click()
+ local.locator('#zoneSearch').fill('VILLE de prueba')
+ expect(local.locator('[data-zone=custom-ville-de-prueba]')).to_have_count(1)
+ local.locator('[data-zone-add]').click()
+ local.locator('#newZoneFee').fill('30')
+ local.locator('#newZoneCovered').check()
+ local.locator('[data-zone-save]').click()
+ expect(local.locator('#fileFeedback')).to_contain_text('ya está en el catálogo')
+ local.locator('[data-zone-manual]').click()
+ expect(local.locator('[data-manual-fee="3500"]')).to_be_visible()
+ print('OK: alta en el desplegable, tarifa de centavos, persistencia, duplicados y respaldo de colonias.')
  browser.close()

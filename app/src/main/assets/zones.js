@@ -1,8 +1,7 @@
 'use strict';
 const Zones = (() => {
   // Catálogo de colonias por tarifa de envío. Precios en centavos enteros,
-  // como todo el dinero en la app. Editar una tarifa o agregar una colonia
-  // es cambiar esta lista; no hay almacén nuevo en IndexedDB.
+  // como todo el dinero en la app. La caja puede agregar colonias locales.
   // La tarifa real es mezcla de distancia y tiempo: por eso los barrios del
   // Centro cuestan $25 aunque estén cerca, y colonias lejanas pero de acceso
   // rápido (Polígono 108, Leandro Valle…) se quedan en $25.
@@ -19,7 +18,6 @@ const Zones = (() => {
     ['centro-cercano','Centro — cercano',15,'Del local (59 x 61 y 63) a la calle 36, entre las calles 57 y 65'],
     // $20 — anillo siguiente
     ['fraccionamiento-del-parque','Fraccionamiento del Parque',20],
-    ['fidel-velazquez','Fidel Velázquez',20], ['fidel-velazquez-2','Fidel Velázquez 2ª Etapa',20],
     ['emilio-portes-gil','Emilio Portes Gil',20], ['miraflores','Miraflores',20],
     ['ampliacion-miraflores','Ampliación Miraflores',20], ['industrial','Industrial',20],
     ['centro-intermedio','Centro — intermedio',20,'Pasando la calle 36 hacia el poniente (referencia: 36 x 59 y 61)'],
@@ -27,6 +25,7 @@ const Zones = (() => {
     ['trava-quintero','Trava Quintero',20], ['lourdes-industrial','Lourdes Industrial',20],
     ['villa-fontana','Villa Fontana',20],
     // $25 — oriente y sur cercanos, barrios del Centro y accesos rápidos
+    ['fidel-velazquez','Fidel Velázquez',25,'Aplica a todas las etapas'], ['fidel-velazquez-2','Fidel Velázquez 2ª Etapa',25],
     ['mejorada','Mejorada (Centro)',25], ['santa-lucia','Santa Lucía (Centro)',25],
     ['san-juan','San Juan (Centro)',25], ['san-cristobal','San Cristóbal (Centro)',25],
     ['maximo-ancona','Máximo Ancona',25], ['melchor-ocampo','Melchor Ocampo',25],
@@ -50,31 +49,77 @@ const Zones = (() => {
     ['las-brisas','Las Brisas',25], ['benito-juarez-oriente','Benito Juárez Oriente',25],
     ['francisco-villa-oriente','Francisco Villa Oriente',25], ['meliton-salazar','Melitón Salazar',25],
     ['dolores-otero','Dolores Otero',25], ['san-jose-vergel','San José Vergel',25],
-    ['san-antonio-kaua','San Antonio Kaua',25], ['san-antonio-kaua-2','San Antonio Kaua II',25],
+    ['san-antonio-kaua','San Antonio Kaua',25],
     ['cinco-colonias','Cinco Colonias',25],
     // $30 — bordes de la zona
-    ['jardines-del-norte','Jardines del Norte',30], ['mulchechen','Mulchechén',30],
+    ['san-antonio-kaua-2','San Antonio Kaua II',30],
+    ['mulchechen','Mulchechén',30,'Solo del lado de Mérida. No se entrega en Kanasín.'],
     ['villa-magna-del-sur','Villa Magna del Sur',30], ['mercedes-barrera','Mercedes Barrera',30],
     ['san-antonio-kaua-3','San Antonio Kaua III',30],
     ['panteon-florido','Zona Panteón Florido / Av. Itzáes',30,'Colonias rumbo al Panteón Florido y Av. Itzáes; no se cruza Itzáes']
   ];
-  const zones = rows.map(([id,name,pesos,note]) => ({id,name,fee:pesos*100,note:note||''}));
+  const defaults = rows.map(([id,name,pesos,note]) => ({id,name,fee:pesos*100,note:note||''}));
+  let custom = [];
+  const setting='deliveryZones';
+  const available=()=>[...defaults,...custom];
   // Tarifas que caja puede aplicar a mano cuando la colonia no está en el
   // catálogo. Los $35 son la excepción fuera de línea (pasando Villa Magna
   // del Sur hasta el Periférico); por eso no son una zona del catálogo.
   const manualFees = [1500,2000,2500,3000,3500];
   // Mismo patrón de búsqueda que la cartera de clientes: ignora acentos.
-  const key = s => String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const clean = s => String(s??'').trim().replace(/\s+/g,' ');
+  const key = s => clean(s).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   const base = s => key(s).replace(/\s*\([^)]*\)\s*$/,'');
-  function byId(id) { return zones.find(z=>z.id===id)||null; }
+  const slugify = s => s.replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+  const slug = s => slugify(base(s));
+  const reserved = s => /(?:^|-)jardines-del-norte(?:-|$)|(?:^|-)kanasin(?:-|$)|^(?:(?:colonia|fraccionamiento)-)?(?:san-pedro-)?cholul(?:-|$)/.test(slugify(key(s)));
+  const sameName=(a,b)=>base(a)===base(b)||key(a)===key(b);
+  const standardFee=fee=>Number.isSafeInteger(fee)&&fee>0&&fee<=3000;
+  function validEntry(z){
+    return !!z&&Object.keys(z).length===3&&typeof z.name==='string'&&z.name===clean(z.name)&&z.name.length>=2&&z.name.length<=100
+      &&!/[<>\p{C}]/u.test(z.name)&&!!slug(z.name)&&z.id==='custom-'+slug(z.name)&&standardFee(z.fee);
+  }
+  function addTo(list,name,fee){
+    const z={name:clean(name),id:'custom-'+slug(name),fee};
+    if(reserved(z.name))throw new Error('Esa colonia está fuera de cobertura y no se puede guardar.');
+    if(!standardFee(fee))throw new Error('Escribe una tarifa mayor a $0 y de hasta $30. Usa la tarifa manual para una excepción.');
+    if(!validEntry(z))throw new Error('Escribe un nombre válido para la colonia.');
+    if(/^fidel-velazquez(?:-|$)|^mulchechen(?:-|$)/.test(slug(z.name))||
+      [...defaults,...list].some(existing=>existing.id===z.id||sameName(existing.name,z.name)||slug(existing.name)===slug(z.name)))
+      throw new Error('Esa colonia ya está en el catálogo. Búscala para seleccionarla.');
+    if(list.length>=250)throw new Error('Se alcanzó el límite de colonias locales.');
+    return [...list,z];
+  }
+  function validateStored(list){
+    if(!Array.isArray(list)||list.length>250)return false;
+    try{
+      list.reduce((seen,z)=>{
+        if(!validEntry(z))throw new Error('Colonia inválida');
+        return addTo(seen,z.name,z.fee);
+      },[]);
+      return true;
+    }catch{return false;}
+  }
+  async function load(){
+    const value=await Storage.getSetting(setting);
+    custom=validateStored(value)?value:[];
+  }
+  async function add(name,fee){
+    custom=await Storage.updateSetting(setting,value=>addTo(validateStored(value)?value:[],name,fee));
+    return custom.at(-1);
+  }
+  function byId(id) { return available().find(z=>z.id===id)||null; }
   function search(query) {
     const q=key(query).trim();
-    return q?zones.filter(z=>key(z.name).includes(q)):zones.slice();
+    const rows=available(), exact=find(query);
+    return q?[...new Set([...(exact?[exact]:[]),...rows.filter(z=>key(z.name).includes(q))])]:rows;
   }
   function find(name) {
     const q=key(name).trim();
-    if(!q) return null;
-    return zones.find(z=>key(z.name)===q) || zones.find(z=>base(z.name)===q) || null;
+    if(!q||reserved(name)) return null;
+    const rows=available();
+    return rows.find(z=>key(z.name)===q) || rows.find(z=>base(z.name)===q)
+      || (/^fidel-velazquez(?:-|$)/.test(slug(name))?byId('fidel-velazquez'):null);
   }
   function delivery(zone) {
     return {type:'delivery',zoneId:zone.id,colonia:zone.name,fee:zone.fee};
@@ -82,6 +127,6 @@ const Zones = (() => {
   function manual(fee,colonia) {
     return {type:'delivery',zoneId:null,colonia:String(colonia||'').trim()||'Otra colonia',fee,manual:true};
   }
-  return {zones,manualFees,byId,search,find,delivery,manual};
+  return {get zones(){return available();},manualFees,byId,search,find,delivery,manual,load,add,validateStored,isOutside:reserved};
 })();
 if (typeof module!=='undefined') module.exports=Zones;

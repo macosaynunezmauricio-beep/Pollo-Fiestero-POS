@@ -325,3 +325,37 @@ test('el domicilio del pedido queda en el folio y un envío no sale entregado al
   assert.equal(done.delivery.reference,'Puerta azul');
   assert.equal(Model.initial({...input,delivery:{type:'pickup'}},time,true).stage,'delivered');
 });
+
+test('colonias locales: tarifa oficial, alta normalizada, límites y precio histórico',async()=>{
+  assert.equal(Zones.find('San Antonio Kaua').fee,2500);
+  assert.equal(Zones.find('San Antonio Kaua II').fee,3000);
+  assert.equal(Zones.find('fidel velazquez 5a etapa').fee,2500);
+  assert.equal(Zones.find('Fidel Velázquez 2ª Etapa').fee,2500);
+  assert.equal(Zones.find('Mulchechén').fee,3000);
+  assert.match(Zones.find('Mulchechén').note,/Mérida.*Kanasín/);
+  assert.equal(Zones.find('Jardines del Norte'),null);
+  let saved;
+  global.Storage={getSetting:async()=>saved,updateSetting:async(key,fn)=>{
+    assert.equal(key,'deliveryZones');return saved=fn(saved);
+  }};
+  try{
+    const zone=await Zones.add('  Colón   piloto  ',2450);
+    assert.deepEqual(zone,{name:'Colón piloto',id:'custom-colon-piloto',fee:2450});
+    assert.equal(Zones.find('COLOn     PILOTO').id,zone.id);
+    assert.equal(Zones.search('colon piloto')[0].fee,2450);
+    assert.deepEqual(Zones.delivery(zone),{type:'delivery',zoneId:zone.id,colonia:'Colón piloto',fee:2450});
+    assert.equal(Zones.validateStored(saved),true);
+    await Zones.load();
+    assert.equal(Zones.byId(zone.id).fee,2450);
+    await assert.rejects(Zones.add('colon piloto',3000),/ya está/);
+    await assert.rejects(Zones.add('Villa  Fontána',2800),/ya está/);
+    await assert.rejects(Zones.add('Colonia excepcional',3500),/tarifa manual/);
+    await assert.rejects(Zones.add('Jardines del Norte II',2500),/fuera de cobertura/);
+    await assert.rejects(Zones.add('Mulchechén Kanasin',3000),/fuera de cobertura/);
+    assert.equal(Zones.isOutside('Mulchechén (Kanasín)'),true);
+    assert.equal(Zones.isOutside('Colonia San Pedro Cholul'),true);
+    assert.equal(Zones.validateStored([{...zone,fee:4500}]),false);
+    const historic={type:'delivery',zoneId:'fidel-velazquez',colonia:'Fidel Velázquez',fee:2000};
+    assert.equal(Model.feeOf(historic),2000);
+  }finally{delete global.Storage;}
+});

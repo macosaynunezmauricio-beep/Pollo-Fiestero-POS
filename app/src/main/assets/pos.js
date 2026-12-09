@@ -34,7 +34,7 @@ function cartLines(editable) {
   return order.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div>${editable?`<div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button><b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>`:`<b>${money(p.qty*p.price)}</b>`}</div>`).join('');
 }
 const count=()=>order.items.reduce((s,p)=>s+p.qty,0);
-let zoneSearch='',zoneManual=false,zoneOpen=false;
+let zoneSearch='',zoneManual=false,zoneOpen=false,zoneAdding=false;
 const orderDelivery=()=>order.delivery&&order.delivery.type==='delivery'&&Model.feeOf(order.delivery)?order.delivery:null;
 const orderTotal=()=>Model.totalSale(order.items,order.delivery);
 function deliveryLine(d){
@@ -179,7 +179,7 @@ function zoneListHtml(){
   const matches=Zones.search(zoneSearch);
   return matches.slice(0,30).map(z=>`<button class="ticket" data-zone="${z.id}" aria-pressed="${order.delivery&&order.delivery.zoneId===z.id}"><span><b>${htmlText(z.name)}</b>${z.note?`<small>${htmlText(z.note)}</small>`:''}</span><strong>${money(z.fee)} ›</strong></button>`).join('')
     +(matches.length>30?'<p class="hint">Acota la búsqueda para ver más colonias.</p>':'')
-    +(!matches.length?'<p class="empty">Sin coincidencias. Usa la tarifa manual.</p>':'');
+    +(!matches.length?'<p class="empty">Sin coincidencias.</p>':'');
 }
 function renderZoneList(){const list=$('#zoneList');if(list)list.innerHTML=zoneListHtml();}
 const checkoutType=()=>order.delivery?.type==='delivery'?'delivery':'pickup';
@@ -196,7 +196,15 @@ function deliveryCheckout(){
   const label=d?`${htmlText(d.colonia||'Otra colonia')} · ${money(d.fee)}`:'Selecciona la colonia';
   html+=`<div class="field"><span>Colonia</span><button type="button" class="secondary zoneToggle" data-zone-toggle aria-expanded="${zoneOpen}" aria-haspopup="true"><span>${label}</span><span aria-hidden="true">${zoneOpen?'▴':'▾'}</span></button></div>`;
   if(zoneOpen){
-    html+=`<label class="field">Colonia<input type="search" id="zoneSearch" autocomplete="off" maxlength="100" placeholder="Busca la colonia" value="${htmlText(zoneSearch)}"></label><div id="zoneList">${zoneListHtml()}</div>`;
+    html+=`<label class="field">Colonia<input type="search" id="zoneSearch" autocomplete="off" maxlength="100" placeholder="Busca la colonia" value="${htmlText(zoneSearch)}"></label><button class="quiet" type="button" data-zone-add aria-expanded="${zoneAdding}">¿No aparece la colonia? Agregar</button>`;
+    if(zoneAdding)html+=`<div class="zoneAddPanel">
+      <label class="field">Nombre de la colonia<input id="newZoneName" maxlength="100" value="${htmlText(zoneSearch.trim())}"></label>
+      <label class="field">Tarifa de envío en pesos<input id="newZoneFee" inputmode="decimal" maxlength="12" placeholder="Ej. 25"></label>
+      <label class="check"><input type="checkbox" id="newZoneCovered"> Confirmo que está dentro de nuestra zona de reparto.</label>
+      <p class="hint">Hasta $30. No cruces Av. Itzáes ni el Periférico; no se entrega en Kanasín. Para una excepción autorizada en un pedido, usa tarifa manual.</p>
+      <button class="secondary" type="button" data-zone-save>Guardar y seleccionar colonia</button>
+    </div>`;
+    html+=`<div id="zoneList">${zoneListHtml()}</div>`;
     if(zoneManual){
       html+=`<p class="hint">Tarifa manual para «${htmlText(zoneSearch.trim()||'Otra colonia')}». Queda registrada como manual en la nota.</p><div class="methods">${Zones.manualFees.map(f=>`<button data-manual-fee="${f}" aria-pressed="${!!(d&&d.manual&&d.fee===f)}" class="method ${d&&d.manual&&d.fee===f?'active':''}">${money(f)}${f===3500?' excepcional':''}</button>`).join('')}</div><label class="field">Otro importe (pesos)<input id="manualFee" inputmode="decimal" placeholder="Ej. 40"></label><button class="secondary" data-manual-custom>Aplicar importe</button>`;
     }else{
@@ -205,6 +213,8 @@ function deliveryCheckout(){
   }
   html+=d?`<p class="hint">${htmlText(deliveryText(d))}${d.manual?' (tarifa manual)':''}</p>`
     :'<p class="hint">Elige la colonia para aplicar el envío. No cruzamos Av. Itzáes ni el Periférico.</p>';
+  const restriction=d&&Zones.byId(d.zoneId)?.id==='mulchechen'?Zones.byId(d.zoneId).note:'';
+  if(restriction)html+=`<p class="hint">${htmlText(restriction)}</p>`;
   const c=customerById(order.customerId), address=order.delivery?.address||'', reference=order.delivery?.reference||'';
   html+=`<label class="field">Domicilio de este pedido<textarea id="orderAddress" maxlength="300" rows="2" placeholder="Calle, número y cruces">${htmlText(address)}</textarea></label>
     <label class="field">Referencias (opcional)<input id="orderReference" maxlength="200" value="${htmlText(reference)}" placeholder="Ej. portón blanco"></label>
@@ -225,13 +235,13 @@ function applyDeliveryType(type){
 }
 function setDeliveryType(type){
   const received=checkoutType()===type?$('#received')?.value||'':'';
-  zoneOpen=false;
+  zoneOpen=false;zoneAdding=false;
   applyDeliveryType(type);
   persistDraft();
   payDialog(received,true);
 }
 function beginCheckout(delivery=false){
-  method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;checkoutOpen={};
+  method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;zoneAdding=false;checkoutOpen={};
   if(delivery){
     applyDeliveryType('delivery');
     zoneOpen=!orderDelivery();
@@ -245,16 +255,29 @@ function chooseZone(id){
   if(!zone)return;
   order.delivery=Model.deliveryWithAddress(Zones.delivery(zone),order.delivery?.address,order.delivery?.reference);
   zoneManual=false;
-  zoneOpen=false;
+  zoneOpen=false;zoneAdding=false;
   persistDraft();
   payDialog($('#received')?.value||'');
 }
 function applyManualFee(fee){
+  if(Zones.isOutside(zoneSearch)){notice('Esa colonia está fuera de cobertura. No se puede aplicar una tarifa.');return;}
   if(!Number.isSafeInteger(fee)||fee<=0){notice('Escribe un importe de envío válido.');return;}
   order.delivery=Model.deliveryWithAddress(Zones.manual(fee,zoneSearch),order.delivery?.address,order.delivery?.reference);
-  zoneOpen=false;
+  zoneOpen=false;zoneAdding=false;
   persistDraft();
   payDialog($('#received')?.value||'');
+}
+async function saveZone(button){
+  if(saving||dialog!=='payment'||!zoneAdding)return;
+  if(!$('#newZoneCovered')?.checked){notice('Confirma que la colonia está dentro de la zona de reparto.');return;}
+  const name=$('#newZoneName').value,fee=cents($('#newZoneFee').value);
+  saving=true;button.disabled=true;
+  try{
+    const zone=await Zones.add(name,fee);
+    chooseZone(zone.id);
+    notice('Colonia guardada en esta caja y seleccionada para el pedido.');
+  }catch(e){notice(e.message||'No se pudo guardar la colonia.');}
+  finally{saving=false;button.disabled=false;}
 }
 let checkoutOpen={};
 function rememberCheckoutOptions(){
@@ -368,7 +391,7 @@ async function finish(payNow){
     const saved=await Storage.checkout(Model.initial(sale,date));
     lastCheckout={saved};
     trackPendingOrder(saved);
-    order=newOrder();method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;modal.close();dialog='';catalog();
+    order=newOrder();method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;zoneAdding=false;modal.close();dialog='';catalog();
   }catch{buttons.forEach(b=>b.disabled=false);refreshPayment();notice('No se pudo guardar. La orden sigue abierta.');}
   finally{saving=false;}
 }
@@ -496,7 +519,13 @@ document.addEventListener('click',e=>{
   else if(d.pay!==undefined&&count())beginCheckout();
   else if(d.fastDelivery!==undefined&&count())beginCheckout(true);
   else if(d.deliveryType)setDeliveryType(d.deliveryType);
-  else if(d.zoneToggle!==undefined){zoneOpen=!zoneOpen;payDialog($('#received')?.value||'');}
+  else if(d.zoneToggle!==undefined){zoneOpen=!zoneOpen;zoneAdding=false;payDialog($('#received')?.value||'');}
+  else if(d.zoneAdd!==undefined){
+    zoneAdding=!zoneAdding;zoneManual=false;
+    payDialog($('#received')?.value||'');
+    if(zoneAdding)$('#newZoneName')?.focus();
+  }
+  else if(d.zoneSave!==undefined)saveZone(b);
   else if(d.zone)chooseZone(d.zone);
   else if(d.copyClientAddress!==undefined){
     const c=customerById(order.customerId);
@@ -505,7 +534,7 @@ document.addEventListener('click',e=>{
       persistDraft();payDialog($('#received')?.value||'');
     }
   }
-  else if(d.zoneManual!==undefined){zoneManual=true;zoneOpen=true;payDialog($('#received')?.value||'');}
+  else if(d.zoneManual!==undefined){zoneManual=true;zoneOpen=true;zoneAdding=false;payDialog($('#received')?.value||'');}
   else if(d.manualFee)applyManualFee(Number(d.manualFee));
   else if(d.manualCustom!==undefined)applyManualFee(cents($('#manualFee')?.value||''));
   else if(d.method&&method!==d.method){method=d.method;payDialog();}
@@ -597,7 +626,7 @@ window.posBack=()=>{
 (async()=>{
   try{
     await Storage.open();
-    const [saved]=await Promise.all([Storage.draft().then(x=>x||newOrder()),loadCustomers(),loadCashCloses(),Stock.load(),Storage.range().then(setPendingOrders).catch(()=>{})]);
+    const [saved]=await Promise.all([Storage.draft().then(x=>x||newOrder()),loadCustomers(),loadCashCloses(),Stock.load(),Zones.load(),Storage.range().then(setPendingOrders).catch(()=>{})]);
     order=Model.refreshBulkDraft(saved);
     if(order!==saved)await Storage.saveDraft(order);
     ready=true;catalog();
