@@ -17,7 +17,7 @@ const Model = (() => {
     ['platano','Plátano frito',35,2], ['arroz','Arroz',20,2],
     ['sopa','Sopa',30,2], ['salsa-tomate-pollo','Salsa de tomate (pollos)',15,2],
     ['salsa-tomate-poc','Salsa de tomate (poc-chuc)',15,2],
-    ['salsa-verde','Salsa verde',15,2]
+    ['salsa-verde','Salsa verde',15,2], ['refresco','Refresco',25,2]
   ];
   const products = rows.map(([id,name,price,group,units]) => ({
     id,name,price:price*100,group,image:group===1?'cerdo':id,

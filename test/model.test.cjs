@@ -264,6 +264,14 @@ test('extras nuevos: precios del catálogo y frijoles charros por presentación'
   for(const id of ['arroz','sopa','salsa-tomate-pollo','salsa-tomate-poc','salsa-verde','charro4'])
     assert.equal(products.find(p=>p.id===id).group,2);
 });
+test('Refresco es un solo complemento de $25 sin variantes',()=>{
+  const matches=products.filter(p=>p.name.toLowerCase().includes('refresco'));
+  assert.equal(matches.length,1);
+  const p=matches[0];
+  assert.deepEqual([p.id,p.name,p.price,p.group,p.image,p.quarters,p.grams],
+    ['refresco','Refresco',2500,2,'refresco',0,0]);
+  assert.equal(Model.total([{...p,qty:2}]),5000);
+});
 test('tortillas a granel: tarifa plana de $40 el kilo, límites e identidad',()=>{
   const {bulkTortillas,isBulk}=Model;
   assert.equal(bulkTortillas(1000).grams,250);

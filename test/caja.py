@@ -869,4 +869,24 @@ with sync_playwright() as p:
  local.locator('[data-zone-manual]').click()
  expect(local.locator('[data-manual-fee="3500"]')).to_be_visible()
  print('OK: alta en el desplegable, tarifa de centavos, persistencia, duplicados y respaldo de colonias.')
+ bebida=browser.new_page(viewport={'width':390,'height':750},locale='es-MX')
+ bebida.goto('http://127.0.0.1:8363')
+ bebida.locator('[data-group="2"]').click()
+ tarjeta=bebida.locator('[data-product="refresco"]')
+ expect(tarjeta).to_have_count(1)
+ expect(tarjeta.locator('strong')).to_have_text('Refresco')
+ expect(tarjeta.locator('.price')).to_have_text('$25')
+ assert tarjeta.locator('img').evaluate('im => im.decode().then(() => im.naturalWidth)') > 0
+ tarjeta.click()
+ tarjeta.click()
+ bebida.locator('.mobileBag').click()
+ expect(bebida.locator('#finish')).to_have_text('Cobrar $50 en efectivo')
+ bebida.locator('#finish').click()
+ expect(bebida.locator('.lastCheckout')).to_be_visible()
+ assert bebida.evaluate("""async () => {
+   const [s]=await Storage.range();
+   return s.total===5000 && s.items.length===1 && s.items[0].name==='Refresco'
+     && s.items[0].price===2500 && s.items[0].qty===2;
+ }""")
+ print('OK: Refresco visible en Complementos, imagen cargada y dos unidades cobradas a $50.')
  browser.close()
