@@ -45,3 +45,40 @@ test('comanda se deriva del folio, sin cobro, teléfono, domicilio ni datos de l
   }
   assert.equal(Model.kitchenNote(' '.repeat(5)+'a'.repeat(181)).length,180);
 });
+
+test('domicilio por cobrar lleva cambio previsto sin registrar efectivo ni entrar al corte',()=>{
+  const order=modelSale({method:null,total:26500,received:null,change:null,expectedCash:50000,
+    delivery:{type:'delivery',fee:2000},items:[{...Model.bulk(24500),qty:1}]});
+  assert.deepEqual(Model.deliveryCashPlan(order),{expected:50000,change:23500});
+  assert.equal(order.audit[0].after.expectedCash,50000);
+  assert.equal(order.received,null);
+  assert.equal(order.change,null);
+  assert.equal(order.paidAt,null);
+  assert.equal(Model.reportable(order),false);
+  const ready=Model.transition(order,{kind:'ready'},time);
+  const updated=Model.transition(ready,{kind:'delivery-cash',expectedCash:30000},time);
+  assert.equal(updated.stage,'ready');
+  assert.equal(updated.method,null);
+  assert.deepEqual(Model.deliveryCashPlan(updated),{expected:30000,change:3500});
+  assert.equal(Model.transition(updated,{kind:'delivery-cash',expectedCash:null},time).expectedCash,undefined);
+  assert.throws(()=>Model.transition(updated,{kind:'delivery-cash',expectedCash:26000},time),/cubrir/);
+  const delivered=Model.transition(updated,{kind:'delivered'},time);
+  assert.equal(Model.deliveryCashPlan(delivered),null);
+  assert.equal(delivered.expectedCash,30000);
+  assert.equal(Model.reportable(delivered),false);
+  const paid=Model.transition(delivered,{kind:'pay',method:'Efectivo',received:50000},time);
+  assert.equal(paid.expectedCash,undefined);
+  assert.equal(paid.received,50000);
+  assert.equal(paid.change,23500);
+  assert.equal(Model.reportable(paid),true);
+  assert.equal(Model.summarize([paid]).deliveries.gross,26500);
+  assert.doesNotMatch(Receipts.comandaLines(order).map(r=>r[0]).join('\n'),/\$235|\$500|Efectivo/);
+});
+
+test('mostrador y venta ya pagada nunca guardan cambio previsto',()=>{
+  for(const options of [
+    {method:null,expectedCash:50000,delivery:{type:'pickup'}},
+    {method:'Transferencia',expectedCash:50000,delivery:{type:'delivery',fee:2000}},
+    {method:null,expectedCash:1000,delivery:{type:'delivery',fee:2000}},
+  ]) assert.equal(modelSale(options).expectedCash,undefined);
+});

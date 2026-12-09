@@ -79,3 +79,5 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 .orderActionRow .orderTicket>span{min-width:0;overflow-wrap:anywhere}
 .quickOrder{align-self:center;flex:0 0 auto;min-width:70px;padding-inline:8px}
 #navOrders.navDelayed{background:#84251b;color:#fff9ed;box-shadow:inset 0 0 0 2px #ffe5c8}
+
+.deliveryCashPlan{margin-block:10px}.deliveryCashPlan .field{margin-bottom:4px}.orderTicket .deliveryCashBadge{font-weight:700;margin-block:4px}

@@ -48,7 +48,8 @@ function bag(){return `${cartSummary()}<div class="bagActions"><button class="pr
 function checkoutFeedback(){
   if(!lastCheckout)return '';
   const {saved}=lastCheckout, paid=Model.paid(saved);
-  const change=paid&&saved.change>0?' · Cambio '+money(saved.change):'';
+  const plan=Model.deliveryCashPlan(saved);
+  const change=paid&&saved.change>0?' · Cambio '+money(saved.change):plan?.change?' · Llevar '+money(plan.change)+' de cambio':'';
   return `<section class="lastCheckout"><span role="status"><b>${paid?'Venta guardada':'Pedido guardado'} · ${money(saved.total)}</b><small>Folio ${folio(saved)} · ${Model.stage(saved)==='void'?'Anulado':paid?'Pagado':'Por cobrar'} · ${Model.orderStages[Model.stage(saved)]}${change}</small></span>
     <div class="checkoutActions"><button class="secondary" data-last-checkout>Ver pedido</button>
     ${Model.canDeliverPickup(saved)?'<button class="primary" data-last-deliver>Marcar entregado</button>':''}</div></section>`;
@@ -214,6 +215,7 @@ function deliveryCheckout(){
 function applyDeliveryType(type){
   if(type==='pickup'){
     order.delivery={type:'pickup',zoneId:null,colonia:null,fee:0};
+    delete order.expectedCashDraft;
   }else if(!order.delivery||order.delivery.type!=='delivery'){
     order.delivery={type:'delivery',zoneId:null,colonia:null,fee:0};
     // Si el cliente elegido ya tiene colonia en su ficha, se propone sola.
@@ -275,7 +277,7 @@ function payDialog(received='',collapseOptions=false){
   const change=method==='Efectivo'?cashControls():'';
   const note=details('checkoutNote',order.kitchenNote?.trim()?'Nota de cocina · capturada':'Agregar nota de cocina',`<label class="field">Nota corta para cocina<textarea id="kitchenNote" maxlength="180" rows="2" placeholder="Ej. Salsa aparte">${htmlText(order.kitchenNote||'')}</textarea></label><small>No incluyas teléfonos ni domicilios.</small>`);
   modalView('payment','Revisar y cobrar',`<div id="paymentCart">${cartSummary()}</div>
-    ${choice}${deliveryCheckout()}${change}
+    ${choice}${deliveryCheckout()}${!pickup&&method==='Efectivo'?deliveryCashField(order.expectedCashDraft):''}${change}
     <div class="fileActions checkoutActions"><button class="primary" id="finish">Cobrar ${amount} ${paySuffix[method]}</button><button class="quiet" data-hold>Guardar sin cobrar</button></div>
     ${customerCheckout()}${note}`);
   if($('#received'))$('#received').value=received;
@@ -285,8 +287,36 @@ function refreshPayment(){
   const cash=cashState();
   const pendingDelivery=checkoutType()==='delivery'&&!orderDelivery();
   $('#finish').disabled=!count()||!cash.valid||pendingDelivery;
-  $('[data-hold]').disabled=!count()||pendingDelivery;
+  const planned=refreshDeliveryCash(orderTotal(),!pendingDelivery);
+  $('[data-hold]').disabled=!count()||pendingDelivery||!planned.valid;
+  const waiting=checkoutRequiresActual()&&!$('#received')?.value.trim();
+  if(waiting)$('#finish').disabled=true;
   refreshCashPreview(cash);
+  if(waiting)refreshCashWaiting();
+}
+function checkoutRequiresActual(){return method==='Efectivo'&&!!$('#expectedCash')?.value.trim();}
+function refreshCashWaiting(){
+  $('#change').textContent='Captura el efectivo recibido o toca Exacto para cobrar.';
+  body.querySelector('[data-cash-amount=exact]')?.setAttribute('aria-pressed','false');
+}
+function deliveryCashField(value=''){
+  return `<section class="clientSummary deliveryCashPlan"><b>Cambio para reparto</b>
+    <label class="field">¿Con cuánto pagará el cliente? (opcional)
+    <input id="expectedCash" inputmode="decimal" maxlength="12" placeholder="Ej. 500" value="${htmlText(value)}" aria-describedby="expectedCashPreview"></label>
+    <small id="expectedCashPreview" role="status"></small></section>`;
+}
+function refreshDeliveryCash(total,complete=true){
+  const input=$('#expectedCash'), label=$('#expectedCashPreview');
+  const entered=input?.value.trim()||'';
+  const expected=entered?cents(entered):null;
+  const valid=!entered||(Number.isSafeInteger(expected)&&expected>=total&&expected>0);
+  if(label)label.textContent=!entered?'Solo indica qué cambio llevar. No registra un cobro.'
+    :!complete?'Selecciona la colonia para calcular el cambio.'
+    :!valid?'El efectivo previsto debe ser válido y cubrir el total.'
+    :expected===total?'Pago exacto previsto · Sin cambio a llevar.'
+    :'Llevar '+money(expected-total)+' de cambio · Sin cobrar.';
+  if(input)input.setAttribute('aria-invalid',String(complete&&!valid));
+  return {expected,valid};
 }
 const quickCashAmounts=[50,100,200,500];
 function cashControls(optional=false){
@@ -308,7 +338,9 @@ function chooseCashAmount(amount){
   const received=$('#received');
   if(!received||method!=='Efectivo'||!['payment','orderpay'].includes(dialog))return;
   if(amount!=='exact'&&!quickCashAmounts.includes(Number(amount)))return;
-  received.value=amount==='exact'?'':amount;
+  const explicit=dialog==='orderpay'?requiresActualCash(openedOrder):checkoutRequiresActual();
+  const total=dialog==='orderpay'?openedOrder.total:orderTotal();
+  received.value=amount==='exact'?(explicit?String(total/100):''):amount;
   // Solo prellena efectivo; cobrar conserva su propio botón y validación.
   if(dialog==='payment')refreshPayment();else refreshOrderPayment();
 }
@@ -320,11 +352,13 @@ function cashState(total=orderTotal()){
 async function finish(payNow){
   if(saving||dialog!=='payment'||!count()||checkoutType()==='delivery'&&!orderDelivery())return;
   const cash=payNow?cashState():null;
-  if(payNow&&!cash.valid)return;
+  const planned=!payNow?refreshDeliveryCash(orderTotal()):null;
+  if(payNow?(!cash.valid||(checkoutRequiresActual()&&!$('#received')?.value.trim())):!planned.valid)return;
   saving=true;const buttons=[...body.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
   const date=new Date();
   const sale={orderId:order.id,items:JSON.parse(JSON.stringify(order.items)),time:date.toISOString(),day:Model.businessDay(date),total:orderTotal(),method:payNow?method:null};
   if(order.delivery)sale.delivery=Model.deliveryWithAddress({...order.delivery},order.delivery.address,order.delivery.reference);
+  if(planned?.expected!=null)sale.expectedCash=planned.expected;
   if(customerById(order.customerId))sale.customerId=order.customerId;
   const note=Model.kitchenNote(order.kitchenNote);
   if(note)sale.kitchenNote=note;
@@ -496,6 +530,7 @@ document.addEventListener('click',e=>{
     else if(d.orderAction==='receipt')receipt(openedOrder,false);
     else if(d.orderAction==='correct'||d.orderAction==='void')correctionDialog(openedOrder,d.orderAction);
     else if(d.orderAction==='pay'){method='Efectivo';orderPayDialog(openedOrder);}
+    else if(d.orderAction==='delivery-cash')editDeliveryCash(openedOrder);
     else updateOrder(d.orderAction);
   }
   else if(b.id==='finish')finish(true);
@@ -531,6 +566,13 @@ document.addEventListener('input',e=>{
   }
   if(e.target.id==='zoneSearch'){zoneSearch=e.target.value;renderZoneList();}
   if(e.target.id==='bulkAmount')bulkHint();
+  if(e.target.id==='expectedCash'){
+    if(dialog==='payment'){
+      order.expectedCashDraft=e.target.value;
+      persistDraft();
+      refreshPayment();
+    }else if(dialog==='deliverycash')refreshDeliveryCashEdit();
+  }
   if(e.target.id==='received'){
     if(dialog==='payment')refreshPayment();
     else if(dialog==='orderpay')refreshOrderPayment();

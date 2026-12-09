@@ -73,9 +73,17 @@ const Model = (() => {
     (!s.delivery||s.delivery.type==='pickup');
   const saleDay=s=>s.paidDay||s.day;
   const reportable=s=>paid(s)&&stage(s)!=='void';
+  function canPlanDeliveryCash(s){
+    return s.delivery?.type==='delivery'&&!paid(s)&&['active','ready'].includes(stage(s));
+  }
+  function deliveryCashPlan(s){
+    const expected=s.expectedCash;
+    return canPlanDeliveryCash(s)&&Number.isSafeInteger(expected)&&expected>=s.total&&expected>0
+      ?{expected,change:expected-s.total}:null;
+  }
   function snapshot(s){
     return {stage:stage(s),method:s.method||null,total:s.total,received:s.received??null,
-      change:s.change??null,delivery:s.delivery?{...s.delivery}:null,
+      change:s.change??null,expectedCash:s.expectedCash??null,delivery:s.delivery?{...s.delivery}:null,
       items:s.items.map(p=>({id:p.id,name:p.name,qty:p.qty,price:p.price,grams:p.grams}))};
   }
   function withEvent(next,previous,kind,now,reason=''){
@@ -83,8 +91,9 @@ const Model = (() => {
     return {...next,audit:[...(previous?.audit||[]),event]};
   }
   function initial(s,now,delivered=false){
-    const created=withEvent({...s,stage:'active',paidDay:s.method?businessDay(now):null,paidAt:s.method?now.toISOString():null},
-      null,s.method?'created-paid':'created',now);
+    const pending={...s,stage:'active',paidDay:s.method?businessDay(now):null,paidAt:s.method?now.toISOString():null};
+    if(!deliveryCashPlan(pending))delete pending.expectedCash;
+    const created=withEvent(pending,null,s.method?'created-paid':'created',now);
     return delivered&&paid(created)&&created.delivery?.type!=='delivery'?withEvent({...created,stage:'delivered'},created,'delivered',now):created;
   }
   function transition(s,action,now){
@@ -94,9 +103,16 @@ const Model = (() => {
     const next={...s};
     if(kind==='ready'&&stage(s)==='active')next.stage='ready';
     else if(kind==='delivered'&&stage(s)==='ready')next.stage='delivered';
+    else if(kind==='delivery-cash'&&canPlanDeliveryCash(s)){
+      if(action.expectedCash==null)delete next.expectedCash;
+      else{
+        next.expectedCash=action.expectedCash;
+        if(!deliveryCashPlan(next))throw new Error('El efectivo previsto debe cubrir el total.');
+      }
+    }
     else if(kind==='pickup-delivered'&&canDeliverPickup(s))next.stage='delivered';
     else if(kind==='pay'&&!paid(s)&&methods.includes(action.method)){
-      next.method=action.method;next.paidAt=now.toISOString();next.paidDay=businessDay(now);
+      next.method=action.method;next.paidAt=now.toISOString();next.paidDay=businessDay(now);delete next.expectedCash;
       if(action.method==='Efectivo'){
         // s.total ya incluye el envío (se guardó con totalSale al capturar).
         if(!Number.isSafeInteger(action.received)||action.received<s.total)throw new Error('Revisa el efectivo recibido.');
@@ -117,7 +133,7 @@ const Model = (() => {
     }else if(kind==='void'){
       if(!reason||reason.length>200)throw new Error('Escribe el motivo de la anulación.');
       if(paid(s)&&action.refunded!==true)throw new Error('Confirma que el cobro fue devuelto o revertido.');
-      next.stage='void';
+      next.stage='void';delete next.expectedCash;
     }else throw new Error('Este pedido ya cambió. Vuelve a abrirlo.');
     return withEvent(next,s,kind==='pickup-delivered'?'delivered':kind,now,reason);
   }
@@ -201,6 +217,6 @@ const Model = (() => {
     }
     return t?.day||null;
   }
-  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,initial,transition};
+  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,canPlanDeliveryCash,deliveryCashPlan,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;
