@@ -163,7 +163,7 @@ with TemporaryDirectory() as out:
     assert workbook['Resumen diario']['L2'].value==185
     print('Migración desde 1.0, venta conservada, PNG, PDF y XLSX guardados; selector para compartir abierto.')
     # Exercise the new checkout directly on the updated APK.
-    assert 'Bitácora' in workbook.sheetnames
+    assert 'Bitácora' in workbook.sheetnames and 'Pedidos por origen' in workbook.sheetnames
     page.click('.x')
     page.click('#navCaja')
     page.click('[data-group="2"]')
@@ -207,7 +207,9 @@ with TemporaryDirectory() as out:
     page.wait("document.querySelector('[data-ticket=\"2\"] .badge.paid')?.textContent==='Pagado'")
     page.click('#navHist')
     page.wait("document.querySelector('.summary strong')?.textContent==='$370'")
-    assert page.evaluate("document.querySelectorAll('button[data-ticket]').length") == 3
+    assert page.evaluate("document.querySelectorAll('#chargedReceipts button[data-ticket]').length") == 2
+    assert page.evaluate("document.querySelectorAll('#ordersByOrigin [data-origin-order]').length") == 3
+    assert page.evaluate("document.querySelector('#ordersByOrigin [data-origin-order=\"3\"] .badge.void').textContent") == 'Anulada'
     print('APK: cobro directo, vuelta a caja, venta de mostrador entregada y pedido pendiente anulado con bitácora.')
     # Verify the customer workflow in the packaged assets, not only browser files.
     page.click('#navCustomers')
@@ -281,3 +283,25 @@ with TemporaryDirectory() as out:
     page.click('[data-cash-close="history"]')
     page.wait("document.querySelector('#modalBody').innerText.includes('Faltan $5')")
     print('APK: corte y producto agotado se conservaron después de cerrar y abrir la caja.')
+
+    # The date control is available in the packaged WebView and never charges today twice.
+    page.click('.x')
+    page.evaluate("""window.retroAt=new Date(Date.now()-86400000);
+      window.retroDay=Model.businessDay(window.retroAt);
+      Storage.checkout(Model.initial({orderId:'android-prior-day-fixture',day:window.retroDay,time:window.retroAt.toISOString(),
+        total:18500,method:null,items:[{...Model.products[0],qty:1}]},window.retroAt))
+        .then(t=>{window.retroId=t.id});""")
+    page.wait("Number.isInteger(window.retroId)")
+    page.click('#navOrders')
+    page.click('[data-order-filter=unpaid]')
+    page.click('[data-ticket="'+str(page.evaluate('window.retroId'))+'"]')
+    page.click('[data-order-action=pay]')
+    page.evaluate("""document.querySelector('#orderPaidDay').value=window.retroDay;
+      document.querySelector('#orderPaidDay').dispatchEvent(new Event('input',{bubbles:true}));""")
+    page.click('[data-commit-order=pay]')
+    page.wait("document.querySelector('.orderEventDates')?.textContent.includes(window.retroDay)")
+    page.click('.x')
+    page.click('#navHist')
+    page.wait("document.querySelector('.summary strong')?.textContent==='$575'")
+    page.wait("document.querySelector('#latePaymentRecords')?.textContent.includes('$185')")
+    print('APK: captura tardía excluida del corte de hoy y folio visible para revisión.')
