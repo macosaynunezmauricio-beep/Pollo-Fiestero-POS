@@ -6,10 +6,13 @@ const Receipts=((model)=>{
   function dateTime(t){
     return new Intl.DateTimeFormat('es-MX',{dateStyle:'long',timeStyle:'short',timeZone:'America/Merida'}).format(new Date(t.time));
   }
+  function paymentStamp(t){
+    return model.paymentTimeKnown(t)?dateTime(t):'Cobrado el '+model.saleDay(t)+' · Hora de cobro no registrada';
+  }
   const itemNote=p=>`${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g por porción':''}`;
   function lines(t){
     const rows=[['El Pollo Fiestero','','brand'],[address], [city],
-      [`Recibo de venta · Folio ${folio(t)}`,'','heading'],[dateTime(t)],['','','rule']];
+      [`Recibo de venta · Folio ${folio(t)}`,'','heading'],[paymentStamp(t)],['','','rule']];
     for(const p of t.items)rows.push([p.name,money(p.price*p.qty),'bold'],[itemNote(p),'','small']);
     if(t.delivery&&t.delivery.type==='delivery'&&t.delivery.fee)rows.push([`Envío a domicilio — ${t.delivery.colonia||'Otra colonia'}`,money(t.delivery.fee),'bold']);
     rows.push(['','','rule'],['Total MXN',money(t.total),'heading'],['Forma de pago',t.method]);
@@ -110,7 +113,7 @@ const Receipts=((model)=>{
   }
   const pdf=t=>pdfRows(t,lines(t),'El Pollo Fiestero · Recibo '+folio(t));
   const comanda=t=>pdfRows(t,comandaLines(t),'Comanda · Folio '+folio(t),true);
-  return {address,city,folio,dateTime,itemNote,png,pdf,comanda,comandaLines};
+  return {address,city,folio,dateTime,paymentStamp,itemNote,png,pdf,comanda,comandaLines};
 })(typeof module==='undefined'?Model:require('./model.js'));
 if(typeof module!=='undefined')module.exports=Receipts;
 async function outputFile(blob,name,share=false){

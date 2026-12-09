@@ -2,7 +2,7 @@
 const htmlText=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const folio=t=>String(t.id).padStart(4,'0');
 const eventNames={created:'Pedido registrado','created-paid':'Pedido registrado y cobrado',
-  ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado',correct:'Cantidades corregidas','delivery-cash':'Cambio para reparto actualizado',void:'Pedido anulado'};
+  ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado','payment-date':'Fecha de cobro corregida',correct:'Cantidades corregidas','delivery-cash':'Cambio para reparto actualizado',void:'Pedido anulado'};
 const labels={active:'En preparación',ready:'Listos',unpaid:'Por cobrar',delivered:'Entregados',void:'Anulados'};
 let ordersFilter='active',ordersRows=[],openedOrder;
 const isUnpaidOrder=t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t));
@@ -164,7 +164,8 @@ function orderAudit(t){
     +previous+legacy+events.slice().reverse().map(e=>'<article><b>'+eventNames[e.kind]+'</b><small>'+htmlText(Receipts.dateTime({time:e.time}))+'</small>'
       +(e.reason?'<p><b>Motivo:</b> '+htmlText(e.reason)+'</p>':'')
       +(['correct','void','delivery-cash'].includes(e.kind)?'<p><b>Antes:</b> '+htmlText(describeSnapshot(e.before))+'</p><p><b>Después:</b> '+htmlText(describeSnapshot(e.after))+'</p>':'')
-      +(e.kind==='pay'?'<p>'+htmlText(e.after.method)+' · '+money(e.after.total)+'</p>':'')
+      +(e.kind==='pay'?'<p>'+htmlText(e.after.method)+' · '+money(e.after.total)+(e.after.paidDay?' · Fecha del cobro: '+htmlText(e.after.paidDay):'')+'</p>':'')
+      +(e.kind==='payment-date'?'<p>Fecha anterior: '+htmlText(e.before.paidDay)+' · Fecha corregida: '+htmlText(e.after.paidDay)+'</p>':'')
       +'</article>').join('')+'</details>';
 }
 function orderDeliveryAddress(delivery){
@@ -199,7 +200,7 @@ function orderDetail(t){
       +'<button class="secondary" data-comanda>Descargar comanda PDF</button>'
       +(!paid?btn('pay','Registrar cobro'):'')
       +(Model.canPlanDeliveryCash(t)?btn('delivery-cash',Model.deliveryCashPlan(t)?'Editar cambio para reparto':'Anotar cambio para reparto'):'')
-      +(paid?btn('receipt','Ver recibo'):'')
+      +(paid?btn('receipt','Ver recibo')+btn('payment-date','Corregir fecha de cobro'):'')
       +(!paid&&['active','ready'].includes(stage)?btn('correct','Corregir cantidades'):'')
       +btn('void',paid?'Anular y registrar devolución':'Anular pedido','secondary danger')+'</div>':'')
     +orderAudit(t));
@@ -233,19 +234,43 @@ function refreshDeliveryCashEdit(){
 function requiresActualCash(t){
   return method==='Efectivo'&&t.expectedCash!=null;
 }
-function orderPayDialog(t){
+function paymentDayInput(t,value){
+  return '<label class="field">Fecha en que recibiste el pago<input id="orderPaidDay" type="date" min="'+htmlText(t.day)+
+    '" max="'+Model.businessDay(new Date())+'" value="'+htmlText(value)+'" required></label>';
+}
+function paymentDateDialog(t){
+  if(!Model.reportable(t))return;
+  const day=Model.saleDay(t);
+  modalView('paymentdate','Corregir fecha de cobro',
+    '<p class="hint">Folio '+folio(t)+' · '+money(t.total)+' · Fecha registrada: '+htmlText(day)+'</p>'+
+    paymentDayInput(t,day)+
+    '<p class="hint">Solo cambia el día al que pertenece el cobro. No vuelve a cobrar ni reescribe un corte guardado.</p>'+
+    '<label class="field">Motivo obligatorio<input id="auditReason" maxlength="200" placeholder="Ej. Se pagó ayer; se capturó hoy"></label>'+
+    '<div class="fileActions"><button class="primary" data-commit-order="payment-date">Guardar fecha de cobro</button>'+
+    '<button class="secondary" data-order-action="detail">Volver al pedido</button></div>');
+}
+function orderPayDialog(t,chosen){
+  const today=Model.businessDay(new Date());
+  const day=chosen??today;
+
   modalView('orderpay','Registrar cobro',orderItems(t)+deliveryLine(t.delivery)
     +'<div class="sum"><span>Total</span><b>'+money(t.total)+'</b></div><h3>Forma de pago</h3><div class="methods">'
     +Model.methods.map(m=>'<button data-order-method="'+m+'" aria-pressed="'+(m===method)+'" class="method '+(m===method?'active':'')+'">'+m+'</button>').join('')+'</div>'
     +(method==='Efectivo'?cashControls(!requiresActualCash(t)):'')
     +(requiresActualCash(t)?'<p class="hint">Confirma cuánto recibiste de verdad o toca Exacto. El monto previsto no se registra como recibido.</p>':'')
+    +'<details class="audit" '+(day!==today?'open':'')+'><summary>¿Se pagó otro día?</summary>'+
+    paymentDayInput(t,day)+'<p class="hint" id="paymentDateHint"></p></details>'
     +'<button class="primary" id="finish" data-commit-order="pay">Confirmar cobro</button>');
   refreshOrderPayment();
 }
 function refreshOrderPayment(){
   const cash=cashState(openedOrder.total);
   const waiting=requiresActualCash(openedOrder)&&!$('#received')?.value.trim();
-  $('#finish').disabled=!cash.valid||waiting;
+  const today=Model.businessDay(new Date()),day=$('#orderPaidDay')?.value;
+  const validDay=Model.allowedPaymentDay(openedOrder,day,today);
+  $('#finish').disabled=!cash.valid||waiting||!validDay;
+  $('#paymentDateHint').textContent=validDay?(day===today?'El cobro cuenta para hoy.':'El cobro contará para '+day+', no para hoy.')
+    :'Elige una fecha válida entre el día del pedido y hoy.';
   refreshCashPreview(cash);
   if(waiting)refreshCashWaiting();
 }
@@ -262,7 +287,10 @@ async function updateOrder(kind){
   if(kind==='pay'){
     const cash=cashState(t.total);
     if(!cash.valid||(requiresActualCash(t)&&!$('#received')?.value.trim()))return;
-    Object.assign(action,{method,received:cash.received});
+    Object.assign(action,{method,received:cash.received,paymentDay:$('#orderPaidDay').value});
+  }else if(kind==='payment-date'){
+    action.paymentDay=$('#orderPaidDay').value;
+    action.reason=$('#auditReason').value;
   }else if(kind==='delivery-cash'){
     const plan=refreshDeliveryCash(t.total);
     if(!plan.valid)return;

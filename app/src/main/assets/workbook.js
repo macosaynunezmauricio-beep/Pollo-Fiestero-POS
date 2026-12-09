@@ -19,7 +19,7 @@ const Workbook=(()=>{
   function sheetRows(sales){
     const days=new Map(),tickets=[],detail=[];
     for(const sale of sales){
-      const date=dayNumber(sale.day),time=clockNumber(sale.time);
+      const date=dayNumber(sale.day),time=Model.paymentTimeKnown(sale)?clockNumber(sale.time):'';
       const key=[date,time,sale.id,sale.method];
       const values=[0,0,0,0,0,0];
       for(const item of sale.items){
@@ -66,7 +66,7 @@ const Workbook=(()=>{
     const zip=new JSZip(),rows=sheetRows(sales);
     rows.push(audit.slice().sort((a,b)=>a.time.localeCompare(b.time)).map(e=>[
       dayNumber(Model.businessDay(new Date(e.time))),clockNumber(e.time),e.id,eventNames[e.kind],e.reason,
-      describeSnapshot(e.before),describeSnapshot(e.after),
+      describeSnapshot(e.before)+(e.before?.paidDay?' · Fecha de cobro '+e.before.paidDay:''),describeSnapshot(e.after)+(e.after?.paidDay?' · Fecha de cobro '+e.after.paidDay:''),
       e.kind==='void'&&Model.methods.includes(e.before?.method)?e.before.total/100:0
     ]));
     const dateCell=d=>d?dayNumber(d):'';

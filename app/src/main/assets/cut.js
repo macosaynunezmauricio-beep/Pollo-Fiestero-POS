@@ -20,7 +20,10 @@ const CashClose=(()=>{
     if(!validRange(range))return [];
     return sales.filter(s=>{
       const at=local(s.paidAt||s.time);
-      return at&&at.day===range.day&&at.time>=range.start&&at.time<=range.end;
+      if(!at||(s.paidDay||at.day)!==range.day)return false;
+      // Un día corregido no implica conocer la hora física del cobro.
+      return at.day===range.day?at.time>=range.start&&at.time<=range.end
+        :range.start==='00:00'&&range.end==='23:59';
     });
   }
   const same=(a,b)=>a.day===b.day&&a.start===b.start&&a.end===b.end;
@@ -241,6 +244,7 @@ function refreshDrawer(){
   $('#drawerCloseHint').textContent=future?'No puedes guardar un cierre de una fecha futura.'
     :!opening?'Confirma la apertura antes de guardar el cierre, incluso si es de $0.'
     :old&&opening.revision!==old.openingRevision?'Cambió el fondo desde el último cierre. Guarda una corrección con motivo para que el cierre use la nueva apertura.'
+    :old&&(old.gross!==snapshot.gross||old.orders!==snapshot.orders||old.cashSales!==snapshot.cashSales)?'Los cobros de esta fecha cambiaron desde el cierre guardado. Revisa el efectivo contado y guarda una corrección con motivo si corresponde.'
     :old?'Se guardará una nueva versión. El cierre anterior se conserva.':'';
 }
 function drawerDetails(r,label,expanded=false,canEdit=false){
