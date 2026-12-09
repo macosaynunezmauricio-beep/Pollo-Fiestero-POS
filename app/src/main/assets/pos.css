@@ -85,3 +85,25 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 
 .historyOriginLink{color:inherit;font-weight:700;text-underline-offset:.18em}
 #ordersByOrigin{scroll-margin-top:80px}
+
+/* Delivery only: actions stay outside the scrolling fields for phone and tablet. */
+#modal.deliveryCheckoutDialog{width:min(890px,calc(100% - 16px));overflow:hidden;padding:0}
+#modal.deliveryCheckoutDialog #modalBody{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:90vh;max-height:min(90vh,90dvh)}
+.deliveryCheckoutDialog .dlgHead{padding:10px 16px;margin:0;border-bottom:1px solid var(--line)}
+.deliveryCheckoutDialog .dlgHead .x{min-width:44px}
+.deliveryCheckoutScroll{overflow:auto;overscroll-behavior:contain;scroll-padding:10px}
+.deliveryCheckoutGrid{display:grid;grid-template-columns:minmax(0,1fr);padding:8px 16px 14px;gap:6px}
+.deliveryCheckoutGrid>section{min-width:0}
+.deliveryCheckoutGrid #zoneList{max-height:195px;overflow-y:auto;overscroll-behavior:contain;scroll-padding:6px}
+.deliveryCheckoutFooter{background:var(--card);border-top:1px solid var(--line);padding:8px 16px 12px}
+.deliveryCheckoutFooter .fileFeedback:empty{display:none}
+.deliveryCheckoutFooter .fileFeedback{margin:0 0 7px}
+.deliveryStickyTotal{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-weight:750}
+.deliveryStickyTotal b{font-size:1.15rem}
+#deliveryCheckoutStatus{margin:3px 0 0;font-size:.85rem}
+#modal .deliveryCheckoutFooter .checkoutActions{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px;margin:7px 0 0}
+#modal .deliveryCheckoutFooter .checkoutActions>[data-hold]{align-self:stretch;border:1px solid var(--line);border-radius:9px;padding:6px 8px;text-decoration:none;background:var(--card)}
+#modal .deliveryCheckoutFooter .checkoutActions>.primary{padding:7px 9px}
+@media(min-width:700px){.deliveryCheckoutGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.deliveryCheckoutGrid>section+section{border-left:1px solid var(--line);padding-left:18px}}
+@media(max-height:440px){.deliveryCheckoutDialog .dlgHead{padding-block:4px}.deliveryCheckoutDialog .dlgHead h2{font-size:22px}.deliveryCheckoutFooter{padding-block:4px 7px}}
+.deliveryCheckoutDialog #paymentCart .sum,.deliveryCheckoutDialog #change{display:none}
