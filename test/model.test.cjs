@@ -367,3 +367,25 @@ test('colonias locales: tarifa oficial, alta normalizada, límites y precio hist
     assert.equal(Model.feeOf(historic),2000);
   }finally{delete global.Storage;}
 });
+
+test('un folio que se entrega, cobra o anula después conserva su fecha de origen',()=>{
+  const item={...products.find(p=>p.id==='entero'),qty:1};
+  const first=new Date('2026-12-06T05:59:00Z'),next=new Date('2026-12-06T06:01:00Z');
+  const placed=Model.initial({id:1,day:Model.businessDay(first),time:first.toISOString(),total:18500,items:[item],method:null},first);
+  assert.equal(placed.day,'2026-12-05');
+  assert.deepEqual(Model.dayHistory([placed],placed.day),{charged:[],placed:[placed],other:[]});
+  const ready=Model.transition(placed,{kind:'ready'},next);
+  const delivered=Model.transition(ready,{kind:'delivered'},next);
+  assert.equal(Model.orderDates(delivered).delivered,'2026-12-06');
+  assert.equal(Model.orderDates(delivered).paid,null);
+  const paid=Model.transition(delivered,{kind:'pay',method:'Efectivo',received:20000},next);
+  assert.deepEqual(Model.orderDates(paid),{placed:'2026-12-05',paid:'2026-12-06',delivered:'2026-12-06',voided:null});
+  assert.deepEqual(Model.dayHistory([paid],'2026-12-05'),{charged:[],placed:[paid],other:[]});
+  assert.deepEqual(Model.dayHistory([paid],'2026-12-06'),{charged:[paid],placed:[],other:[]});
+  const voided=Model.transition(paid,{kind:'void',reason:'Cancelado',refunded:true},new Date('2026-12-07T15:00:00Z'));
+  assert.equal(Model.orderDates(voided).voided,'2026-12-07');
+  assert.equal(Model.orderDates(voided).delivered,'2026-12-06');
+  assert.deepEqual(Model.dayHistory([voided],'2026-12-05').placed,[voided]);
+  assert.deepEqual(Model.dayHistory([voided],'2026-12-07').other,[voided]);
+  assert.deepEqual(Model.orderDates({day:placed.day,method:'Tarjeta'}),{placed:placed.day,paid:placed.day,delivered:null,voided:null});
+});

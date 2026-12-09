@@ -173,12 +173,24 @@ function orderDeliveryAddress(delivery){
     htmlText(delivery.address||'No se capturó un domicilio para este pedido.')+'</small>'+
     (delivery.reference?'<small class="deliveryReference">Referencia: '+htmlText(delivery.reference)+'</small>':'')+'</section>';
 }
+function orderDatesText(t){
+  const d=Model.orderDates(t);
+  return (d.paid?'Cobrado: '+d.paid:'')+(d.delivered?(d.paid?' · ':'')+'Entregado: '+d.delivered:'')
+    +(d.voided?((d.paid||d.delivered?' · ':'')+'Anulado: '+d.voided):'');
+}
+function originOrderButton(t){
+  const dates=orderDatesText(t);
+  return '<button class="ticket orderTicket" data-origin-order="'+t.id+'"><span><b>Folio '+folio(t)+'</b>'
+    +'<small>Levantado: '+htmlText(t.day)+' · '+clock(t.time)+'</small>'
+    +(dates?'<small class="orderEventDates">'+htmlText(dates)+'</small>':'')
+    +orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
+}
 function orderDetail(t){
   openedOrder=t;
   const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
   const btn=(action,label,style='secondary')=>'<button class="'+style+'" data-order-action="'+action+'">'+label+'</button>';
-  modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">'+htmlText(Receipts.dateTime(t))
-    +(paid?' · '+t.method:'')+'</p>'+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)+deliveryCashDetail(t)
+  modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">Levantado: '+htmlText(Receipts.dateTime(t))
+    +(paid?' · '+t.method:'')+'</p>'+(orderDatesText(t)?'<p class="hint orderEventDates">'+htmlText(orderDatesText(t))+'</p>':'')+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)+deliveryCashDetail(t)
     +(Model.kitchenNote(t.kitchenNote)?'<div class="clientSummary checkoutKitchenNote"><b>Nota de cocina</b><small>'+htmlText(Model.kitchenNote(t.kitchenNote))+'</small></div>':'')
     +'<div class="receipt">'+orderItems(t)+'</div>'+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'

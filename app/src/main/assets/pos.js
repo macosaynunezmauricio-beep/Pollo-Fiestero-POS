@@ -415,7 +415,7 @@ function trendPanel(range,points){
     <details><summary>Ver importes por ${range.mode==='year'?'mes':'día'}</summary>${rows||'<p class="hint">Periodo futuro.</p>'}</details></section>`;
 }
 function exportDialog(){
-  modalView('export','Exportar a Excel',`<p class="hint">Incluye ventas cobradas y vigentes, detalle por producto y bitácora de cambios.</p>
+  modalView('export','Exportar a Excel',`<p class="hint">Los cobros van por fecha de pago. La hoja «Pedidos por origen» muestra los folios de la fecha en que se levantaron y su estado actual.</p>
     <div class="fileActions"><button class="secondary" data-excel="day">Día del corte · ${selectedDay}</button>
     <button class="secondary" data-excel="period">Periodo de la gráfica · ${Reports.heading(shownRange)}</button>
     <button class="primary" data-excel="all">Todo el historial</button></div>`);
@@ -435,9 +435,10 @@ async function exportExcel(scope){
   const sales=all.filter(t=>Model.reportable(t)&&within(Model.saleDay(t)))
     .map(t=>({...t,day:Model.saleDay(t),time:t.paidAt||t.time}));
   const audit=all.flatMap(t=>(t.audit||[]).filter(e=>within(Model.businessDay(new Date(e.time)))).map(e=>({...e,id:t.id})));
-  if(!sales.length&&!audit.length){notice('No hay ventas ni movimientos en el intervalo elegido.');return;}
+  const placed=all.filter(t=>within(t.day));
+  if(!sales.length&&!audit.length&&!placed.length){notice('No hay ventas ni movimientos en el intervalo elegido.');return;}
   const name='Ventas-Pollo-Fiestero-'+(range.first?(range.first===range.last?range.first:range.first+'_'+range.last):'historial');
-  await outputFile(await Workbook.create(sales,audit),name+'.xlsx');
+  await outputFile(await Workbook.create(sales,audit,placed),name+'.xlsx');
 }
 async function exportReceipt(type,share){
   const t=receiptSale;
@@ -461,6 +462,12 @@ function receipt(t,fresh){
   receiptSale={...t,time:t.paidAt||t.time,day:Model.saleDay(t)};
   modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${Receipts.address}<br>${Receipts.city}<br>${Receipts.dateTime(receiptSale)}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div>${deliveryLine(t.delivery)}<div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><p class="hint">Recibo sin valor fiscal</p><div class="fileActions receiptFiles"><button class="secondary" data-receipt="png">Descargar imagen</button><button class="secondary" data-receipt="pdf">Descargar PDF</button><button class="secondary" data-receipt="share">Compartir imagen</button></div><button class="secondary holdOrder" data-receipt-detail>Ver pedido y bitácora</button><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
 }
+function historyOriginPanel(placed,day){
+  const placedTotal=placed.filter(t=>Model.stage(t)!=='void').reduce((sum,t)=>sum+t.total,0);
+  const pendingPlaced=placed.filter(isUnpaidOrder).length;
+  const laterPaid=placed.filter(t=>Model.reportable(t)&&Model.saleDay(t)>day).length;
+  return `<section class="panel" id="ordersByOrigin"><h2>Pedidos levantados este día</h2><p class="hint">Estado actualizado, aunque se hayan entregado o cobrado después. Estos importes no se suman al corte.</p>${placed.length?`<div class="row"><span>Importe de pedidos vigentes</span><b data-placed-total>${money(placedTotal)}</b></div><p class="hint">${placed.length} ${placed.length===1?'folio':'folios'} · ${pendingPlaced} por cobrar · ${laterPaid} cobrados después</p>${placed.map(originOrderButton).join('')}`:'<p class="empty">No se levantaron pedidos en esta fecha.</p>'}</section>`;
+}
 async function history(){
   switchView('historial');
   const request=++sequence;
@@ -469,11 +476,9 @@ async function history(){
     const all=await Storage.range();
     const valid=all.filter(Model.reportable);
     const periodSales=valid.map(t=>({...t,day:Model.saleDay(t)}));
-    const list=valid.filter(t=>Model.saleDay(t)===selectedDay).reverse();
-    const other=all.filter(t=>!Model.reportable(t)&&(t.day===selectedDay||Model.saleDay(t)===selectedDay||
-      (t.audit||[]).some(e=>Model.businessDay(new Date(e.time))===selectedDay))).reverse();
+    const {charged:list,placed,other}=Model.dayHistory(all,selectedDay);
     if(request!==sequence||view!=='historial')return;
-    tickets=[...list,...other];
+    tickets=all;
     shownRange=range;
     if(historyTab==='trend'){
       shownPoints=Reports.series(range,periodSales,Model.businessDay(new Date()));
@@ -491,7 +496,7 @@ async function history(){
       return `<div class="row"><span><b>${g.name}</b> · ${measure}</span><b>${money(g.total)}</b></div>`
         +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${v.name}</span><b>${money(v.total)}</b></div>`).join('');
     };
-    main.innerHTML=`<section class="history">${historyHeader()}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Ventas cobradas y vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div>${drawerPanel(report,list)}${historyControls()}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel"><h2>Recibos</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.time)} · ${t.method}</small></span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${other.length?`<section class="panel"><h2>Pedidos pendientes o anulados</h2>${other.map(t=>orderButton(t)).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
+    main.innerHTML=`<section class="history">${historyHeader()}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Cobros de esta fecha · ventas vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div><p class="hint"><a class="historyOriginLink" href="#ordersByOrigin">Ver pedidos levantados este día (${placed.length})</a></p>${drawerPanel(report,list)}${historyControls()}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel" id="chargedReceipts"><h2>Recibos cobrados este día</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${clock(t.paidAt||t.time)} · ${t.method}</small>${t.day!==selectedDay?`<small>Levantado: ${htmlText(t.day)}</small>`:''}</span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${historyOriginPanel(placed,selectedDay)}${other.length?`<section class="panel"><h2>Movimientos de pedidos de otros días</h2>${other.map(t=>orderButton(t)).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
     refreshDrawer();
   }catch{notice('No se pudo leer el historial.');}
 }
@@ -573,6 +578,10 @@ document.addEventListener('click',e=>{
     makeFile(b,async()=>outputFile(await Receipts.comanda(t),`Comanda-${folio(t)}.pdf`));
   }
   else if(d.receipt)makeFile(b,()=>exportReceipt(d.receipt==='pdf'?'pdf':'png',d.receipt==='share'));
+  else if(d.originOrder&&view==='historial'){
+    const t=tickets.find(row=>row.id===Number(d.originOrder));
+    if(t)orderDetail(t);
+  }
   else if(d.ticket){
     const t=(view==='pedidos'?ordersRows:tickets).find(t=>t.id===Number(d.ticket));
     if(t)view==='pedidos'?orderDetail(t):receipt(t,false);

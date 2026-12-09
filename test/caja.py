@@ -76,10 +76,10 @@ with sync_playwright() as p:
  page.reload()
  page.locator('#navHist').click()
  page.locator('.ticket').first.wait_for()
- assert page.locator('.ticket').count()==3
+ assert page.locator('#chargedReceipts .ticket').count()==3
  assert '$385' in page.locator('.summary').inner_text()
  assert '0.366 kg' in page.locator('.stats').inner_text()
- page.locator('.ticket').last.click()
+ page.locator('#chargedReceipts .ticket').last.click()
  assert 'folio 0001' in page.locator('#modalBody').inner_text().lower()
  assert 'Calle 59 entre 14 y 16' in page.locator('#modalBody').inner_text()
  with TemporaryDirectory() as folder:
@@ -128,8 +128,8 @@ with sync_playwright() as p:
   path=Path(folder)/d.value.suggested_filename
   d.value.save_as(path)
   wb=load_workbook(path)
-  summary,sales,items,audit=wb.worksheets
-  assert wb.sheetnames==['Resumen diario','Ventas','Detalle por producto','Bitácora']
+  summary,sales,items,audit,origin=wb.worksheets
+  assert wb.sheetnames==['Resumen diario','Ventas','Detalle por producto','Bitácora','Pedidos por origen']
   assert audit.max_row==5 and audit['D2'].value=='Pedido registrado y cobrado'
   assert [r[3] for r in list(audit.values)[1:] if r[2]==2]==['Pedido registrado y cobrado','Entregado']
   assert summary.max_row==2 and sales.max_row==4 and items.max_row==5
@@ -205,7 +205,7 @@ with sync_playwright() as p:
  page.locator('.x').click()
  page.locator('#navHist').click()
  expect(page.locator('.summary strong')).to_have_text('$385')
- page.locator('[data-ticket="4"]').click()
+ page.locator('[data-origin-order="4"]').click()
  expect(page.locator('#modalBody .badge.void')).to_have_text('Anulada')
  page.locator('.x').click()
  page.locator('#openExport').click()
@@ -889,4 +889,65 @@ with sync_playwright() as p:
      && s.items[0].price===2500 && s.items[0].qty===2;
  }""")
  print('OK: Refresco visible en Complementos, imagen cargada y dos unidades cobradas a $50.')
+ # A real close before a folio is delivered and paid the following day.
+ from datetime import datetime
+ rollover=browser.new_page(viewport={'width':390,'height':750},locale='es-MX')
+ rollover.clock.set_fixed_time(datetime.fromisoformat('2026-12-05T22:10:00+00:00'))
+ rollover.goto('http://127.0.0.1:8363')
+ rollover.locator('[data-product="entero"]').click()
+ rollover.locator('.mobileBag').click()
+ rollover.locator('#modalBody [data-hold]').click()
+ expect(rollover.locator('.lastCheckout')).to_contain_text('Por cobrar')
+ rollover.locator('#navHist').click()
+ expect(rollover.locator('#day')).to_have_value('2026-12-05')
+ origin_folio=rollover.locator('[data-origin-order="1"]')
+ expect(origin_folio).to_contain_text('Por cobrar')
+ expect(rollover.locator('#drawerCashSales')).to_have_text('$0')
+ rollover.locator('[data-cash-close=zero]').click()
+ rollover.locator('[data-cash-close=open-confirm]').click()
+ expect(rollover.locator('#drawerOpeningState')).to_contain_text('Fondo registrado: $0')
+ rollover.locator('[data-drawer-field=counted]').fill('0')
+ rollover.locator('[data-cash-close=save]').click()
+ expect(rollover.locator('#modalTitle')).to_have_text('Cortes guardados')
+ close_before=rollover.evaluate("async () => JSON.stringify(await Storage.getSetting('cashDaily'))")
+ rollover.locator('.x').click()
+ rollover.clock.set_fixed_time(datetime.fromisoformat('2026-12-06T16:00:00+00:00'))
+ rollover.reload()
+ rollover.locator('#navOrders').click()
+ rollover.locator('[data-quick-id="1"][data-quick-kind=ready]').click()
+ rollover.locator('[data-order-filter=ready]').click()
+ rollover.locator('[data-quick-id="1"][data-quick-kind=delivered]').click()
+ rollover.locator('[data-order-filter=unpaid]').click()
+ rollover.locator('[data-ticket="1"]').click()
+ expect(rollover.locator('#modalBody .orderEventDates')).to_have_text('Entregado: 2026-12-06')
+ rollover.locator('[data-order-action=pay]').click()
+ rollover.locator('[data-commit-order=pay]').click()
+ expect(rollover.locator('#modalBody .badge.paid')).to_have_text('Pagado')
+ rollover.locator('.x').click()
+ rollover.locator('#navHist').click()
+ expect(rollover.locator('#day')).to_have_value('2026-12-06')
+ expect(rollover.locator('#drawerCashSales')).to_have_text('$185')
+ expect(rollover.locator('#chargedReceipts [data-ticket="1"]')).to_contain_text('Levantado: 2026-12-05')
+ expect(origin_folio).to_have_count(0)
+ rollover.locator('#day').fill('2026-12-05')
+ expect(rollover.locator('#drawerCashSales')).to_have_text('$0')
+ expect(rollover.locator('#chargedReceipts [data-ticket="1"]')).to_have_count(0)
+ expect(rollover.locator('[data-placed-total]')).to_have_text('$185')
+ expect(origin_folio).to_contain_text('Cobrado: 2026-12-06 · Entregado: 2026-12-06')
+ origin_folio.click()
+ expect(rollover.locator('#modalTitle')).to_have_text('Pedido · Folio 0001')
+ rollover.locator('.x').click()
+ rollover.locator('#openExport').click()
+ with TemporaryDirectory() as folder:
+  with rollover.expect_download() as exported_origin:
+   rollover.locator('[data-excel=day]').click()
+  path=Path(folder)/exported_origin.value.suggested_filename
+  exported_origin.value.save_as(path)
+  orig_book=load_workbook(path)
+  assert orig_book['Resumen diario'].max_row==1
+  origin_sheet=orig_book['Pedidos por origen']
+  assert [origin_sheet.cell(2,col).value for col in (3,4,5,6)]==[1,'Entregada','Cobrado',185]
+  assert [origin_sheet.cell(2,col).value.date().isoformat() for col in (1,7,8)]==['2026-12-05','2026-12-06','2026-12-06']
+ assert rollover.evaluate("async () => JSON.stringify(await Storage.getSetting('cashDaily'))")==close_before
+ print('OK: dos fechas reales de Caja, folio y Excel en el día de origen, efectivo solo el día de cobro y corte anterior intacto.')
  browser.close()

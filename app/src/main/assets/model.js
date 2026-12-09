@@ -204,19 +204,31 @@ const Model = (() => {
     const date=new Date(iso);
     return Number.isNaN(date.getTime())?null:businessDay(date);
   }
-  // Día en que un pedido se cerró (entregado o anulado): el del último
-  // evento de auditoría delivered/void. Los registros legados sin ese
-  // evento caen al día guardado en el propio registro.
-  function closedDay(t) {
+  // Lee fechas de seguimiento sin reescribir el día en que nació el folio.
+  function lastEventDay(t,kinds) {
     const events=Array.isArray(t?.audit)?t.audit:[];
-    for (let i=events.length-1;i>=0;i--) {
-      if (['delivered','void'].includes(events[i].kind)) {
+    for(let i=events.length-1;i>=0;i--){
+      if(kinds.includes(events[i].kind)){
         const day=localDay(events[i].time);
-        if (day) return day;
+        if(day)return day;
       }
     }
-    return t?.day||null;
+    return null;
   }
-  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,canPlanDeliveryCash,deliveryCashPlan,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,initial,transition};
+  const closedDay=t=>lastEventDay(t,['delivered','void'])||t?.day||null;
+  function orderDates(t){
+    return {placed:t.day, paid:paid(t)?saleDay(t):null,
+      delivered:lastEventDay(t,['delivered']), voided:lastEventDay(t,['void'])};
+  }
+  function dayHistory(rows,day){
+    const charged=[],placed=[],other=[];
+    for(const t of rows){
+      if(reportable(t)&&saleDay(t)===day)charged.push(t);
+      if(t.day===day)placed.push(t);
+      else if(!reportable(t)&&(saleDay(t)===day||(t.audit||[]).some(e=>localDay(e.time)===day)))other.push(t);
+    }
+    return {charged:charged.reverse(),placed:placed.reverse(),other:other.reverse()};
+  }
+  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,canPlanDeliveryCash,deliveryCashPlan,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,orderDates,dayHistory,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

@@ -13,7 +13,8 @@ const Workbook=(()=>{
     {name:'Resumen diario',columns:['Fecha','Ventas',...amounts,'Efectivo (MXN)','Tarjeta (MXN)','Transferencia (MXN)','Total (MXN)','Envíos (pedidos)','Envíos (MXN)']},
     {name:'Ventas',columns:['Fecha','Hora','Folio','Forma de pago',...amounts,'Total (MXN)','Envío (MXN)']},
     {name:'Detalle por producto',columns:['Fecha','Hora','Folio','Forma de pago','Categoría','Producto','Cantidad vendida','Pollos (equivalentes)','Poc-chuc (kg)','Complementos (unidades)','Precio unitario (MXN)','Importe (MXN)','Tortillas (kg)']},
-    {name:'Bitácora',columns:['Fecha','Hora','Folio','Movimiento','Motivo','Antes','Después','Devolución registrada (MXN)']}
+    {name:'Bitácora',columns:['Fecha','Hora','Folio','Movimiento','Motivo','Antes','Después','Devolución registrada (MXN)']},
+    {name:'Pedidos por origen',columns:['Fecha de pedido','Hora','Folio','Estado actual','Estado de pago','Importe del pedido (MXN)','Fecha de cobro','Fecha de entrega','Fecha de anulación']}
   ];
   function sheetRows(sales){
     const days=new Map(),tickets=[],detail=[];
@@ -47,7 +48,7 @@ const Workbook=(()=>{
   }
   function worksheet(columns,rows){
     const letters=columns.map((_,i)=>String.fromCharCode(65+i));
-    const styles=columns.map(name=>name==='Fecha'?2:name==='Hora'?3:name.endsWith('(MXN)')?4:0);
+    const styles=columns.map(name=>name.startsWith('Fecha')?2:name==='Hora'?3:name.endsWith('(MXN)')?4:0);
     function row(values,i){
       return `<row r="${i}">${values.map((v,j)=>{
         const ref=letters[j]+i;
@@ -61,13 +62,20 @@ const Workbook=(()=>{
   function styles(){
     return `<styleSheet xmlns="${ns}"><numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/><numFmt numFmtId="166" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF82361F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>${[164,165,166].map(n=>`<xf numFmtId="${n}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   }
-  async function create(sales,audit=[]){
+  async function create(sales,audit=[],placed=[]){
     const zip=new JSZip(),rows=sheetRows(sales);
     rows.push(audit.slice().sort((a,b)=>a.time.localeCompare(b.time)).map(e=>[
       dayNumber(Model.businessDay(new Date(e.time))),clockNumber(e.time),e.id,eventNames[e.kind],e.reason,
       describeSnapshot(e.before),describeSnapshot(e.after),
       e.kind==='void'&&Model.methods.includes(e.before?.method)?e.before.total/100:0
     ]));
+    const dateCell=d=>d?dayNumber(d):'';
+    rows.push(placed.map(t=>{
+      const d=Model.orderDates(t);
+      const payment=Model.stage(t)==='void'?(d.paid?'Devuelto o revertido':'Sin cobro'):(d.paid?'Cobrado':'Por cobrar');
+      return [dateCell(d.placed),clockNumber(t.time),t.id,Model.orderStages[Model.stage(t)],payment,t.total/100,
+        dateCell(d.paid),dateCell(d.delivered),dateCell(d.voided)];
+    }));
     const rel=(id,type,target)=>`<Relationship Id="rId${id}" Type="${office}/${type}" Target="${target}"/>`;
     const relationships=items=>`<Relationships xmlns="${pkg}">${items}</Relationships>`;
     zip.file('_rels/.rels',relationships(rel(1,'officeDocument','xl/workbook.xml')));
