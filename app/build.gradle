@@ -9,8 +9,8 @@ android {
         applicationId 'mx.pollofiestero.pos.caja'
         minSdk 26
         targetSdk 36
-        versionCode 19
-        versionName '1.4.12'
+        versionCode 20
+        versionName '1.4.13'
     }
 }
 

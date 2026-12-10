@@ -148,17 +148,15 @@ borrar lo que ya estaba en un pedido. El catálogo vuelve a estar disponible
 al cambiar el día en Mérida. Los cortes y la disponibilidad se incluyen en
 el respaldo cifrado de esta versión; las copias anteriores siguen abriendo.
 
-### Caja compacta (rama de prueba)
+### Caja de mostrador (1.4.13)
 
-En mostrador, **Cobrar** usa efectivo como opción visible por defecto. En
-**Cambiar** puedes elegir otra forma de pago o domicilio; **Calcular cambio**,
-cliente y nota de cocina son opcionales. **Guardar sin cobrar** no registra
-ningún pago. Cobrar deja el pedido en preparación y crea un folio; el aviso
-permite abrir el pedido y, si es de mostrador y está pagado, marcarlo entregado
-en un paso distinto, sin cobrar de nuevo. Los domicilios conservan el flujo
-preparación, listo y entregado.
+Al revisar un pedido, el pie muestra el total, el cambio y las tres formas de
+pago. Toca **Cobrar** para registrar la venta o **Guardar sin cobrar** para
+crear un folio pendiente. El pedido queda en preparación. Cuando el cliente
+recoge un pedido pagado, caja puede marcarlo entregado desde el aviso del folio.
+En **Cambiar entrega** puedes elegir **A domicilio**. La colonia del cliente
+propone su tarifa una vez que eliges ese tipo de entrega.
 
-La nota se guarda con el pedido. Desde **Ver pedido** puedes guardar una
-**Comanda PDF** con folio, hora, cantidades y nota, sin precios ni datos de
-contacto. No es necesario guardarla para que el pedido aparezca en la fila.
-El PDF se imprime desde una app de Android si la impresora es compatible.
+Desde el aviso del folio o desde **Ver pedido**, **Comanda PDF** abre el
+selector de Android para guardar la comanda de cocina con folio, hora,
+cantidades y nota. Después puedes imprimirla con una app compatible.

@@ -96,10 +96,9 @@ async function chooseCustomer(id){
   if(id&&!customerById(id))return;
   const previous=order.customerId,previousDelivery=order.delivery;
   if(id)order.customerId=id;else delete order.customerId;
-  // Si la ficha del cliente tiene una colonia del catálogo de envíos, el
-  // pedido queda automáticamente a domicilio con esa colonia y su tarifa.
+  // La ficha solo completa la colonia de un domicilio que caja ya eligió.
   const chosen=customerById(id);
-  if(chosen?.colonia&&(!order.delivery||order.delivery.type==='delivery'&&!Model.feeOf(order.delivery))){
+  if(chosen?.colonia&&order.delivery?.type==='delivery'&&!Model.feeOf(order.delivery)){
     const zone=Zones.find(chosen.colonia);
     if(zone)order.delivery=Model.deliveryWithAddress(Zones.delivery(zone),order.delivery?.address,order.delivery?.reference);
   }

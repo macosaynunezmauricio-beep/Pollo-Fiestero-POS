@@ -4,9 +4,9 @@ const Model = (() => {
   const groups = ['Pollo', 'Poc-chuc', 'Complementos'];
   const methods = ['Efectivo', 'Tarjeta', 'Transferencia'];
   const rows = [
-    ['entero','Pollo entero',185,0,4], ['medio','Medio pollo',120,0,2],
-    ['cuarto','Cuarto de pollo',70,0,1], ['tres','Tres cuartos de pollo',150,0,3],
-    ['dos','Dos pollos',350,0,8], ['pc250','¼ kg de poc-chuc',120,1,250],
+    ['entero','Pollo entero',185,0,4], ['dos','Dos pollos',350,0,8],
+    ['medio','Medio pollo',120,0,2], ['cuarto','Cuarto de pollo',70,0,1],
+    ['tres','Tres cuartos de pollo',150,0,3], ['pc250','¼ kg de poc-chuc',120,1,250],
     ['pc500','½ kg de poc-chuc',205,1,500], ['pc750','¾ kg de poc-chuc',280,1,750],
     ['pc1000','Kilo de poc-chuc',370,1,1000],
     ['salchicha','Salchicha asada',25,2], ['asadas','Cebollas asadas',25,2],

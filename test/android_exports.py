@@ -96,11 +96,11 @@ def press_save(page):
         time.sleep(.5)
     raise AssertionError('El selector no mostró Guardar. '+ (ET.tostring(root,encoding='unicode')[-5000:] if root is not None else 'Sin árbol visible.'))
 
-def collect(folder,extension):
+def collect(folder,extension,name_part='Fiestero'):
     for _ in range(25):
         paths=adb('shell','find','/sdcard/Download','/sdcard/Documents','-iname','*.'+extension,'2>/dev/null','||','true').splitlines()
         for path in paths:
-            if 'Fiestero' in path:
+            if name_part in path:
                 target=Path(folder)/('export.'+extension)
                 adb('pull',path,str(target))
                 if target.stat().st_size>0:
@@ -183,6 +183,11 @@ with TemporaryDirectory() as out:
     page.wait("document.querySelector('#finish')?.textContent==='Cobrar $185 en efectivo'")
     page.click('#finish')
     page.wait("!document.querySelector('#modal').open && document.querySelector('.lastCheckout')?.textContent.includes('Pagado')")
+    page.click('[data-last-comanda]')
+    press_save(page)
+    comanda=PdfReader(collect(out,'pdf','Comanda-0002')).pages[0].extract_text()
+    assert 'Pollo entero' in comanda and '0002' in comanda and '$185' not in comanda
+    assert page.evaluate("!document.querySelector('#modal').open")
     page.click('[data-last-deliver]')
     page.wait("document.querySelector('.lastCheckout')?.textContent.includes('Entregada')")
     page.click('[data-last-checkout]')
@@ -214,7 +219,7 @@ with TemporaryDirectory() as out:
     # Verify the customer workflow in the packaged assets, not only browser files.
     page.click('#navCustomers')
     page.click('[data-new-customer]')
-    page.evaluate("document.querySelector('#clientName').value='Cliente de prueba';document.querySelector('#clientPhone').value='+52 999 000 0000';document.querySelector('#clientAddress').value='Dirección de prueba';document.querySelector('#customerForm').requestSubmit()")
+    page.evaluate("document.querySelector('#clientName').value='Cliente de prueba';document.querySelector('#clientPhone').value='+52 999 000 0000';document.querySelector('#clientAddress').value='Dirección de prueba';document.querySelector('#clientColonia').value='Esperanza';document.querySelector('#customerForm').requestSubmit()")
     page.wait("document.querySelector('.customerTicket')?.textContent.includes('Cliente de prueba')")
     page.ws.close()
     adb('shell','am','force-stop',PACKAGE+'.caja')
@@ -223,6 +228,7 @@ with TemporaryDirectory() as out:
     page.click('[data-pick-customer]')
     page.click('[data-select-customer]')
     page.wait("document.querySelector('.customerCheckout')?.textContent.includes('Cliente de prueba')")
+    assert page.evaluate("document.querySelector('#checkoutTotal').textContent==='$185' && !document.querySelector('[data-zone-toggle]')")
     page.click('[data-hold]')
     page.wait("!document.querySelector('#modal').open && document.querySelector('.lastCheckout')?.textContent.includes('Por cobrar')")
     page.click('[data-last-checkout]')

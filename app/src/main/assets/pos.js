@@ -10,15 +10,15 @@ let order=newOrder(),group=0,view='caja',dialog='',method='Efectivo',saving=fals
 let selectedDay=Model.businessDay(new Date()), tickets=[],sequence=0,timer,lastCheckout;
 function notice(msg){if(modal.open && $('#fileFeedback')){$('#fileFeedback').textContent=msg;return;}$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2500);}
 function modalView(type,title,html,footer=''){
-  const scroll=footer&&dialog===type?$('.deliveryCheckoutScroll')?.scrollTop||0:0;
+  const scroll=footer&&dialog===type?$('.checkoutScroll')?.scrollTop||0:0;
   dialog=type;
-  modal.classList.toggle('deliveryCheckoutDialog',!!footer);
+  modal.classList.toggle('checkoutDialog',!!footer);
   const heading=`<div class="dlgHead"><h2 id="modalTitle">${title}</h2><button class="x" data-close aria-label="Cerrar">×</button></div>`;
   const feedback='<p id="fileFeedback" class="fileFeedback" role="status"></p>';
   body.innerHTML=heading+(footer
-    ?`<div class="deliveryCheckoutScroll" role="region" aria-label="Datos del pedido" tabindex="0">${html}</div><footer class="deliveryCheckoutFooter">${feedback}${footer}</footer>`
+    ?`<div class="checkoutScroll" role="region" aria-label="Datos del pedido" tabindex="0">${html}</div><footer class="checkoutFooter">${feedback}${footer}</footer>`
     :html+feedback);
-  if(footer)$('.deliveryCheckoutScroll').scrollTop=scroll;
+  if(footer)$('.checkoutScroll').scrollTop=scroll;
   modal.setAttribute('aria-labelledby','modalTitle');
   if (!modal.open) modal.showModal();
 }
@@ -59,6 +59,7 @@ function checkoutFeedback(){
   const change=paid&&saved.change>0?' · Cambio '+money(saved.change):plan?.change?' · Llevar '+money(plan.change)+' de cambio':'';
   return `<section class="lastCheckout"><span role="status"><b>${paid?'Venta guardada':'Pedido guardado'} · ${money(saved.total)}</b><small>Folio ${folio(saved)} · ${Model.stage(saved)==='void'?'Anulado':paid?'Pagado':'Por cobrar'} · ${Model.orderStages[Model.stage(saved)]}${change}</small></span>
     <div class="checkoutActions"><button class="secondary" data-last-checkout>Ver pedido</button>
+    ${Model.stage(saved)!=='void'?`<button class="secondary" data-last-comanda="${saved.id}" aria-label="Comanda PDF del folio ${folio(saved)}">Comanda PDF</button>`:''}
     ${Model.canDeliverPickup(saved)?'<button class="primary" data-last-deliver>Marcar entregado</button>':''}</div></section>`;
 }
 async function deliverLastPickup(){
@@ -302,23 +303,22 @@ function payDialog(received='',collapseOptions=false){
   refreshBag();
   const amount=money(orderTotal());
   const pickup=checkoutType()==='pickup';
-  const methods=`<h3>Forma de pago</h3><div class="methods">${Model.methods.map(m=>`<button data-method="${m}" aria-pressed="${m===method}" class="method ${m===method?'active':''}">${m}</button>`).join('')}</div>`;
-  const choice=checkoutDetails('checkoutOptions',`<span class="checkoutChoice">${pickup?'Mostrador':'A domicilio'} · ${method}</span> <small>Cambiar</small>`,deliveryChoice()+methods);
+  const methods=`<div class="checkoutMethods" role="group" aria-label="Forma de pago">${Model.methods.map(m=>`<button type="button" data-method="${m}" aria-pressed="${m===method}" class="method ${m===method?'active':''}">${m}</button>`).join('')}</div>`;
+  const choice=checkoutDetails('checkoutOptions',`<span class="checkoutChoice">${pickup?'Mostrador':'A domicilio'}</span> <small>Cambiar entrega</small>`,deliveryChoice());
   const change=method==='Efectivo'?cashControls():'';
   const note=checkoutDetails('checkoutNote',order.kitchenNote?.trim()?'Nota de cocina · capturada':'Agregar nota de cocina',`<label class="field">Nota corta para cocina<textarea id="kitchenNote" maxlength="180" rows="2" placeholder="Ej. Salsa aparte">${htmlText(order.kitchenNote||'')}</textarea></label><small>No incluyas teléfonos ni domicilios.</small>`);
   const cart=`<div id="paymentCart">${cartSummary()}</div>`;
   const buttons=`<div class="fileActions checkoutActions"><button class="primary" id="finish">Cobrar ${amount} ${paySuffix[method]}</button><button class="quiet" data-hold>Guardar sin cobrar</button></div>`;
-  if(pickup){
-    modalView('payment','Revisar y cobrar',`${cart}${choice}${change}${buttons}${customerCheckout()}${note}`);
-  }else{
-    const plan=method==='Efectivo'?checkoutDetails('checkoutDeliveryChange',order.expectedCashDraft?.trim()
-      ?'Cambio para reparto · anotado':'Anotar cambio para reparto',deliveryCashField(order.expectedCashDraft)):'';
-    const footer=`<div class="deliveryStickyTotal"><span>Total del pedido</span><b id="deliveryCheckoutTotal">${amount}</b></div>
-      <p id="deliveryCheckoutStatus" class="hint" role="status"></p>${buttons}`;
-    modalView('payment','Revisar y cobrar',`<div class="deliveryCheckoutGrid">
-      <section aria-label="Entrega">${choice}${deliveryCheckout()}${customerCheckout()}</section>
-      <section aria-label="Venta y cobro">${cart}${change}${plan}${note}</section></div>`,footer);
-  }
+  const plan=!pickup&&method==='Efectivo'?checkoutDetails('checkoutDeliveryChange',order.expectedCashDraft?.trim()
+    ?'Cambio para reparto · anotado':'Anotar cambio para reparto',deliveryCashField(order.expectedCashDraft)):'';
+  const sections=pickup
+    ?`<section aria-label="Cobro en mostrador">${choice}${change}</section>
+       <section aria-label="Productos y detalles">${cart}${customerCheckout()}${note}</section>`
+    :`<section aria-label="Entrega">${choice}${deliveryCheckout()}${customerCheckout()}</section>
+       <section aria-label="Venta y cobro">${cart}${change}${plan}${note}</section>`;
+  const footer=`${methods}<div class="checkoutTotalRow"><span>Total del pedido</span><b id="checkoutTotal">${amount}</b></div>
+    <p id="checkoutStatus" class="hint" role="status"></p>${buttons}`;
+  modalView('payment','Revisar y cobrar',`<div class="checkoutGrid">${sections}</div>`,footer);
   if($('#received'))$('#received').value=received;
   refreshPayment();
 }
@@ -332,9 +332,9 @@ function refreshPayment(){
   if(waiting)$('#finish').disabled=true;
   refreshCashPreview(cash);
   if(waiting)refreshCashWaiting();
-  const footer=$('#deliveryCheckoutStatus');
+  const footer=$('#checkoutStatus');
   if(footer){
-    $('#deliveryCheckoutTotal').textContent=money(orderTotal());
+    $('#checkoutTotal').textContent=money(orderTotal());
     const status=pendingDelivery?'Selecciona una colonia para continuar.'
       :!cash.valid?'Revisa el efectivo recibido.'
       :waiting?'Captura lo recibido o toca Exacto para cobrar.'
@@ -454,6 +454,13 @@ async function makeFile(button,generator){
   catch(e){notice(e.message||'No se pudo generar el archivo.');}
   finally{busyFile=false;button.disabled=false;}
 }
+function downloadComanda(button,id){
+  return makeFile(button,async()=>{
+    const pedido=await Storage.getOrder(id);
+    if(!pedido||Model.stage(pedido)==='void')throw new Error('La comanda de este folio ya no está disponible.');
+    await outputFile(await Receipts.comanda(pedido),`Comanda-${folio(pedido)}.pdf`);
+  });
+}
 async function exportExcel(scope){
   const range=scope==='day'?{first:selectedDay,last:selectedDay}:scope==='period'?shownRange:{};
   const within=day=>!range.first||day>=range.first&&day<=range.last;
@@ -572,11 +579,16 @@ document.addEventListener('click',e=>{
   else if(d.zoneManual!==undefined){zoneManual=true;zoneOpen=true;zoneAdding=false;payDialog($('#received')?.value||'');}
   else if(d.manualFee)applyManualFee(Number(d.manualFee));
   else if(d.manualCustom!==undefined)applyManualFee(cents($('#manualFee')?.value||''));
-  else if(d.method&&method!==d.method){method=d.method;payDialog();}
+  else if(d.method&&method!==d.method){
+    method=d.method;
+    payDialog();
+    body.querySelector('[data-method][aria-pressed=true]')?.focus({preventScroll:true});
+  }
   else if(d.close!==undefined)close();
   else if(b.id==='addBulk'){const p=bulkLine();if(p){close();change(p,1);}}
   else if(d.hold!==undefined)finish(false);
   else if(d.lastDeliver!==undefined)deliverLastPickup();
+  else if(d.lastComanda&&view==='caja'&&!modal.open)downloadComanda(b,Number(d.lastComanda));
   else if(d.lastCheckout!==undefined&&lastCheckout){
     const r=lastCheckout;
     Storage.getOrder(r.saved.id).then(t=>{
@@ -604,10 +616,7 @@ document.addEventListener('click',e=>{
   else if(d.move){trendAnchor=Reports.adjacent(shownRange,Number(d.move));history();}
   else if(b.id==='openExport')exportDialog();
   else if(d.excel)makeFile(b,()=>exportExcel(d.excel));
-  else if(d.comanda!==undefined&&openedOrder&&dialog==='order'){
-    const t=openedOrder;
-    makeFile(b,async()=>outputFile(await Receipts.comanda(t),`Comanda-${folio(t)}.pdf`));
-  }
+  else if(d.comanda!==undefined&&openedOrder&&dialog==='order')downloadComanda(b,openedOrder.id);
   else if(d.receipt)makeFile(b,()=>exportReceipt(d.receipt==='pdf'?'pdf':'png',d.receipt==='share'));
   else if(d.originOrder&&view==='historial'){
     const t=tickets.find(row=>row.id===Number(d.originOrder));
@@ -623,7 +632,7 @@ document.addEventListener('input',e=>{
   if(e.target.id==='customerSearch'||e.target.id==='pickCustomerSearch')renderCustomerMatches(e.target);
   if(e.target.id==='kitchenNote'&&dialog==='payment'){
     order.kitchenNote=e.target.value.slice(0,180);
-    if(modal.classList.contains('deliveryCheckoutDialog'))
+    if(modal.classList.contains('checkoutDialog'))
       $('#checkoutNote > summary').textContent=order.kitchenNote.trim()?'Nota de cocina · capturada':'Agregar nota de cocina';
     persistDraft();
   }
