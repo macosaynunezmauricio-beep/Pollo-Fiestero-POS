@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:enableOnBackInvokedCallback="true" android:label="Pollo Fiestero Caja" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:enableOnBackInvokedCallback="true" android:label="Pollo Fiestero Caja Piloto" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.archivos" android:exported="false"
             android:grantUriPermissions="true">

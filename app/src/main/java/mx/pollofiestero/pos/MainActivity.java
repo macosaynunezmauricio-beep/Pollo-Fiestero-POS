@@ -59,6 +59,7 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff33271e);
         exports = new ExportFiles(this, state, caja);
         caja.addJavascriptInterface(exports, "Archivos");
+        caja.addJavascriptInterface(new PilotBridge(this, caja), "RepartoPiloto");
         FrameLayout content = new FrameLayout(this);
         content.setBackgroundColor(0xff33271e);
         content.addView(caja);

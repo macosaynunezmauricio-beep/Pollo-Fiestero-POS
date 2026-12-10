@@ -4,3 +4,6 @@ local.properties
 *.jks
 *.keystore
 .idea/
+
+# Local Firebase project options, not committed.
+app/src/main/assets/pilot-config.json

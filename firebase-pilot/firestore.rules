@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function pilotClient() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function grant() {
+      return /databases/$(db)/documents/cajaPiloto/$(request.auth.uid);
+    }
+    function assignedPilot(order) {
+      return pilotClient() && order.matches('caja-piloto-[a-zA-Z0-9-]{8,80}') && exists(grant());
+    }
+    function validTestOrder() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['folio','estado','revision','creadoMs','cobrarCentavos','riderUid','colonia','direccion','referencias'])
+        && data.folio is string && data.folio.matches('[0-9]{4,10}')
+        && data.riderUid is string && data.riderUid == get(grant()).data.riderUid
+        && data.estado in ['preparando','listo','entregado','anulado']
+        && data.revision is int && data.revision > 0
+        && data.creadoMs is int && data.creadoMs > 0
+        && data.cobrarCentavos is int && data.cobrarCentavos >= 0 && data.cobrarCentavos <= 1000000
+        && data.colonia == 'Colonia de prueba'
+        && data.direccion == 'Domicilio ficticio · no entregar'
+        && data.referencias == 'Caja piloto · pedido simulado';
+    }
+    match /cajaPiloto/{uid} {
+      allow get: if pilotClient() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /reparto/{order} {
+      // Preserve the installed rider's existing query and permissions.
+      allow read: if signedIn()
+        && resource.data.riderUid == request.auth.uid
+        && resource.data.estado in ['preparando','listo'];
+      allow get: if assignedPilot(order)
+        && (resource == null || resource.data.riderUid == get(grant()).data.riderUid);
+      allow create: if assignedPilot(order) && validTestOrder();
+      allow update: if assignedPilot(order) && validTestOrder()
+        && resource.data.riderUid == request.resource.data.riderUid
+        && resource.data.creadoMs == request.resource.data.creadoMs
+        && resource.data.folio == request.resource.data.folio
+        && resource.data.estado != 'anulado'
+        && request.resource.data.revision > resource.data.revision;
+      allow delete: if false;
+    }
+  }
+}

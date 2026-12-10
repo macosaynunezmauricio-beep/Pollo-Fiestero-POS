@@ -676,7 +676,7 @@ window.posBack=()=>{
     const [saved]=await Promise.all([Storage.draft().then(x=>x||newOrder()),loadCustomers(),loadCashCloses(),Stock.load(),Zones.load(),Storage.range().then(setPendingOrders).catch(()=>{})]);
     order=Model.refreshBulkDraft(saved);
     if(order!==saved)await Storage.saveDraft(order);
-    ready=true;catalog();
+    ready=true;catalog();Pilot.mount();
     if(order!==saved)notice('Se actualizaron los gramos del granel en la orden abierta.');
   }
   catch{main.innerHTML='<h1>Caja sin acceso a datos</h1><p>Cierra y vuelve a abrir la aplicación para intentar recuperar la caja.</p>';}

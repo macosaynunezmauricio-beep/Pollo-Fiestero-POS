@@ -3,18 +3,20 @@ const Storage = (() => {
   let db;
   function open() {
     return new Promise((resolve,reject)=>{
-      const request=indexedDB.open('pollo-fiestero-pos',2);
+      const request=indexedDB.open(Pilot.enabled()?'pollo-fiestero-piloto':'pollo-fiestero-pos',Pilot.enabled()?3:2);
       request.onupgradeneeded=event=>{
         if(event.oldVersion<1){
           const store=request.result.createObjectStore('ventas',{keyPath:'id',autoIncrement:true});
           store.createIndex('fecha','day');
           store.createIndex('orden','orderId',{unique:true});
+          if(Pilot.enabled()){ store.add({id:42}); store.delete(42); }
           request.result.createObjectStore('caja');
         }
         if(event.oldVersion<2){
           const clients=request.result.createObjectStore('clientes',{keyPath:'id',autoIncrement:true});
           clients.createIndex('celular','phone',{unique:true});
         }
+        if(Pilot.enabled()&&event.oldVersion<3)request.result.createObjectStore('repartoPendiente',{keyPath:'id'});
       };
       request.onerror=()=>reject(request.error);
       request.onsuccess=()=>{db=request.result; db.onversionchange=()=>db.close(); resolve();};
@@ -38,14 +40,32 @@ const Storage = (() => {
   function saveDraft(order) {
     return run(['caja'],'readwrite',tx=>tx.objectStore('caja').put(order,'orden'));
   }
+  function pilotStores(names){return Pilot.enabled()?[...names,'repartoPendiente']:names;}
+  function stagePilot(tx,sale){
+    if(!Pilot.enabled())return;
+    const event=Pilot.project(sale);
+    if(event)tx.objectStore('repartoPendiente').put(event);
+  }
+  function pilotPending(){
+    return run(['repartoPendiente'],'readonly',(tx,done)=>{
+      const q=tx.objectStore('repartoPendiente').getAll();
+      q.onsuccess=()=>done(q.result);
+    });
+  }
+  function pilotAck(id,revision){
+    return run(['repartoPendiente'],'readwrite',tx=>{
+      const store=tx.objectStore('repartoPendiente'), q=store.get(id);
+      q.onsuccess=()=>{if(q.result?.revision===revision)store.delete(id);};
+    });
+  }
   function checkout(sale) {
-    return run(['ventas','caja'],'readwrite',(tx,done)=>{
+    return run(pilotStores(['ventas','caja']),'readwrite',(tx,done)=>{
       const sales=tx.objectStore('ventas');
       const existing=sales.index('orden').get(sale.orderId);
       existing.onsuccess=()=>{
         if (existing.result) { done(existing.result); return; }
         const add=sales.add(sale);
-        add.onsuccess=()=>done({...sale,id:add.result});
+        add.onsuccess=()=>{const saved={...sale,id:add.result};stagePilot(tx,saved);done(saved);};
         tx.objectStore('caja').delete('orden');
       };
     });
@@ -57,13 +77,14 @@ const Storage = (() => {
     });
   }
   function updateOrder(id,revision,action) {
-    return run(['ventas'],'readwrite',(tx,done)=>{
+    return run(pilotStores(['ventas']),'readwrite',(tx,done)=>{
       const store=tx.objectStore('ventas'), query=store.get(id);
       query.onsuccess=()=>{
         try{
           if(!query.result||(query.result.audit||[]).length!==revision)throw new Error('Este pedido cambió. Ciérralo y vuelve a abrirlo.');
           const updated=Model.transition(query.result,action,new Date());
           store.put(updated);
+          stagePilot(tx,updated);
           done({updated});
         }catch(e){done({error:e.message});}
       };
@@ -156,6 +177,7 @@ const Storage = (() => {
     });
   }
   function restore(copy) {
+    if(Pilot.enabled())return Promise.resolve({occupied:true});
     return run(['ventas','clientes','caja'],'readwrite',(tx,done)=>{
       const sales=tx.objectStore('ventas'), clients=tx.objectStore('clientes'), box=tx.objectStore('caja');
       const a=sales.count(),b=clients.count(),c=box.get('orden');
@@ -174,5 +196,5 @@ const Storage = (() => {
       };
     });
   }
-  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting};
+  return {open,pilotPending,pilotAck,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting};
 })();

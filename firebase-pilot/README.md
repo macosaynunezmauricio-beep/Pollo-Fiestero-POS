@@ -1,0 +1,9 @@
+# Caja Piloto (versión separada, no producción)
+
+**No fusionar este APK piloto directamente a main.** Es un paquete distinto con una base local independiente. No permite restaurar respaldos y no necesita acceso al historial de Caja. No contiene funciones de notificación push.
+
+- Las ventas de prueba a domicilio generan una cola local en la misma transacción que la venta/actualización. Reintenta cuando la app está abierta, sin bloquear guardar/cobrar. El servidor recibe un ID estable y actualiza sólo con una revisión más nueva.
+- Firebase Auth identifica la instalación sin contraseña. Un administrador autoriza explícitamente el UID de esa instalación en `cajaPiloto/{uid}`, con un campo de texto `riderUid` del repartidor de prueba. Los clientes no pueden crear o modificar esos permisos.
+- Las reglas no cambian la lectura existente del repartidor. Sólo una instalación autorizada puede escribir IDs `caja-piloto-*` con domicilio ficticio y campos permitidos. No se exportan nombres, teléfonos, colonias reales, referencias ni domicilios capturados.
+- Compilación privada: registrar en Firebase `mx.pollofiestero.pos.caja.piloto` y crear el archivo local ignorado `app/src/main/assets/pilot-config.json`, con el ID del proyecto, el ID de app Android y la API key del cliente en `projectId`, `appId`, `apiKey`. No incluir contraseñas ni cuentas de servicio. Sin el archivo, el APK abre Caja piloto, pero no puede iniciar sesión ni enviar. CI verifica esa variante sin configuración.
+- Con el APK configurado, abrir **Reparto · Vincular**, copiar el código de dispositivo y autorizarlo en la consola. Tocar de nuevo para recargar la vinculación. Crear un pedido ficticio a domicilio (primer folio 0043), comprobar Preparando → Listo → Entregado y guardar otro sin red para comprobar reenvío tras reconexión. El historial permanece local aunque se elimine el permiso.
