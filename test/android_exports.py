@@ -97,12 +97,16 @@ def press_save(page):
     raise AssertionError('El selector no mostró Guardar. '+ (ET.tostring(root,encoding='unicode')[-5000:] if root is not None else 'Sin árbol visible.'))
 
 def collect(folder,extension,name_part='Fiestero'):
-    for _ in range(25):
+    deadline=time.monotonic()+60
+    while time.monotonic()<deadline:
         paths=adb('shell','find','/sdcard/Download','/sdcard/Documents','-iname','*.'+extension,'2>/dev/null','||','true').splitlines()
         for path in paths:
             if name_part in path:
                 target=Path(folder)/('export.'+extension)
-                adb('pull',path,str(target))
+                try:
+                    adb('pull',path,str(target))
+                except subprocess.CalledProcessError:
+                    continue
                 if target.stat().st_size>0:
                     return target
         time.sleep(.5)
