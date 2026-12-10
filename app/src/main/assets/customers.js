@@ -92,18 +92,23 @@ function editCustomer(c,fromPicker=false,fromCheckout=false){
     else $('#clientName').value=pickSearch.trim().slice(0,100);
   }
 }
+function draftWithCustomerZone(draft,customer){
+  const delivery=draft.delivery;
+  if(delivery?.type!=='delivery'||Model.feeOf(delivery)||!customer?.colonia)return draft;
+  const zone=Zones.find(customer.colonia);
+  return zone?{...draft,delivery:Model.deliveryWithAddress(Zones.delivery(zone),delivery.address,delivery.reference)}:draft;
+}
 async function chooseCustomer(id){
   if(id&&!customerById(id))return;
   const previous=order.customerId,previousDelivery=order.delivery;
   if(id)order.customerId=id;else delete order.customerId;
-  // La ficha solo completa la colonia de un domicilio que caja ya eligió.
-  const chosen=customerById(id);
-  if(chosen?.colonia&&order.delivery?.type==='delivery'&&!Model.feeOf(order.delivery)){
-    const zone=Zones.find(chosen.colonia);
-    if(zone)order.delivery=Model.deliveryWithAddress(Zones.delivery(zone),order.delivery?.address,order.delivery?.reference);
-  }
+  order=draftWithCustomerZone(order,customerById(id));
   saving=true;
-  try{await persistDraft();payDialog(cashBeforePicker);}
+  try{
+    await persistDraft();
+    if(order.delivery!==previousDelivery)zoneOpen=false;
+    payDialog(cashBeforePicker);
+  }
   catch{
     if(previous)order.customerId=previous;else delete order.customerId;
     if(previousDelivery)order.delivery=previousDelivery;else delete order.delivery;
@@ -130,14 +135,16 @@ document.addEventListener('submit',async e=>{
   try{
     if(fromCheckout){
       await pending;
-      const result=await Storage.saveDraftCustomer(data,order);
+      const draft=draftWithCustomerZone(order,data);
+      const result=await Storage.saveDraftCustomer(data,draft);
       if(result.duplicate){
         const search=$('[data-find-duplicate]');
         search.hidden=false;
         notice('Ya hay un cliente con ese celular. Puedes elegirlo sin cambiar su ficha.');
         return;
       }
-      order.customerId=result.customer.id;
+      if(draft.delivery!==order.delivery)zoneOpen=false;
+      order={...draft,customerId:result.customer.id};
       clientRows=sortCustomers([...clientRows,result.customer]);
       document.body.dataset.draft='saved';
       payDialog(cashBeforePicker);
