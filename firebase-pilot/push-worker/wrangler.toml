@@ -1,0 +1,11 @@
+name = "pollo-fiestero-avisos-piloto"
+main = "worker.mjs"
+compatibility_date = "2026-08-01"
+
+[[durable_objects.bindings]]
+name = "NOTICE_ONCE"
+class_name = "NoticeOnce"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NoticeOnce"]

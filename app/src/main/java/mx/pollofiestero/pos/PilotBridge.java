@@ -31,6 +31,7 @@ final class PilotBridge {
     private final Activity activity;
     private final WebView web;
     private FirebaseAuth auth;
+    private PilotPushQueue push;
     private FirebaseFirestore store;
     private volatile String estado="sin-config";
     private volatile String rider;
@@ -51,6 +52,7 @@ final class PilotBridge {
                     .setApplicationId(cfg.getString("appId")).build(),"caja-piloto");
             }
             auth=FirebaseAuth.getInstance(app);
+            push=PilotPushQueue.fromConfig(a.getApplicationContext(),auth,cfg.optString("pilotPushEndpoint"));
             store=FirebaseFirestore.getInstance(app);
             store.setFirestoreSettings(new FirebaseFirestoreSettings.Builder()
                 .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build());
@@ -127,6 +129,10 @@ final class PilotBridge {
             });
     }
 
+    @JavascriptInterface public void reintentarAvisos() {
+        if(push!=null&&"listo".equals(estado)&&tieneInternet())push.flush();
+    }
+
     @JavascriptInterface public void enviar(String token,String raw) {
         if(!token.matches("[0-9]{1,12}")||raw.length()>1200)return;
         activity.runOnUiThread(()->{
@@ -170,13 +176,20 @@ final class PilotBridge {
                 store.runTransaction(tx->{
                     com.google.firebase.firestore.DocumentSnapshot prior=tx.get(ref);
                     Long old=prior.getLong("revision");
+                    boolean notify=false;
                     if(old==null||old<rev){
+                        notify=("preparando".equals(status)&&old==null)||
+                          ("listo".equals(status)&&!"listo".equals(prior.getString("estado")));
                         tx.set(ref,fields);
                         if(report!=null)tx.set(summary,report);
                         else if("anulado".equals(status)&&"entregado".equals(prior.getString("estado")))tx.delete(summary);
                     }
-                    return true;
-                }).addOnCompleteListener(t->{inflight.set(false);ack(token,key,rev,t.isSuccessful());});
+                    return notify;
+                }).addOnCompleteListener(t->{
+                    // A separate queue keeps notification errors out of the checkout path.
+                    if(t.isSuccessful()&&Boolean.TRUE.equals(t.getResult())&&push!=null)push.offer(key,rev,status);
+                    inflight.set(false);ack(token,key,rev,t.isSuccessful());
+                });
             } catch(Exception invalid){
                 // Only clear after this invocation acquired the native send slot.
                 if(acquired)inflight.set(false);

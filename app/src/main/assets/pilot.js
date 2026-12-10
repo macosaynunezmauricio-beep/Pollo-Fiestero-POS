@@ -43,6 +43,7 @@ const Pilot = (() => {
       const entries=await Storage.pilotPending();
       pending=entries.length;
       if(!isOnline())return;
+      b.reintentarAvisos?.();
       if(b.estado()==='pendiente')b.revalidarSiPendiente?.();
       if(b.estado()!=='listo'||!entries.length||busy)return;
       const next=entries[0], token=String(++serial);
