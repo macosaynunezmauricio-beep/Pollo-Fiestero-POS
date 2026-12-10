@@ -92,7 +92,7 @@ final class PilotPushQueue {
         byte[] bytes=payload.getBytes(StandardCharsets.UTF_8);
         c.setFixedLengthStreamingMode(bytes.length);
         try {
-            try(var out=c.getOutputStream()){out.write(bytes);}
+            try(java.io.OutputStream out=c.getOutputStream()){out.write(bytes);}
             return c.getResponseCode();
         }finally{c.disconnect();}
     }
