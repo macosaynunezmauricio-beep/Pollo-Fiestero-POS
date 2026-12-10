@@ -7,6 +7,7 @@ const fullDate=d=>fmtDate(d,{weekday:'long',day:'numeric',month:'long'});
 const clock=t=>fmtDate(new Date(t),{hour:'2-digit',minute:'2-digit'});
 const newOrder=()=>({id:[Date.now(),Math.random().toString(36).slice(2)].join('-'),items:[]});
 let order=newOrder(),group=0,view='caja',dialog='',method='Efectivo',saving=false,ready=false;
+let lastAddition=null;
 let selectedDay=Model.businessDay(new Date()), tickets=[],sequence=0,timer,lastCheckout;
 function notice(msg){if(modal.open && $('#fileFeedback')){$('#fileFeedback').textContent=msg;return;}$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2500);}
 function modalView(type,title,html,footer=''){
@@ -28,6 +29,7 @@ modal.addEventListener('cancel',e=>{if(saving||backFromCustomerDialog())e.preven
 modal.addEventListener('close',()=>{if(!modal.open)dialog='';});
 function switchView(label){
   view=label;
+  document.body.classList.toggle('catalogScreen',label==='caja');
   for(const [sel,value] of [['#navCaja','caja'],['#navHist','historial'],['#navOrders','pedidos'],['#navCustomers','clientes']]){
     const btn=$(sel);
     if(label===value)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
@@ -51,7 +53,17 @@ function deliveryLine(d){
 const deliveryText=d=>!d||d.type!=='delivery'||!Model.feeOf(d)?'':`Envío a domicilio — ${d.colonia||'Otra colonia'}: ${money(d.fee)}`;
 const fastDeliveryButton=(disabled=false)=>`<button type="button" class="secondary fastDelivery" data-fast-delivery ${disabled?'disabled':''}>Pedido a domicilio</button>`;
 const cartSummary=()=>`${cartLines(true)}${deliveryLine(orderDelivery())}<div class="sum"><span>Total</span><b>${money(orderTotal())}</b></div>`;
-function bag(){return `${cartSummary()}<div class="bagActions"><button class="primary" data-pay ${count()?'':'disabled'}>Revisar y cobrar</button>${fastDeliveryButton(!count())}</div>`;}
+function lastAdditionPanel(showEmpty=false){
+  const last=lastAddition?.orderId===order.id?lastAddition:null;
+  if(!last&&!showEmpty)return '';
+  const units=count();
+  const label=last?last.label:`${units} ${units===1?'producto':'productos'}`;
+  const title=last?(last.undone?'Retiraste una unidad':'Agregaste una unidad'):'Orden actual';
+  const action=last?`Deshacer una unidad de ${htmlText(label)}`:'Deshacer la última unidad';
+  return `<div class="lastAddition"><span><small>${title}</small><b>${htmlText(label)}</b></span>
+    <button type="button" class="secondary" data-undo-unit aria-label="${action}" ${!last||last.undone?'disabled':''}>Deshacer</button></div>`;
+}
+function bag(){return `${cartSummary()}${lastAdditionPanel()}<div class="bagActions"><button class="primary" data-pay ${count()?'':'disabled'}>Revisar y cobrar</button>${fastDeliveryButton(!count())}</div>`;}
 function checkoutFeedback(){
   if(!lastCheckout)return '';
   const {saved}=lastCheckout, paid=Model.paid(saved);
@@ -92,17 +104,20 @@ function catalog(){
   const cards=Model.products.filter(p=>p.group===group);
   if(group===1)cards.push({id:'granel',name:'Poc-chuc a granel',image:'granel',priceNote:'$100 a $360'});
   if(group===2)cards.push({id:'granelt',name:'Tortillas a granel',image:'granelt',priceNote:'$40 el kilo'});
-  main.innerHTML=`<div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1><button class="secondary" id="openStock">Disponibilidad de hoy</button>${checkoutFeedback()}<div class="layout"><section><div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid">${cards.map(p=>{
+  main.innerHTML=`<div class="catalogContent"><div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1><button class="secondary" id="openStock">Disponibilidad de hoy</button>${checkoutFeedback()}<div class="layout"><section><div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid${group===2?' compactSides':''}">${cards.map(p=>{
     const q=cardQuantity(p.id), out=Stock.isOut(p.id);
     return `<button class="product" data-product="${p.id}" ${out?'disabled':''}><img alt="" src="img/${p.image}.webp" onerror="this.closest('.product').classList.add('noimg');this.remove()">${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${p.name}</strong>${out?'<small class="stockBadge">Agotado por hoy</small>':''}<span class="price">${p.price?money(p.price):(p.priceNote||'')}</span></span></button>`;
-  }).join('')}</div></section><aside class="bag"><h2>Orden actual</h2><div id="bag">${bag()}</div></aside></div><div class="mobileCheckout" ${count()?'':'hidden'}><button class="mobileBag" data-pay><span id="mobileCount"></span><span id="mobileTotal"></span></button>${fastDeliveryButton()}</div>`;
+  }).join('')}</div></section><aside class="bag"><h2>Orden actual</h2><div id="bag">${bag()}</div></aside></div></div><div class="mobileCheckout"><div class="mobileFeedback"></div><button class="mobileBag" data-pay><span id="mobileCount"></span><span id="mobileTotal"></span></button>${fastDeliveryButton()}</div>`;
   refreshMobileBag();
 }
 function refreshMobileBag(){
   const mobile=$('.mobileCheckout');
   if(!mobile)return;
-  mobile.hidden=!count();
-  $('#mobileCount').textContent='Cobrar · '+count();
+  const units=count();
+  mobile.querySelector('.mobileFeedback').innerHTML=lastAdditionPanel(true);
+  mobile.querySelector('.mobileBag').disabled=!units;
+  mobile.querySelector('[data-fast-delivery]').disabled=!units;
+  $('#mobileCount').textContent='Cobrar · '+units;
   $('#mobileTotal').textContent=money(orderTotal())+' →';
   mobile.querySelector('.mobileBag').setAttribute('aria-label','Cobrar '+money(orderTotal()));
 }
@@ -151,14 +166,22 @@ function persistDraft(){
   const latest=pending;
   return write;
 }
-function change(p,delta){
+function change(p,delta,undo=false){
   if(saving||!ready||!p)return;
   if(delta>0&&Stock.isOut(p.id)){notice('Este producto está agotado por hoy.');return;}
   const row=order.items.find(i=>i.id===p.id);
   if(row)row.qty+=delta;else if(delta>0)order.items.push({...p,qty:1});
   order.items=order.items.filter(i=>i.qty>0);
+  lastAddition=delta>0||undo?{
+    orderId:order.id,id:p.id,label:Model.isBulk(p.id)?`${p.name} · ${money(p.price)}`:p.name,undone:undo
+  }:null;
   persistDraft();
   refreshCart(cardIdFor(p.id));
+}
+function undoLastUnit(){
+  if(!lastAddition||lastAddition.orderId!==order.id||lastAddition.undone||view!=='caja'||modal.open)return;
+  const item=order.items.find(p=>p.id===lastAddition.id);
+  if(item)change(item,-1,true);
 }
 function cents(input){
   const value=input.trim().replace(',','.');
@@ -417,7 +440,7 @@ async function finish(payNow){
     const saved=await Storage.checkout(Model.initial(sale,date));
     lastCheckout={saved};
     trackPendingOrder(saved);
-    order=newOrder();method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;zoneAdding=false;modal.close();dialog='';catalog();
+    order=newOrder();lastAddition=null;group=0;method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;zoneAdding=false;modal.close();dialog='';catalog();
   }catch{buttons.forEach(b=>b.disabled=false);refreshPayment();notice('No se pudo guardar. La orden sigue abierta.');}
   finally{saving=false;}
 }
@@ -557,6 +580,7 @@ document.addEventListener('click',e=>{
   else if(d.product==='granel')bulkDialog('granel');
   else if(d.product==='granelt')bulkDialog('granelt');
   else if(d.product)change(Model.products.find(p=>p.id===d.product),1);
+  else if(d.undoUnit!==undefined)undoLastUnit();
   else if(d.delta)change(order.items.find(p=>p.id===d.id),Number(d.delta));
   else if(d.pay!==undefined&&count())beginCheckout();
   else if(d.fastDelivery!==undefined&&count())beginCheckout(true);
@@ -664,11 +688,18 @@ document.addEventListener('input',e=>{
   }
 });
 document.addEventListener('change',e=>{if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;trendAnchor=selectedDay;history();}});
+function catalogScrollPosition(){
+  return $('.catalogContent')?.scrollTop||window.scrollY;
+}
+function restoreCatalogScroll(y){
+  $('.catalogContent').scrollTop=y;
+  window.scrollTo(0,y);
+}
 function refreshStockDay(){
   if(!ready||saving||view!=='caja'||stockRenderDay===Model.businessDay(new Date()))return;
-  const y=window.scrollY;
+  const y=catalogScrollPosition();
   catalog();
-  window.scrollTo(0,y);
+  restoreCatalogScroll(y);
   if(dialog==='stock')stockDialog();
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshStockDay();refreshOrderAges();}});

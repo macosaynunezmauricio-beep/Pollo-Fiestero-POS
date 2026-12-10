@@ -709,7 +709,7 @@ with sync_playwright() as p:
      grid: document.querySelector('.grid'),
      card: document.querySelector('[data-product=spaghetti]'),
      icon: document.querySelector('[data-product=spaghetti] img'),
-     scroll: window.scrollY,
+     scroll: document.querySelector('.catalogContent').scrollTop,
      changes: 0
    };
    new MutationObserver(recs => {
@@ -724,7 +724,7 @@ with sync_playwright() as p:
    catalogBefore.card === document.querySelector('[data-product=spaghetti]')
    && catalogBefore.icon === document.querySelector('[data-product=spaghetti] img')
    && catalogBefore.grid === document.querySelector('.grid')
-   && catalogBefore.scroll === window.scrollY
+   && catalogBefore.scroll === document.querySelector('.catalogContent').scrollTop
    && catalogBefore.changes === 0
  """)
  rapid.locator('.mobileBag').click()
@@ -741,7 +741,7 @@ with sync_playwright() as p:
   rapid.locator('#paymentCart [data-delta="-1"]').click()
  expect(rapid.locator('#finish')).to_be_disabled()
  expect(rapid.locator('[data-product=spaghetti] .quantity')).to_have_count(0)
- expect(rapid.locator('.mobileBag')).not_to_be_visible()
+ expect(rapid.locator('.mobileBag')).to_be_disabled()
  assert not errors, errors
  print('OK: cuatro toques sin reconstruir catálogo ni cambiar scroll; ajuste en el cobro sin recrear el efectivo.')
 
@@ -1109,4 +1109,49 @@ with sync_playwright() as p:
   expect(counter.locator('[data-last-comanda]')).to_be_visible()
   counter.close()
  print('OK: mostrador mantiene el total, el cambio, los métodos y ambas acciones a la vista en pedidos largos.')
+ for width in [390,1024]:
+  capture=browser.new_page(viewport={'width':width,'height':760},locale='es-MX')
+  capture.goto('http://127.0.0.1:8363')
+  expect(capture.locator('.tabs .tab')).to_have_text(['Pollo','Poc-chuc','Complementos'])
+  capture.locator('[data-group="2"]').click()
+  sides=capture.locator('.compactSides .product')
+  expect(sides).to_have_count(17)
+  order=sides.locator('strong').all_text_contents()
+  capture.locator('[data-product=arroz]').click()
+  capture.locator('[data-product=refresco]').click()
+  capture.locator('[data-product=refresco]').click()
+  undo=capture.locator('[data-undo-unit]:visible')
+  expect(undo).to_have_accessible_name('Deshacer una unidad de Refresco')
+  undo.click()
+  expect(undo).to_be_disabled()
+  expect(capture.locator('[data-product=refresco] .quantity')).to_have_text('×1')
+  expect(capture.locator('[data-product=arroz] .quantity')).to_have_text('×1')
+  assert sides.locator('strong').all_text_contents()==order
+  assert sides.evaluate_all('rows=>rows.every(r=>r.getBoundingClientRect().height>=44)')
+  for pesos in ['10','15']:
+   capture.locator('[data-product=granelt]').click()
+   capture.locator('#bulkAmount').fill(pesos)
+   capture.locator('#addBulk').click()
+  capture.locator('[data-group="0"]').click()
+  expect(undo).to_have_accessible_name('Deshacer una unidad de Tortillas a granel · $15')
+  undo.click()
+  capture.wait_for_selector('body[data-draft=saved]')
+  capture.reload()
+  capture.locator('[data-group="2"]').click()
+  expect(capture.locator('[data-product=granelt] .quantity')).to_have_text('×1')
+  capture.locator('[data-pay]:visible').click()
+  expect(capture.locator('#checkoutTotal')).to_have_text('$55')
+  expect(capture.locator('#paymentCart')).to_contain_text('250 g')
+  capture.locator('[data-hold]').click()
+  expect(capture.locator('.lastCheckout')).to_contain_text('Por cobrar')
+  expect(capture.locator('.tab[aria-pressed=true]')).to_have_text('Pollo')
+  if width<=720: expect(undo).to_be_disabled()
+  else: expect(undo).to_have_count(0)
+  capture.locator('[data-product=medio]').click()
+  undo.click()
+  expect(undo).to_be_disabled()
+  expect(capture.locator('[data-pay]:visible')).to_be_disabled()
+  assert capture.evaluate("async () => {const [sale]=await Storage.range();return sale.total===5500 && sale.items.length===3 && !sale.method;}")
+  capture.close()
+ print('OK: deshacer una unidad, distinguir importes a granel, restaurar borrador y volver a Pollo tras crear folio.')
  browser.close()

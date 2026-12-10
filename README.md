@@ -160,3 +160,11 @@ propone su tarifa una vez que eliges ese tipo de entrega.
 Desde el aviso del folio o desde **Ver pedido**, **Comanda PDF** abre el
 selector de Android para guardar la comanda de cocina con folio, hora,
 cantidades y nota. Después puedes imprimirla con una app compatible.
+
+### Captura en hora pico (1.4.14)
+
+Los complementos usan tarjetas compactas con nombre, foto y precio en el orden del catálogo.
+Cada toque agrega una unidad de la presentación elegida. **Deshacer** retira únicamente
+la última unidad agregada al borrador, incluso si era una porción a granel. Puedes seguir
+ajustando cualquier renglón con **+** y **−**. Una vez que se guarda el folio,
+la caja abre **Pollo** para el siguiente pedido.

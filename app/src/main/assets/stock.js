@@ -101,14 +101,14 @@ function handleStock(b){
   }
   if(dialog==='stock'&&(b.dataset.stockToggle!==undefined||b.dataset.stockFamily!==undefined)){
     const family=b.dataset.stockFamily!==undefined;
-    const id=b.dataset.stockToggle, y=modal.scrollTop, catalogY=window.scrollY;
+    const id=b.dataset.stockToggle, y=modal.scrollTop, catalogY=catalogScrollPosition();
     const markOut=b.dataset.stockOut==='true', now=new Date();
     saving=true;
     b.disabled=true;
     const commit=family?Stock.setGroupOut(stockGroup,markOut,now):Stock.setOut(id,markOut,now);
     commit.then(()=>{
       catalog();
-      window.scrollTo(0,catalogY);
+      restoreCatalogScroll(catalogY);
       stockDialog();
       modal.querySelector(family?'[data-stock-family]':'[data-stock-toggle="'+id+'"]')?.focus({preventScroll:true});
       modal.scrollTop=y;
