@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import com.google.firebase.FirebaseApp;
@@ -53,13 +55,33 @@ final class PilotBridge {
             store.setFirestoreSettings(new FirebaseFirestoreSettings.Builder()
                 .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build());
             estado="sin-vinculo";
-            if(auth.getCurrentUser()!=null) check(auth.getCurrentUser(),false);
+            FirebaseUser user=auth.getCurrentUser();
+            if(user!=null){
+                if(tieneInternet()){estado="comprobando";check(user,false);}
+                else estado="pendiente";
+            }
         } catch(Exception ignored) {
             // Unconfigured artifacts cannot send or request a Firebase session.
         }
     }
 
     @JavascriptInterface public String estado(){ return estado; }
+
+    @JavascriptInterface public boolean tieneInternet() {
+        ConnectivityManager manager=activity.getSystemService(ConnectivityManager.class);
+        if(manager==null) return true;
+        NetworkCapabilities caps=manager.getNetworkCapabilities(manager.getActiveNetwork());
+        return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
+
+    // Retry checking an existing device grant; never create a session automatically.
+    @JavascriptInterface public void revalidarSiPendiente() {
+        activity.runOnUiThread(()->{
+            if(auth==null||!"pendiente".equals(estado)||!tieneInternet())return;
+            FirebaseUser user=auth.getCurrentUser();
+            if(user!=null){estado="comprobando";changed();check(user,false);}
+        });
+    }
 
     @JavascriptInterface public void vincular() {
         activity.runOnUiThread(()-> {
@@ -68,7 +90,7 @@ final class PilotBridge {
                     .setMessage("Esta copia no puede enviar pedidos a Firebase.").setPositiveButton("Cerrar",null).show();
                 return;
             }
-            if("autenticando".equals(estado)) return;
+            if("autenticando".equals(estado)||"comprobando".equals(estado)) return;
             FirebaseUser user=auth.getCurrentUser();
             estado="autenticando"; changed();
             if(user!=null){check(user,true);return;}

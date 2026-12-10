@@ -14,11 +14,18 @@ const Pilot = (() => {
   }
   let busy=false, start=false, pending=0, message='', button, interval=null, timeout=null, serial=0;
   function bridge(){return window.RepartoPiloto;}
+  function isOnline(){
+    const b=bridge();
+    return typeof b?.tieneInternet==='function'?b.tieneInternet():navigator.onLine!==false;
+  }
   function paint(){
     if (!button) return;
     const state=bridge()?.estado()||'sin-config';
-    const labels={'sin-config':'Sin configurar','sin-vinculo':'Vincular','autenticando':'Vinculando…','pendiente':'Reintentar','esperando':'Autorizar dispositivo','listo':'Conectada'};
-    button.textContent='Reparto · '+(message||(labels[state]||'Sin configurar'))+(pending?' · '+pending+' sin enviar':'');
+    const labels={'sin-config':'Sin configurar','sin-vinculo':'Vincular','autenticando':'Vinculando…','comprobando':'Comprobando conexión…','pendiente':'Reintentar','esperando':'Autorizar dispositivo','listo':'Conectada'};
+    const label=state!=='sin-config'&&!isOnline()
+      ? (pending?'Se enviará al reconectar':'Sin internet')
+      : (message||(labels[state]||'Sin configurar'));
+    button.textContent='Reparto · '+label+(pending?' · '+pending+' sin enviar':'');
   }
   async function pump() {
     if(!start||busy)return;
@@ -26,6 +33,8 @@ const Pilot = (() => {
     try {
       const entries=await Storage.pilotPending();
       pending=entries.length;
+      if(!isOnline())return;
+      if(b.estado()==='pendiente')b.revalidarSiPendiente?.();
       if(b.estado()!=='listo'||!entries.length||busy)return;
       const next=entries[0], token=String(++serial);
       busy=true;
@@ -33,6 +42,7 @@ const Pilot = (() => {
         if(token!==String(serial)||!busy)return;
         busy=false; serial++; message='Esperando conexión'; paint();
       },14000);
+      message='Enviando…';
       b.enviar(token,JSON.stringify(next));
     }catch{busy=false;message='Pendiente';}
     finally{paint();}
@@ -40,7 +50,10 @@ const Pilot = (() => {
   function mount(){
     if(start||!bridge())return;
     start=true; button=document.createElement('button'); button.id='pilotStatus'; button.type='button';
-    button.addEventListener('click',()=>{message='';bridge().vincular();paint();});
+    button.addEventListener('click',()=>{
+      if(isOnline()||bridge().estado()==='sin-config'){message='';bridge().vincular();}
+      paint();
+    });
     document.querySelector('header nav').append(button);
     document.querySelector('header .brand small').textContent='CAJA PILOTO · NO USAR PARA VENTAS';
     document.title='El Pollo Fiestero · Caja piloto';
@@ -53,8 +66,9 @@ const Pilot = (() => {
         else message='En espera de envío';
       }finally{busy=false;paint();if(ok)pump();}
     };
-    window.addEventListener('online',pump);
-    interval=setInterval(pump,5000);
+    window.addEventListener('offline',paint);
+    window.addEventListener('online',()=>{paint();pump();});
+    interval=setInterval(()=>{paint();pump();},5000);
     window.addEventListener('pagehide',()=>clearInterval(interval),{once:true});
     paint(); pump();
   }
