@@ -130,7 +130,7 @@ final class PilotBridge {
     @JavascriptInterface public void enviar(String token,String raw) {
         if(!token.matches("[0-9]{1,12}")||raw.length()>1200)return;
         activity.runOnUiThread(()->{
-            String id="";long revision=0;
+            String id="";long revision=0;boolean acquired=false;
             try{
                 JSONObject j=new JSONObject(raw);
                 id=j.getString("id");revision=j.getLong("revision");
@@ -141,19 +141,47 @@ final class PilotBridge {
                     revision<1||created<1||amount<0||amount>1000000||!inflight.compareAndSet(false,true)){
                     ack(token,id,revision,false);return;
                 }
+                acquired=true;
                 DocumentReference ref=store.collection("reparto").document(id);
+                DocumentReference summary=store.collection("resumenPiloto").document(uid).collection("entregas").document(id);
                 final String key=id; final long rev=revision;
+                Map<String,Object> history=null;
+                JSONObject details=j.optJSONObject("resumen");
+                if("entregado".equals(status)&&details!=null){
+                    long delivered=details.getLong("entregadoMs"), commission=details.getLong("comisionCentavos");
+                    String day=details.getString("dia");
+                    if(delivered<created||commission<0||commission>100000||
+                       !day.equals(java.time.Instant.ofEpochMilli(delivered).atZone(java.time.ZoneId.of("America/Merida")).toLocalDate().toString())){
+                        inflight.set(false);ack(token,id,revision,false);return;
+                    }
+                    history=new HashMap<>();
+                    history.put("folio",folio);
+                    history.put("entregadoMs",delivered);
+                    history.put("dia",day);
+                    history.put("comisionCentavos",commission);
+                    history.put("porCobrarCentavos",amount);
+                }
+                final Map<String,Object> report=history;
                 Map<String,Object> fields=new HashMap<>();
                 Object[] pairs={"folio",folio,"estado",status,"revision",rev,"creadoMs",created,
                     "cobrarCentavos",amount,"riderUid",uid,"colonia","Colonia de prueba",
                     "direccion","Domicilio ficticio · no entregar","referencias","Caja piloto · pedido simulado"};
                 for(int i=0;i<pairs.length;i+=2)fields.put((String)pairs[i],pairs[i+1]);
                 store.runTransaction(tx->{
-                    Long old=tx.get(ref).getLong("revision");
-                    if(old==null||old<rev)tx.set(ref,fields);
+                    com.google.firebase.firestore.DocumentSnapshot prior=tx.get(ref);
+                    Long old=prior.getLong("revision");
+                    if(old==null||old<rev){
+                        tx.set(ref,fields);
+                        if(report!=null)tx.set(summary,report);
+                        else if("anulado".equals(status)&&"entregado".equals(prior.getString("estado")))tx.delete(summary);
+                    }
                     return true;
                 }).addOnCompleteListener(t->{inflight.set(false);ack(token,key,rev,t.isSuccessful());});
-            } catch(Exception invalid){ack(token,id,revision,false);}
+            } catch(Exception invalid){
+                // Only clear after this invocation acquired the native send slot.
+                if(acquired)inflight.set(false);
+                ack(token,id,revision,false);
+            }
         });
     }
 

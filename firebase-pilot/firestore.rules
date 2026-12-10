@@ -30,6 +30,31 @@ service cloud.firestore {
       allow get: if pilotClient() && request.auth.uid == uid;
       allow list, write: if false;
     }
+    match /resumenPiloto/{uid}/entregas/{order} {
+      function orderPath() {
+        return /databases/$(db)/documents/reparto/$(order);
+      }
+      function relatedNext(status) {
+        let next = getAfter(orderPath()).data;
+        return next.riderUid == uid && next.estado == status
+          && (!exists(orderPath()) || next.revision > get(orderPath()).data.revision);
+      }
+      function validSummary() {
+        let data = request.resource.data;
+        let next = getAfter(orderPath()).data;
+        return data.keys().hasOnly(['folio','dia','entregadoMs','comisionCentavos','porCobrarCentavos'])
+          && data.folio == next.folio
+          && data.dia is string && data.dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && data.entregadoMs is int && data.entregadoMs >= next.creadoMs
+          && data.comisionCentavos is int && data.comisionCentavos >= 0 && data.comisionCentavos <= 100000
+          && data.porCobrarCentavos == next.cobrarCentavos;
+      }
+      allow read: if signedIn() && !pilotClient() && request.auth.uid == uid;
+      allow create, update: if assignedPilot(order)
+        && uid == get(grant()).data.riderUid && relatedNext('entregado') && validSummary();
+      allow delete: if assignedPilot(order)
+        && uid == get(grant()).data.riderUid && relatedNext('anulado');
+    }
     match /reparto/{order} {
       // Preserve the installed rider's existing query and permissions.
       allow read: if signedIn()

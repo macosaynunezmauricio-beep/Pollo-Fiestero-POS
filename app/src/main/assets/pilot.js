@@ -9,8 +9,17 @@ const Pilot = (() => {
     const cobrarCentavos=Model.paid(s)||s.stage==='void'?0:s.total;
     if (!Number.isSafeInteger(createdMs)||createdMs<=0||
         !Number.isSafeInteger(cobrarCentavos)||cobrarCentavos<0||cobrarCentavos>1000000) return null;
-    return {id:'caja-piloto-'+s.orderId, folio:String(s.id).padStart(4,'0'),
+    const event={id:'caja-piloto-'+s.orderId, folio:String(s.id).padStart(4,'0'),
       estado:stages[s.stage], revision:s.audit.length, creadoMs:createdMs, cobrarCentavos};
+    if(s.stage==='delivered'){
+      const delivered=[...s.audit].reverse().find(x=>x?.kind==='delivered');
+      const entregadoMs=Date.parse(delivered?.time);
+      const comisionCentavos=Model.feeOf(s.delivery);
+      if(Number.isSafeInteger(entregadoMs)&&entregadoMs>=createdMs&&comisionCentavos>=0&&comisionCentavos<=100000){
+        event.resumen={entregadoMs,dia:Model.localDay(delivered.time),comisionCentavos};
+      }
+    }
+    return event;
   }
   let busy=false, start=false, pending=0, message='', button, interval=null, timeout=null, serial=0;
   function bridge(){return window.RepartoPiloto;}

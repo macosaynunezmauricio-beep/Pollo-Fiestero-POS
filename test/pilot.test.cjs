@@ -91,3 +91,16 @@ test('al abrir sin red, no pide vincular otra vez y vuelve a comprobar una sesi�
   await p.ctx.P.pump();
   assert.equal(p.button.textContent,'Reparto · Conectada');
 });
+
+test('resumen usa la hora de entrega en Mérida, la tarifa del envío y no los productos',()=>{
+  const waiting={...sale,time:'2026-12-10T01:00:00Z',delivery:{...sale.delivery,fee:2000}};
+  const handed={...waiting,stage:'delivered',audit:[{}, {kind:'delivered',time:'2026-12-10T05:55:00Z'}]};
+  const expected={entregadoMs:Date.parse('2026-12-10T05:55:00Z'),dia:'2026-12-09',comisionCentavos:2000};
+  assert.equal(payload(waiting).resumen,undefined);
+  assert.deepEqual(payload(handed).resumen,expected);
+  assert.equal(payload(handed).cobrarCentavos,20500);
+  const paid={...handed,method:'Tarjeta',audit:[...handed.audit,{kind:'pay',time:'2026-12-10T06:15:00Z'}]};
+  assert.deepEqual(payload(paid).resumen,expected);
+  assert.equal(payload(paid).cobrarCentavos,0);
+  assert.equal(payload({...paid,stage:'void'}).resumen,undefined);
+});
