@@ -64,12 +64,36 @@ const Storage = (() => {
     });
   }
   function updateOrder(id,revision,action) {
-    return run(['ventas'],'readwrite',(tx,done)=>{
+    return run(action.kind==='edit'?['ventas','caja']:['ventas'],'readwrite',(tx,done)=>{
       const store=tx.objectStore('ventas'), query=store.get(id);
-      query.onsuccess=()=>{
+      const editing=action.kind==='edit', box=editing?tx.objectStore('caja'):null;
+      const daily=box?.get('cashDaily'),oldCuts=box?.get('cashCloses'),rules=box?.get('inventoryRules'),stock=box?.get('stockDay');
+      (stock||query).onsuccess=()=>{
         try{
           if(!query.result||(query.result.audit||[]).length!==revision)throw new Error('Este pedido cambió. Ciérralo y vuelve a abrirlo.');
-          const updated=Model.transition(query.result,action,new Date());
+          const before=query.result,now=new Date();
+          const updated=Model.transition(before,action,now);
+          if(editing){
+            const {changed}=Model.orderEditChanges(before,action);
+            const closed=day=>CashClose.latestClose(daily.result??[],day);
+            if(Model.paid(before)&&(closed(Model.saleDay(before))||(oldCuts.result??[]).some(c=>CashClose.inRange([before],c).length)))
+              throw new Error('Este cobro ya está en un corte guardado y no se puede editar.');
+            if(changed&&closed(before.day))throw new Error('Las cantidades ya están en un corte guardado y no se pueden editar.');
+            if(changed){
+              const previous=new Map(),current=new Map();
+              for(const [map,items] of [[previous,before.items],[current,updated.items]])
+                for(const p of items)map.set(p.id,(map.get(p.id)||0)+p.qty);
+              const unavailable=Stock.idsFor(stock.result,now);
+              if([...current].some(([id,qty])=>qty>(previous.get(id)||0)&&unavailable.includes(Stock.productId(id))))
+                throw new Error('No se puede aumentar un producto agotado por hoy.');
+              const historical=before.includedRules??[],configured=rules.result??[];
+              if(!DailyInventory.validRules(configured))throw new Error('No se pudieron leer las reglas de existencias.');
+              const newPresentations=updated.items.filter(p=>!before.items.some(x=>Stock.productId(x.id)===Stock.productId(p.id))
+                &&!historical.some(r=>r.from===Stock.productId(p.id)));
+              const added=DailyInventory.rulesFor(newPresentations,configured);
+              if(added.length)updated.includedRules=[...historical,...added];
+            }
+          }
           store.put(updated);
           done({updated});
         }catch(e){done({error:e.message});}

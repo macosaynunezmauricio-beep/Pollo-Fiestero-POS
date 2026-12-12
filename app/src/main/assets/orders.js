@@ -2,7 +2,7 @@
 const htmlText=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const folio=t=>String(t.id).padStart(4,'0');
 const eventNames={created:'Pedido registrado','created-paid':'Pedido registrado y cobrado',
-  ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado','payment-date':'Fecha de cobro corregida',correct:'Cantidades corregidas','delivery-cash':'Cambio para reparto actualizado',void:'Pedido anulado'};
+  ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado','payment-date':'Fecha de cobro corregida',correct:'Cantidades corregidas','delivery-cash':'Cambio para reparto actualizado',edit:'Pedido modificado',void:'Pedido anulado'};
 const labels={active:'En preparación',ready:'Listos',unpaid:'Por cobrar',delivered:'Entregados',void:'Anulados'};
 let ordersFilter='active',ordersRows=[],openedOrder;
 const isUnpaidOrder=t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t));
@@ -156,7 +156,7 @@ function orderItems(t){
 }
 function describeSnapshot(s){
   if(!s)return '—';
-  return Model.orderStages[s.stage]+' · '+(s.method||'Sin cobro')+' · '+money(s.total)+' · '
+  return Model.orderStages[s.stage]+' · '+(s.method||(s.preferredMethod?s.preferredMethod+' previsto (sin cobro)':'Sin cobro'))+' · '+money(s.total)+' · '
     +s.items.map(p=>p.qty+' × '+p.name+(Model.isBulk(p.id)?' ('+p.grams+' g c/u)':'')).join(', ')
     +(s.expectedCash!=null?' · Efectivo previsto '+money(s.expectedCash):'')
     +(s.delivery&&s.delivery.type==='delivery'&&s.delivery.fee?' · Envío a domicilio — '+(s.delivery.colonia||'Otra colonia')+': '+money(s.delivery.fee):'');
@@ -168,7 +168,7 @@ function orderAudit(t){
   return '<details class="audit" '+(Model.stage(t)==='void'?'open':'')+'><summary>Bitácora · '+events.length+'</summary>'
     +previous+legacy+events.slice().reverse().map(e=>'<article><b>'+eventNames[e.kind]+'</b><small>'+htmlText(Receipts.dateTime({time:e.time}))+'</small>'
       +(e.reason?'<p><b>Motivo:</b> '+htmlText(e.reason)+'</p>':'')
-      +(['correct','void','delivery-cash'].includes(e.kind)?'<p><b>Antes:</b> '+htmlText(describeSnapshot(e.before))+'</p><p><b>Después:</b> '+htmlText(describeSnapshot(e.after))+'</p>':'')
+      +(['correct','void','delivery-cash','edit'].includes(e.kind)?'<p><b>Antes:</b> '+htmlText(describeSnapshot(e.before))+'</p><p><b>Después:</b> '+htmlText(describeSnapshot(e.after))+'</p>':'')
       +(e.kind==='pay'?'<p>'+htmlText(e.after.method)+' · '+money(e.after.total)+(e.after.paidDay?' · Fecha del cobro: '+htmlText(e.after.paidDay):'')+'</p>':'')
       +(e.kind==='payment-date'?'<p>Fecha anterior: '+htmlText(e.before.paidDay)+' · Fecha corregida: '+htmlText(e.after.paidDay)+'</p>':'')
       +'</article>').join('')+'</details>';
@@ -204,7 +204,7 @@ function orderDetail(t){
   const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
   const btn=(action,label,style='secondary')=>'<button class="'+style+'" data-order-action="'+action+'">'+label+'</button>';
   modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">Levantado: '+htmlText(Receipts.dateTime(t))
-    +(paid?' · '+t.method:'')+'</p>'+(orderDatesText(t)?'<p class="hint orderEventDates">'+htmlText(orderDatesText(t))+'</p>':'')+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)+deliveryCashDetail(t)
+    +(paid?' · '+t.method:t.preferredMethod?' · Pago previsto: '+t.preferredMethod:'')+'</p>'+(orderDatesText(t)?'<p class="hint orderEventDates">'+htmlText(orderDatesText(t))+'</p>':'')+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)+deliveryCashDetail(t)
     +(Model.kitchenNote(t.kitchenNote)?'<div class="clientSummary checkoutKitchenNote"><b>Nota de cocina</b><small>'+htmlText(Model.kitchenNote(t.kitchenNote))+'</small></div>':'')
     +'<div class="receipt">'+orderItems(t)+'</div>'+orderIncluded(t)+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'
@@ -214,9 +214,80 @@ function orderDetail(t){
       +(!paid?btn('pay','Registrar cobro'):'')
       +(Model.canPlanDeliveryCash(t)?btn('delivery-cash',Model.deliveryCashPlan(t)?'Editar cambio para reparto':'Anotar cambio para reparto'):'')
       +(paid?btn('receipt','Ver recibo')+btn('payment-date','Corregir fecha de cobro'):'')
-      +(!paid&&['active','ready'].includes(stage)?btn('correct','Corregir cantidades'):'')
+      +((Model.canEditOrder(t)&&(!paid||Model.saleDay(t)===Model.businessDay(new Date())))?btn('edit','Modificar pedido'):'')
       +btn('void',paid?'Anular y registrar devolución':'Anular pedido','secondary danger')+'</div>':'')
     +orderAudit(t));
+}
+function editableLine(p,index){
+  const label=htmlText(p.name+(Model.isBulk(p.id)?' · '+p.grams+' g':''));
+  return '<div class="row editLine"><span><b>'+label+'</b><small>'+money(p.price)+' c/u</small></span>'+
+    '<div class="editQuantity"><button type="button" class="secondary" data-edit-step="-1" aria-label="Quitar uno de '+label+'">−</button>'+
+    '<input type="number" data-edit-qty '+(index==null?'data-edit-id="'+htmlText(p.id)+'"':'data-edit-index="'+index+'"')+
+    ' min="0" max="999" step="1" value="'+p.qty+'" aria-label="Cantidad de '+label+'">'+
+    '<button type="button" class="secondary" data-edit-step="1" aria-label="Agregar uno de '+label+'">+</button></div></div>';
+}
+function editOrderDialog(t){
+  const paid=Model.paid(t),selected=paid?t.method:t.preferredMethod||'';
+  const option=(id,label)=>'<option value="'+id+'">'+label+'</option>';
+  modalView('orderedit','Modificar pedido · Folio '+folio(t),
+    '<p class="hint">'+(paid?'Ya cobrado. La app corrige el registro; no cobra, devuelve ni mueve dinero.':'Este pedido seguirá por cobrar. Pon la cantidad en 0 para quitar un producto.')+'</p>'+
+    '<div id="editLines">'+t.items.map(editableLine).join('')+'</div>'+
+    '<label class="field">Agregar un producto<select id="editProduct">'+option('','Selecciona del menú')+
+    Model.groups.map((g,i)=>'<optgroup label="'+g+'">'+Stock.forGroup(i).filter(p=>!Stock.isOut(p.id)).map(p=>option(p.id,htmlText(p.name))).join('')+'</optgroup>').join('')+'</select></label>'+
+    '<label class="field" id="editBulkField" hidden>Importe a granel (por pieza)<input id="editBulk" inputmode="decimal" maxlength="8"></label>'+
+    '<button type="button" class="secondary" data-edit-add>Agregar al pedido</button>'+
+    '<label class="field">'+(paid?'Forma de pago real':'Forma de pago prevista')+'<select id="editMethod">'+
+    (paid?'':option('','Sin definir'))+Model.methods.map(m=>option(m,m)).join('')+'</select></label>'+
+    '<p class="hint" id="editPaymentHint" aria-live="polite"></p>'+
+    '<label class="field" id="editReceivedField" hidden>Efectivo total recibido<input id="editReceived" inputmode="decimal" maxlength="12"></label>'+
+    '<label class="check" id="editSettledField" hidden><input id="editSettled" type="checkbox">Confirmo que el pago final quedó ajustado fuera de la app.</label>'+
+    '<label class="field">Motivo obligatorio<input id="auditReason" maxlength="200" placeholder="Ej. El cliente agregó un refresco"></label>',
+    '<div class="sum"><span>Nuevo total</span><b id="editTotal">'+money(t.total)+'</b></div>'+
+    '<div class="fileActions"><button class="primary" data-commit-order="edit">Guardar cambios</button>'+
+    '<button class="secondary" data-order-action="detail">Volver al pedido</button></div>');
+  $('#editMethod').value=selected;
+  refreshOrderEdit();
+}
+function orderEditAction(){
+  return {kind:'edit',method:$('#editMethod').value,received:cents($('#editReceived').value),
+    settled:$('#editSettled').checked,reason:$('#auditReason').value,
+    lines:[...body.querySelectorAll('[data-edit-qty]')].map(n=>({index:n.dataset.editIndex==null?null:Number(n.dataset.editIndex),id:n.dataset.editId,qty:n.valueAsNumber}))};
+}
+function refreshOrderEdit(reset=false){
+  const t=openedOrder,action=orderEditAction(),bulk=$('#editProduct').value;
+  $('#editBulkField').hidden=!['granel','granelt'].includes(bulk);
+  $('#editBulkField').style.display=$('#editBulkField').hidden?'none':'';
+  let edited;
+  try{edited=Model.orderEditChanges(t,action);}catch(e){
+    $('#editTotal').textContent='—';$('#editPaymentHint').textContent=e.message;
+  }
+  if(edited){
+    $('#editTotal').textContent=money(edited.total);
+    const diff=edited.total-t.total;
+    const resetReady=edited.changed&&Model.stage(t)==='ready'?' Volverá a En preparación.':'';
+    const cleared=Model.deliveryCashPlan(t)&&(edited.total>t.expectedCash||(action.method&&action.method!=='Efectivo'));
+    $('#editPaymentHint').textContent=(Model.paid(t)
+      ?(diff>0?'Diferencia por cobrar: '+money(diff)+'.':diff<0?'Diferencia por devolver: '+money(-diff)+'.':action.method!==t.method?'Corrige la forma en que recibiste el pago.':'')
+      :(cleared?'Se quitará el cambio previsto para reparto; revísalo antes de salir.':''))+resetReady;
+  }
+  const settlement=Model.paid(t)&&!!edited&&(edited.total!==t.total||action.method!==t.method);
+  for(const [id,visible] of [['editSettledField',settlement],['editReceivedField',settlement&&action.method==='Efectivo']]){
+    $( '#'+id).hidden=!visible;$( '#'+id).style.display=visible?'':'none';
+  }
+  if(reset||!settlement)$('#editSettled').checked=false;
+}
+function addOrderEditProduct(){
+  const id=$('#editProduct').value;
+  if(!id){notice('Selecciona un producto.');return;}
+  const p=id==='granel'?Model.bulk(cents($('#editBulk').value)):id==='granelt'
+    ?Model.bulkTortillas(cents($('#editBulk').value)):Model.editProduct(id);
+  if(!p){notice(id==='granel'?'Escribe un importe de $100 a $360.':'Escribe un importe de $5 a $120.');return;}
+  const ns=[...body.querySelectorAll('[data-edit-qty]')];
+  const old=ns.find(n=>n.dataset.editId===p.id||openedOrder.items[Number(n.dataset.editIndex)]?.id===p.id);
+  if(old){old.value=Math.min(999,(old.valueAsNumber||0)+1);}
+  else $('#editLines').insertAdjacentHTML('beforeend',editableLine({...p,qty:1},null));
+  $('#editProduct').value='';$('#editBulk').value='';
+  refreshOrderEdit(true);notice('');
 }
 function correctionDialog(t,kind){
   const paid=Model.paid(t);
@@ -301,6 +372,8 @@ async function updateOrder(kind){
     const cash=cashState(t.total);
     if(!cash.valid||(requiresActualCash(t)&&!$('#received')?.value.trim()))return;
     Object.assign(action,{method,received:cash.received,paymentDay:$('#orderPaidDay').value});
+  }else if(kind==='edit'){
+    Object.assign(action,orderEditAction());
   }else if(kind==='payment-date'){
     action.paymentDay=$('#orderPaidDay').value;
     action.reason=$('#auditReason').value;
@@ -320,6 +393,7 @@ async function updateOrder(kind){
     if(view==='pedidos')await orders();
     if(lastCheckout?.saved.id===updated.id&&view==='caja')catalog();
     orderDetail(updated);
+    if(kind==='edit')notice('Cambios guardados en el mismo folio.',true);
   }catch(e){notice(e.message||'No se pudo modificar el pedido.');}
   finally{saving=false;}
 }

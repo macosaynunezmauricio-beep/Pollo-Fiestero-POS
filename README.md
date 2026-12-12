@@ -214,3 +214,9 @@ la caja abre **Pollo** para el siguiente pedido.
 - Los cierres anteriores conservan su cálculo original. El respaldo cifrado
   incluye las reglas, movimientos y cortes. Usa la 1.4.18 o posterior para
   restaurar copias creadas con esta versión.
+
+
+### Modificar un folio
+En **Pedidos**, abre el folio y toca **Modificar pedido**. Puedes subir o bajar cantidades, quitar una línea con 0, añadir productos y elegir la forma de pago. El total incluye el mismo envío. Si el pedido no estaba pagado, el método es una preferencia para el cobro posterior, nunca un cobro nuevo. Si los productos de un pedido listo cambian, regresa a preparación; uno ya entregado conserva esa marca.
+
+Para un cobro de hoy con corte abierto, puedes corregir el método y el importe del mismo folio. Confirma primero que hiciste el cobro o la devolución que corresponda fuera de la app. La caja no vuelve a cobrar ni modifica un corte guardado. Cada edición guarda el motivo y los valores anteriores y nuevos en la bitácora.

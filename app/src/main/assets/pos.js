@@ -624,18 +624,25 @@ document.addEventListener('click',e=>{
   else if(d.orderFilter){ordersFilter=d.orderFilter;orders();}
   else if(d.quickPay&&view==='pedidos'&&!modal.open){
     const t=ordersRows.find(t=>t.id===Number(d.quickPay));
-    if(t&&isUnpaidOrder(t)){openedOrder=t;method='Efectivo';orderPayDialog(t);}
+    if(t&&isUnpaidOrder(t)){openedOrder=t;method=t.preferredMethod||'Efectivo';orderPayDialog(t);}
   }
   else if(d.quickKind)quickOrder(b);
   else if(d.cashAmount!==undefined)chooseCashAmount(d.cashAmount);
   else if(d.orderMethod){method=d.orderMethod;orderPayDialog(openedOrder,$('#orderPaidDay')?.value);}
+  else if(d.editAdd!==undefined&&dialog==='orderedit')addOrderEditProduct();
+  else if(d.editStep&&dialog==='orderedit'){
+    const q=b.closest('.editQuantity').querySelector('input');
+    q.value=Math.max(0,Math.min(999,(q.valueAsNumber||0)+Number(d.editStep)));
+    refreshOrderEdit(true);
+  }
   else if(d.commitOrder)updateOrder(d.commitOrder);
   else if(d.receiptDetail!==undefined)orderDetail(openedOrder);
   else if(d.orderAction){
     if(d.orderAction==='detail')orderDetail(openedOrder);
     else if(d.orderAction==='receipt')receipt(openedOrder,false);
     else if(d.orderAction==='correct'||d.orderAction==='void')correctionDialog(openedOrder,d.orderAction);
-    else if(d.orderAction==='pay'){method='Efectivo';orderPayDialog(openedOrder);}
+    else if(d.orderAction==='edit')editOrderDialog(openedOrder);
+    else if(d.orderAction==='pay'){method=openedOrder.preferredMethod||'Efectivo';orderPayDialog(openedOrder);}
     else if(d.orderAction==='payment-date')paymentDateDialog(openedOrder);
     else if(d.orderAction==='delivery-cash')editDeliveryCash(openedOrder);
     else updateOrder(d.orderAction);
@@ -658,6 +665,7 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('input',e=>{
+  if(dialog==='orderedit'&&(e.target.matches('[data-edit-qty]')||e.target.id==='editReceived'))refreshOrderEdit(true);
   if(e.target.id==='orderPaidDay'&&dialog==='orderpay')refreshOrderPayment();
   if(e.target.id==='customerSearch'||e.target.id==='pickCustomerSearch')renderCustomerMatches(e.target);
   if(e.target.id==='kitchenNote'&&dialog==='payment'){
@@ -694,7 +702,7 @@ document.addEventListener('input',e=>{
     else if(dialog==='orderpay')refreshOrderPayment();
   }
 });
-document.addEventListener('change',e=>{if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;trendAnchor=selectedDay;history();}});
+document.addEventListener('change',e=>{if(dialog==='orderedit'&&['editProduct','editMethod'].includes(e.target.id))refreshOrderEdit(e.target.id==='editMethod');if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;trendAnchor=selectedDay;history();}});
 function catalogScrollPosition(){
   return $('.catalogContent')?.scrollTop||window.scrollY;
 }

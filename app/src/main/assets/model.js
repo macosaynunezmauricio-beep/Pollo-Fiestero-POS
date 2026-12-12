@@ -87,9 +87,35 @@ const Model = (() => {
     return canPlanDeliveryCash(s)&&Number.isSafeInteger(expected)&&expected>=s.total&&expected>0
       ?{expected,change:expected-s.total}:null;
   }
+  const canEditOrder=s=>['active','ready','delivered'].includes(stage(s));
+  function editProduct(id){
+    const regular=products.find(p=>p.id===id);
+    if(regular)return regular;
+    const match=/^(granelt?)-(\d+)$/.exec(id);
+    return match?(match[1]==='granelt'?bulkTortillas:bulk)(Number(match[2])):null;
+  }
+  function editOrderItems(s,lines){
+    if(!Array.isArray(lines)||lines.length>150)throw new Error('Revisa los productos del pedido.');
+    const used=new Set();
+    return lines.map(({index,id,qty})=>{
+      if(!Number.isSafeInteger(qty)||qty<0||qty>999)throw new Error('Usa cantidades enteras de 0 a 999.');
+      const key=index!=null?'i'+index:'p'+id;
+      const product=index!=null?(Number.isSafeInteger(index)?s.items[index]:null):editProduct(id);
+      if(!product||used.has(key))throw new Error('Revisa los productos del pedido.');
+      used.add(key);
+      return {...product,qty};
+    }).filter(p=>p.qty>0);
+  }
+  function orderEditChanges(s,action){
+    const items=editOrderItems(s,action.lines), totalAmount=totalSale(items,s.delivery);
+    if(!items.length)throw new Error('Para quitar todo el pedido, usa Anular.');
+    if(!Number.isSafeInteger(totalAmount))throw new Error('Revisa el importe del pedido.');
+    const changed=items.length!==s.items.length||items.some((p,i)=>p.id!==s.items[i]?.id||p.price!==s.items[i]?.price||p.qty!==s.items[i]?.qty);
+    return {items,total:totalAmount,changed};
+  }
   function snapshot(s){
     return {stage:stage(s),method:s.method||null,total:s.total,received:s.received??null,
-      change:s.change??null,paidDay:paid(s)?saleDay(s):null,expectedCash:s.expectedCash??null,delivery:s.delivery?{...s.delivery}:null,
+      change:s.change??null,paidDay:paid(s)?saleDay(s):null,preferredMethod:s.preferredMethod??null,expectedCash:s.expectedCash??null,delivery:s.delivery?{...s.delivery}:null,
       items:s.items.map(p=>({id:p.id,name:p.name,qty:p.qty,price:p.price,grams:p.grams}))};
   }
   function withEvent(next,previous,kind,now,reason=''){
@@ -120,7 +146,7 @@ const Model = (() => {
     else if(kind==='pay'&&!paid(s)&&methods.includes(action.method)){
       const today=businessDay(now),day=action.paymentDay??today;
       if(!allowedPaymentDay(s,day,today))throw new Error('Elige una fecha válida entre el día del pedido y hoy.');
-      next.method=action.method;next.paidAt=now.toISOString();next.paidDay=day;delete next.expectedCash;
+      next.method=action.method;next.paidAt=now.toISOString();next.paidDay=day;delete next.expectedCash;delete next.preferredMethod;
       if(action.method==='Efectivo'){
         // s.total ya incluye el envío (se guardó con totalSale al capturar).
         if(!Number.isSafeInteger(action.received)||action.received<s.total)throw new Error('Revisa el efectivo recibido.');
@@ -131,6 +157,30 @@ const Model = (() => {
       if(!allowedPaymentDay(s,action.paymentDay,businessDay(now)))throw new Error('Elige una fecha válida entre el día del pedido y hoy.');
       if(saleDay(s)===action.paymentDay)throw new Error('Elige una fecha diferente a la registrada.');
       next.paidDay=action.paymentDay;
+    }else if(kind==='edit'&&canEditOrder(s)){
+      if(!reason||reason.length>200)throw new Error('Escribe el motivo de la modificación.');
+      const edited=orderEditChanges(s,action);
+      const selected=action.method||null;
+      if(selected!==null&&!methods.includes(selected))throw new Error('Elige una forma de pago válida.');
+      if(!edited.changed&&selected===(paid(s)?s.method:s.preferredMethod??null))
+        throw new Error('No hay cambios para guardar.');
+      next.items=edited.items;next.total=edited.total;
+      if(edited.changed&&stage(s)==='ready')next.stage='active';
+      if(paid(s)){
+        if(!selected)throw new Error('Indica cómo se pagó este folio.');
+        if(saleDay(s)!==businessDay(now))throw new Error('Este cobro pertenece a otro día.');
+        if((selected!==s.method||next.total!==s.total)&&action.settled!==true)
+          throw new Error('Confirma que el pago final ya quedó ajustado fuera de la app.');
+        next.method=selected;
+        if(selected==='Efectivo'){
+          const received=selected===s.method&&next.total===s.total?s.received:action.received;
+          if(!Number.isSafeInteger(received)||received<next.total)throw new Error('Revisa el efectivo recibido.');
+          next.received=received;next.change=received-next.total;
+        }else{delete next.received;delete next.change;}
+      }else{
+        if(selected)next.preferredMethod=selected;else delete next.preferredMethod;
+        if(selected&&selected!=='Efectivo'||!deliveryCashPlan(next))delete next.expectedCash;
+      }
     }else if(kind==='correct'&&!paid(s)&&['active','ready'].includes(stage(s))){
       if(!reason||reason.length>200)throw new Error('Escribe el motivo de la corrección.');
       if(!Array.isArray(action.quantities)||action.quantities.length!==s.items.length||
@@ -246,6 +296,6 @@ const Model = (() => {
     }
     return {charged:charged.reverse(),placed:placed.reverse(),other:other.reverse(),lateRecords:lateRecords.reverse()};
   }
-  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,canPlanDeliveryCash,deliveryCashPlan,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
+  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;
