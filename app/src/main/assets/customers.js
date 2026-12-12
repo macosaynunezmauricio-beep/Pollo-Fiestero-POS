@@ -72,8 +72,11 @@ function editCustomer(c,fromPicker=false,fromCheckout=false){
     +'<label class="field">Nombre<input id="clientName" required maxlength="100" autocomplete="off"></label>'
     +'<label class="field">Celular<input id="clientPhone" type="tel" required maxlength="24" placeholder="10 dígitos, con o sin +52" autocomplete="off"></label>'
     +'<label class="field">Dirección (opcional)<textarea id="clientAddress" maxlength="300" rows="3" placeholder="Calle, número, colonia y referencias"></textarea></label>'
-    +'<label class="field">Colonia (opcional)<input id="clientColonia" maxlength="100" autocomplete="off" list="coloniaList" placeholder="Ej. Lázaro Cárdenas"><datalist id="coloniaList">'
-    +Zones.zones.map(z=>'<option value="'+htmlText(z.name)+'"></option>').join('')+'</datalist></label>'
+    +'<div id="clientColoniaControl" class="clientColoniaControl"><label for="clientColonia">Colonia (opcional)</label>'
+    +'<div class="clientColoniaEntry"><input id="clientColonia" type="text" maxlength="100" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Ej. Lázaro Cárdenas" role="combobox" aria-autocomplete="list" aria-controls="clientColoniaResults" aria-expanded="false">'
+    +'<button class="secondary" type="button" data-client-colonia-toggle aria-label="Mostrar u ocultar colonias" aria-expanded="false" aria-controls="clientColoniaResults">▾</button></div>'
+    +'<div class="clientColoniaResults" id="clientColoniaResults" role="listbox" aria-label="Colonias que coinciden" hidden></div>'
+    +'<p class="hint clientColoniaStatus" id="clientColoniaStatus" role="status" hidden></p></div>'
     +'<p class="hint">Si la colonia está en el catálogo de envíos, su tarifa se propone sola al cobrar a domicilio.</p>'
     +'<div class="fileActions"><button class="primary" type="submit">Guardar cliente</button>'
     +(c?'<button class="quiet danger" type="button" data-delete-customer="'+c.id+'">Eliminar cliente</button>':'')
@@ -92,6 +95,83 @@ function editCustomer(c,fromPicker=false,fromCheckout=false){
     else $('#clientName').value=pickSearch.trim().slice(0,100);
   }
 }
+// Android's native datalist can cover the form and the keyboard. Keep
+// results in the form's own scroll flow instead, without redrawing the input.
+let activeClientColonia=-1;
+function setClientColoniaExpanded(expanded){
+  const input=$('#clientColonia'),toggle=$('[data-client-colonia-toggle]'),results=$('#clientColoniaResults'),status=$('#clientColoniaStatus');
+  if(!input||!results)return false;
+  const changed=input.getAttribute('aria-expanded')==='true';
+  input.setAttribute('aria-expanded',String(expanded));
+  toggle.setAttribute('aria-expanded',String(expanded));
+  results.hidden=!expanded;
+  status.hidden=!expanded||!status.textContent;
+  if(!expanded){activeClientColonia=-1;input.removeAttribute('aria-activedescendant');results.replaceChildren();}
+  return changed;
+}
+const closeCustomerColonies=()=>setClientColoniaExpanded(false);
+function renderClientColonias(){
+  const input=$('#clientColonia'),list=$('#clientColoniaResults'),status=$('#clientColoniaStatus');
+  if(!input||!list||!status)return;
+  const matches=Zones.search(input.value);
+  activeClientColonia=-1;input.removeAttribute('aria-activedescendant');
+  list.innerHTML=matches.slice(0,12).map((z,i)=>'<button id="clientColoniaOption'+i+'" type="button" class="clientColoniaOption" tabindex="-1" role="option" aria-selected="false" data-client-colonia="'+htmlText(z.id)+'">'+htmlText(z.name)+'</button>').join('');
+  list.scrollTop=0;
+  status.textContent=!matches.length?'No hay coincidencias. Puedes guardar el nombre como lo escribiste.'
+    :matches.length>12?'Escribe más letras para acotar la búsqueda.':'';
+  setClientColoniaExpanded(true);
+}
+function chooseClientColonia(id){
+  const zone=Zones.byId(id),input=$('#clientColonia');
+  if(!zone||!input)return;
+  input.value=zone.name;closeCustomerColonies();
+  // Keep focus in the form but dismiss the software keyboard on selection.
+  $('[data-client-colonia-toggle]')?.focus({preventScroll:true});
+}
+document.addEventListener('pointerdown',e=>{
+  if(!$('#clientColoniaControl'))return;
+  if(!e.target.closest('#clientColoniaControl'))closeCustomerColonies();
+});
+document.addEventListener('mousedown',e=>{
+  if(e.target.closest('[data-client-colonia]'))e.preventDefault();
+});
+document.addEventListener('click',e=>{
+  if(e.target.id==='clientColonia'&&e.target.getAttribute('aria-expanded')==='false')renderClientColonias();
+});
+document.addEventListener('focusin',e=>{
+  if(e.target.id==='clientColonia')renderClientColonias();
+  else if(!e.target.closest('#clientColoniaControl'))closeCustomerColonies();
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.id!=='clientColonia'||e.isComposing)return;
+  const input=e.target;
+  let expanded=input.getAttribute('aria-expanded')==='true';
+  if(e.key==='Escape'&&expanded){
+    e.preventDefault();e.stopPropagation();closeCustomerColonies();return;
+  }
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    if(!expanded)renderClientColonias();
+    const options=[...document.querySelectorAll('#clientColoniaResults [data-client-colonia]')];
+    if(!options.length)return;
+    activeClientColonia=activeClientColonia<0?(e.key==='ArrowDown'?0:options.length-1)
+      :Math.max(0,Math.min(options.length-1,activeClientColonia+(e.key==='ArrowDown'?1:-1)));
+    for(const [i,opt] of options.entries())opt.setAttribute('aria-selected',String(i===activeClientColonia));
+    const choice=options[activeClientColonia];
+    input.setAttribute('aria-activedescendant',choice.id);
+    choice.scrollIntoView({block:'nearest',inline:'nearest'});return;
+  }
+  if(e.key==='Enter'&&expanded){
+    e.preventDefault();
+    const choice=document.querySelectorAll('#clientColoniaResults [data-client-colonia]')[activeClientColonia];
+    if(choice)chooseClientColonia(choice.dataset.clientColonia);
+    else{
+      const zone=Zones.find(input.value);
+      if(zone)chooseClientColonia(zone.id);
+      else{closeCustomerColonies();$('[data-client-colonia-toggle]')?.focus({preventScroll:true});}
+    }
+  }
+});
 function draftWithCustomerZone(draft,customer){
   const delivery=draft.delivery;
   if(delivery?.type!=='delivery'||Model.feeOf(delivery)||!customer?.colonia)return draft;
@@ -116,6 +196,7 @@ async function chooseCustomer(id){
   }finally{saving=false;}
 }
 document.addEventListener('input',e=>{
+  if(e.target.id==='clientColonia')renderClientColonias();
   if(dialog==='newCustomerCheckout'&&e.target.id==='clientPhone'){
     $('[data-find-duplicate]').hidden=true;
     $('#fileFeedback').textContent='';
@@ -180,7 +261,11 @@ function backFromCustomerDialog(){
 }
 function handleCustomerClick(b){
   const d=b.dataset;
-  if(b.id==='navCustomers')customersView();
+  if(d.clientColoniaToggle!==undefined&&$('#clientColonia')){
+    if(!closeCustomerColonies())renderClientColonias();
+  }
+  else if(d.clientColonia!==undefined&&$('#clientColonia'))chooseClientColonia(d.clientColonia);
+  else if(b.id==='navCustomers')customersView();
   else if(d.pickCustomer!==undefined)customerPicker();
   else if(d.saveCustomerCheckout!==undefined&&dialog==='payment'&&!customerById(order.customerId)){
     cashBeforePicker=$('#received')?.value||'';

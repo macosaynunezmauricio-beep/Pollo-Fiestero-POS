@@ -161,3 +161,16 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 .invWarn{color:#9d261c;font-weight:700}
 .invFolios{font-size:.86rem;margin-top:5px}
 .invFolios p{overflow-wrap:anywhere}
+
+.clientColoniaControl{display:grid;gap:7px;margin:16px 0}
+.clientColoniaControl>label{font-weight:650}
+.clientColoniaEntry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.clientColoniaEntry input{width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:16px}
+.clientColoniaEntry button{min-width:44px;min-height:44px}
+.clientColoniaResults{max-height:140px;max-height:min(140px,26dvh);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:9px;background:var(--card)}
+.clientColoniaResults[hidden],.clientColoniaStatus[hidden]{display:none}
+.clientColoniaResults:empty{display:none}
+.clientColoniaOption{display:block;width:100%;min-height:44px;padding:8px 12px;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent}
+.clientColoniaOption:last-child{border-bottom:0}
+.clientColoniaOption:hover,.clientColoniaOption[aria-selected=true]{background:#f0e5d4}
+.clientColoniaStatus{margin:0}

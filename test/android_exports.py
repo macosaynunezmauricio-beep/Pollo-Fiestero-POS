@@ -223,7 +223,13 @@ with TemporaryDirectory() as out:
     # Verify the customer workflow in the packaged assets, not only browser files.
     page.click('#navCustomers')
     page.click('[data-new-customer]')
-    page.evaluate("document.querySelector('#clientName').value='Cliente de prueba';document.querySelector('#clientPhone').value='+52 999 000 0000';document.querySelector('#clientAddress').value='Dirección de prueba';document.querySelector('#clientColonia').value='Esperanza';document.querySelector('#customerForm').requestSubmit()")
+    page.click('#clientColonia')
+    page.evaluate("""var field=document.querySelector('#clientColonia');field.value='esperanza';
+      field.dispatchEvent(new Event('input',{bubbles:true}));""")
+    page.wait("document.querySelector('#clientColoniaResults [data-client-colonia]')?.textContent.includes('Esperanza')")
+    page.click('#clientColoniaResults [data-client-colonia]')
+    page.wait("document.querySelector('#clientColoniaResults').hidden && document.querySelector('#clientColonia').value.includes('Esperanza')")
+    page.evaluate("document.querySelector('#clientName').value='Cliente de prueba';document.querySelector('#clientPhone').value='+52 999 000 0000';document.querySelector('#clientAddress').value='Dirección de prueba';document.querySelector('#customerForm').requestSubmit()")
     page.wait("document.querySelector('.customerTicket')?.textContent.includes('Cliente de prueba')")
     page.ws.close()
     adb('shell','am','force-stop',PACKAGE+'.caja')

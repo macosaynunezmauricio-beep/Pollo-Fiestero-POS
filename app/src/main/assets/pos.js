@@ -24,7 +24,7 @@ function modalView(type,title,html,footer=''){
   if (!modal.open) modal.showModal();
 }
 function close(){if(saving)return;modal.close();dialog='';}
-modal.addEventListener('cancel',e=>{if(saving||backFromCustomerDialog())e.preventDefault();});
+modal.addEventListener('cancel',e=>{if(saving||closeCustomerColonies()||backFromCustomerDialog())e.preventDefault();});
 // A close event can arrive after the next order opened a new dialog.
 modal.addEventListener('close',()=>{if(!modal.open)dialog='';});
 function switchView(label){
@@ -706,7 +706,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshSt
 setInterval(refreshStockDay,30000);
 setInterval(refreshOrderAges,10000);
 window.posBack=()=>{
-  if(modal.open){if(!saving&&!backFromCustomerDialog())close();return true;}
+  if(modal.open){if(!saving&&!closeCustomerColonies()&&!backFromCustomerDialog())close();return true;}
   if(view!=='caja'){catalog();return true;}
   return false;
 };
