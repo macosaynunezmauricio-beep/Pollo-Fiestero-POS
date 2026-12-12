@@ -65,3 +65,15 @@ test('daily close saves an independent historical inventory snapshot and legacy 
  assert.throws(()=>Cash.appendDailyClose(opening,{...fields,inventory:{day:nextDay,rows:rs}},now));
  assert.throws(()=>I.save(s,{day,kind:'add',revision:0,values:[{id:'chicken',amount:4}]},now),/cambiaron/);
 });
+
+test('the inventory scripts can be served by the packaged Android WebView',()=>{
+ const fs=require('node:fs'), path=require('node:path');
+ const assets=path.join(__dirname,'../app/src/main/assets');
+ const document=fs.readFileSync(path.join(assets,'index.html'),'utf8');
+ const scripts=Array.from(document.matchAll(/<script src="([^"]+)"/g),x=>x[1]);
+ assert.ok(scripts.length&&scripts.includes('inventoryui.js'));
+ for(const src of scripts){
+   assert.match(src,/^[a-z]+\.js$/);
+   assert.ok(fs.existsSync(path.join(assets,src)),src);
+ }
+});
