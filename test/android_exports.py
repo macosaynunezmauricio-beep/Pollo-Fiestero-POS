@@ -136,11 +136,11 @@ with TemporaryDirectory() as out:
     assert 'targetSdk=36' in installed
     page=start(PACKAGE+'.caja')
     page.click('#navHist')
-    page.click('.ticket')
+    page.click('#chargedReceipts .ticket')
     page.wait("document.querySelector('#modal').open && document.querySelector('#modalBody').innerText.toLowerCase().includes('folio 0001')")
     adb('shell','input','keyevent','4')
     page.wait("!document.querySelector('#modal').open")
-    page.click('.ticket')
+    page.click('#chargedReceipts .ticket')
     for ext in ['png','pdf']:
         page.click('[data-receipt="'+ext+'"]')
         press_save(page)
@@ -285,6 +285,7 @@ with TemporaryDirectory() as out:
     page.click('.x')
     page.click('#navCaja')
     page.click('[data-group="2"]')
+    page.click('[data-inventory-open]')
     page.click('#openStock')
     page.click('[data-stock-toggle="spaghetti"]')
     page.wait("document.querySelector('[data-stock-toggle=spaghetti]')?.textContent==='Reactivar'")

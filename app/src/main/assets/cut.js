@@ -175,7 +175,7 @@ function cutTotals(report){
   </div>`;
 }
 const drawerMoneyInput=n=>(n/100).toFixed(2);
-function drawerPanel(report,sales=[]){
+function drawerPanel(report,sales=[],review=""){
   drawerSales=sales;
   const day=selectedDay, now=CashClose.local(new Date());
   const opening=CashClose.latestOpening(savedDailyCash,day), lastClose=CashClose.latestClose(savedDailyCash,day);
@@ -205,6 +205,7 @@ function drawerPanel(report,sales=[]){
       <div class="drawerInputs">${input('withdrawals','Retiros de efectivo (opcional)','0.00')}${input('counted','Efectivo contado','Por contar')}</div>
       <div class="row"><span>Efectivo esperado</span><b id="drawerExpected">${money(cash)}</b></div>
       <p class="hint" id="drawerResult" role="status">Captura el efectivo contado para ver la diferencia.</p>
+      ${review}
       <label class="field" id="drawerReasonField" hidden>Motivo de la corrección<input data-drawer-field="reason" maxlength="200" value="${htmlText(values.reason||'')}"></label>
       <p class="hint" id="drawerCloseHint" role="status"></p>
       <div class="fileActions"><button class="primary" data-cash-close="save" disabled>Guardar cierre del día</button>

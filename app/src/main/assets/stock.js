@@ -77,7 +77,7 @@ function stockDialog(){
     return `<div class="row stockRow"><div><b>${htmlText(p.name)}</b><small class="stockState">${out?'Agotado por hoy':'Disponible'}</small></div>
       <button type="button" class="secondary" data-stock-toggle="${p.id}" data-stock-out="${!out}" aria-label="${out?'Reactivar':'Marcar agotado'}: ${htmlText(p.name)}">${out?'Reactivar':'Marcar agotado'}</button></div>`;
   }).join('');
-  modalView('stock','Disponibilidad de hoy',`<p class="hint">Los cambios solo afectan las nuevas cantidades. Puedes reactivar una presentación o toda la categoría cuando vuelva a estar disponible. La disponibilidad se reinicia al cambiar de día en Mérida.</p>
+  modalView('stock','Disponibilidad de hoy',`<button class="quiet" data-back-inventory>Volver a existencias</button><p class="hint">Los cambios solo afectan las nuevas cantidades. Puedes reactivar una presentación o toda la categoría cuando vuelva a estar disponible. La disponibilidad se reinicia al cambiar de día en Mérida.</p>
     <div class="tabs stockTabs" aria-label="Categorías">${tabs}</div>
     <button type="button" class="secondary stockFamily" data-stock-family="${stockGroup}" data-stock-out="${!allOut}">${familyAction}</button>
     <div class="stockList">${rows}</div>`);

@@ -100,14 +100,37 @@ const DailyInventory = ((model) => {
     }
     return catalog?.group===2?[line.id,qty]:null;
   }
+  // Cada folio conserva sus propias reglas. Al corregir cantidades se vuelve
+  // a calcular el consumo, sin añadir líneas de venta ni cambiar importes.
+  const sources=[...model.products,{id:'granel',name:'Poc-chuc a granel (por porción)'},
+    {id:'granelt',name:'Tortillas a granel (por porción)'}];
+  const sourceId=id=>id.startsWith('granel-')?'granel':id.startsWith('granelt-')?'granelt':id;
+  function validRules(rules){
+    const seen=new Set();
+    return Array.isArray(rules)&&rules.length<=sources.length*products.length&&rules.every(r=>{
+      if(!r||!sources.some(p=>p.id===r.from)||!products.slice(2).some(p=>p.id===r.id)||
+        r.from===r.id||!quantity(r.amount)||!r.amount||seen.has(r.from+':'+r.id))return false;
+      seen.add(r.from+':'+r.id);
+      return true;
+    });
+  }
+  const rulesFor=(items,rules)=>rules.filter(r=>items.some(p=>sourceId(p.id)===r.from));
+  function usage(items,rules=[]){
+    const quantities=new Map();
+    const add=(id,n)=>quantities.set(id,(quantities.get(id)||0)+n);
+    for(const line of items){
+      const value=lineQty(line);
+      if(!value)continue;
+      add(...value);
+      for(const r of rules)if(r.from===sourceId(line.id))add(r.id,line.qty*r.amount);
+    }
+    return quantities;
+  }
   function tally(orders,day){
     const used=new Map();
     for(const order of orders){
       if(order.day!==day||model.stage(order)==='void')continue;
-      for(const line of order.items??[]){
-        const value=lineQty(line);
-        if(!value)continue;
-        const [id,amount]=value;
+      for(const [id,amount] of usage(order.items??[],order.includedRules)){
         const row=used.get(id)??{recorded:0,pending:0,folios:new Set()};
         row.recorded+=amount;
         if(['active','ready'].includes(model.stage(order)))row.pending+=amount;
@@ -123,8 +146,10 @@ const DailyInventory = ((model) => {
       const s=stock.get(p.id)??{opening:null,added:0,other:0,counted:null};
       const u=used.get(p.id)??{recorded:0,pending:0,folios:new Set()};
       const expected=s.opening===null?null:s.opening+s.added-s.other-u.recorded;
+      // Un apartado ya no se ofrece, pero sigue físicamente hasta la entrega.
+      const physical=expected===null?null:expected+u.pending;
       return {id:p.id,...s,recorded:u.recorded,pending:u.pending,folios:[...u.folios].sort((a,b)=>a-b),
-        expected,difference:expected===null||s.counted===null?null:s.counted-expected};
+        expected,physical,difference:physical===null||s.counted===null?null:s.counted-physical};
     });
   }
   const relevant=r=>r.opening!==null||r.recorded>0;
@@ -142,12 +167,16 @@ const DailyInventory = ((model) => {
         ![r.recorded,r.pending].every(x=>Number.isSafeInteger(x)&&x>=0)||r.pending>r.recorded||
         !Array.isArray(r.folios)||r.folios.length>10000||!r.folios.every((n,i)=>Number.isSafeInteger(n)&&n>0&&(!i||n>r.folios[i-1])))return false;
       const expected=r.opening===null?null:r.opening+r.added-r.other-r.recorded;
-      if(r.expected!==expected||r.difference!==(expected===null||r.counted===null?null:r.counted-expected)||
+      // Hasta la 1.4.17 el corte comparaba contra el disponible. Preservarlo intacto.
+      const physical=expected===null?null:expected+r.pending;
+      const legacy=r.physical===undefined;
+      if((!legacy&&r.physical!==physical)||r.expected!==expected||
+        r.difference!==(expected===null||r.counted===null?null:r.counted-(legacy?expected:physical))||
         (r.opening===null&&(r.counted!==null||r.added||r.other)))return false;
       ids.add(r.id);
     }
     return true;
   }
-  return {products,byId,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
+  return {products,byId,sources,validRules,rulesFor,usage,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
 })(typeof module==='undefined'?Model:require('./model.js'));
 if(typeof module!=='undefined')module.exports=DailyInventory;

@@ -42,12 +42,12 @@ test('count by order origin, include guarded orders, show pending separately and
  s=record(s,'count',{chicken:2,poc:268,refresco:1,granelt:500});
  const rows=I.rows(s,orders,day);
  const find=id=>rows.find(r=>r.id===id);
- assert.deepEqual(find('chicken'),{id:'chicken',opening:12,added:0,other:0,counted:2,recorded:11,pending:1,folios:[10,11],expected:1,difference:1});
+ assert.deepEqual(find('chicken'),{id:'chicken',opening:12,added:0,other:0,counted:2,recorded:11,pending:1,folios:[10,11],expected:1,physical:2,difference:0});
  assert.equal(find('poc').recorded,1232);
  assert.equal(find('poc').difference,0);
  assert.equal(find('granelt').expected,500);
- assert.equal(find('refresco').difference,-1);
- assert.equal(I.stats(rows).differences,2);
+ assert.equal(find('refresco').difference,-3);
+ assert.equal(I.stats(rows).differences,1);
  const snapshot={day,rows:rows.filter(I.relevant)};
  assert.equal(I.validateSnapshot(snapshot,day),true);
  assert.equal(I.validateSnapshot({...snapshot,rows:snapshot.rows.map(r=>({...r,difference:0}))},day),false);
@@ -76,4 +76,39 @@ test('the inventory scripts can be served by the packaged Android WebView',()=>{
    assert.match(src,/^[a-z]+\.js$/);
    assert.ok(fs.existsSync(path.join(assets,src)),src);
  }
+});
+
+test('un apartado queda en el local hasta la entrega, aunque se pague antes',()=>{
+  const data=record(record([],'opening',{chicken:48}),'count',{chicken:48});
+  const sale=Model.initial({id:1,items:[line('entero')],method:'Efectivo',total:18500,day,time:now.toISOString()},now);
+  const r=I.rows(data,[sale],day)[0];
+  assert.deepEqual([r.expected,r.physical,r.pending,r.difference],[44,48,4,0]);
+  const delivered=Model.transition(sale,{kind:'pickup-delivered'},now);
+  const d=I.rows(data,[delivered],day)[0];
+  assert.deepEqual([d.expected,d.physical,d.pending,d.difference],[44,44,0,4]);
+  const legacy={...r,difference:4}; delete legacy.physical;
+  assert.ok(I.validateSnapshot({day,rows:[legacy]},day));
+  assert.ok(!I.validateSnapshot({day,rows:[{...r,physical:44,difference:4}]},day));
+});
+test('reglas por presentación, porciones extra y correcciones sin afectar el importe',()=>{
+  const rules=[{from:'entero',id:'arroz',amount:2},{from:'medio',id:'arroz',amount:1},
+    {from:'entero',id:'granelt',amount:250}];
+  assert.ok(I.validRules(rules));
+  for(const bad of [[...rules,rules[0]],[{from:'arroz',id:'arroz',amount:1}],
+      [{from:'medio',id:'poc',amount:1}],[{...rules[0],amount:0}],[{...rules[1],amount:1.5}]]){
+    assert.equal(I.validRules(bad),false);
+  }
+  const items=[line('entero',2),line('arroz')];
+  const start=Model.initial({id:1,items,method:null,total:Model.total(items),day,time:now.toISOString()},now);
+  const sale={...start,includedRules:I.rulesFor(items,rules)};
+  assert.equal(sale.includedRules.length,2);
+  const usage=t=>I.rows([], [t],day).find(r=>r.id==='arroz').recorded;
+  assert.equal(usage(start),1);
+  assert.equal(usage(sale),5);
+  assert.equal(sale.total,39000);
+  assert.equal(I.usage(items,rules).get('granelt'),500);
+  const corrected=Model.transition(sale,{kind:'correct',quantities:[1,1],reason:'Ajuste'},now);
+  assert.equal(usage(corrected),3);
+  assert.equal(corrected.total,20500);
+  assert.equal(usage(Model.transition(corrected,{kind:'void',reason:'Cancelado'},now)),0);
 });

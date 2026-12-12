@@ -59,13 +59,17 @@ function fulfillmentAge(placed,now){
     :minutes?'hace '+minutes+' min':'Ahora';
   return {label,late:delayedSince(placed,now)};
 }
+function orderSummary(t){
+  return t.items.map(p=>p.qty+' × '+htmlText(p.name)+(Model.isBulk(p.id)?' ('+p.grams+' g)':'')).join(' · ');
+}
 function orderButton(t,showAge=false,now=Date.now()){
   const placed=showAge&&fulfillable(t)?Date.parse(t.time):NaN;
   const age=Number.isFinite(placed)?fulfillmentAge(placed,now):null;
   return '<button class="ticket orderTicket'+(age?.late?' orderDelayed':'')+'" data-ticket="'+t.id+'"><span><b>Folio '+folio(t)
     +'</b><small>'+t.day+' · '+clock(t.time)+'</small>'
     +(age?'<small class="orderAge" data-order-placed="'+placed+'">'+age.label+'</small>':'')
-    +customerOrderName(t)+deliveryCashBadge(t)+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
+    +customerOrderName(t)+(showAge?'<small class="orderBrief">'+(t.delivery?.type==='delivery'?'Domicilio':'Mostrador')+' · '+orderSummary(t)+'</small>':'')
+    +deliveryCashBadge(t)+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
 }
 function deliveryCashBadge(t){
   const plan=Model.deliveryCashPlan(t);
@@ -90,9 +94,10 @@ function refreshOrderAges(now=Date.now()){
 function orderRow(t,now){
   const stage=Model.stage(t);
   const quick=stage==='active'?['ready','Listo','listo']:stage==='ready'?['delivered','Entregado','entregado']:null;
-  return '<div class="orderActionRow">'+orderButton(t,true,now)+(quick
+  const pay=isUnpaidOrder(t)?'<button class="secondary" data-quick-pay="'+t.id+'">Cobrar '+money(t.total)+'</button>':'';
+  return '<div class="orderActionRow">'+orderButton(t,true,now)+'<div class="orderShortcuts">'+(quick
     ?'<button type="button" class="secondary quickOrder" data-quick-kind="'+quick[0]+'" data-quick-id="'+t.id+'" aria-label="Marcar folio '+folio(t)+' como '+quick[2]+'">'+quick[1]+'</button>'
-    :'')+'</div>';
+    :'')+pay+'</div></div>';
 }
 async function orders({keepScroll=false}={}){
   const position=window.scrollY;
@@ -186,6 +191,14 @@ function originOrderButton(t){
     +(dates?'<small class="orderEventDates">'+htmlText(dates)+'</small>':'')
     +orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
 }
+function orderIncluded(t){
+  if(!t.includedRules?.length||Model.stage(t)==='void')return '';
+  const direct=DailyInventory.usage(t.items);
+  const all=DailyInventory.usage(t.items,t.includedRules);
+  const extra=[...all].filter(([id,n])=>n>(direct.get(id)||0))
+    .map(([id,n])=>invName(id)+' · '+invQuantity(id,n-(direct.get(id)||0)));
+  return extra.length?'<p class="hint">Incluidos sin cobro adicional · '+extra.join(', ')+'</p>':'';
+}
 function orderDetail(t){
   openedOrder=t;
   const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
@@ -193,7 +206,7 @@ function orderDetail(t){
   modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">Levantado: '+htmlText(Receipts.dateTime(t))
     +(paid?' · '+t.method:'')+'</p>'+(orderDatesText(t)?'<p class="hint orderEventDates">'+htmlText(orderDatesText(t))+'</p>':'')+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)+deliveryCashDetail(t)
     +(Model.kitchenNote(t.kitchenNote)?'<div class="clientSummary checkoutKitchenNote"><b>Nota de cocina</b><small>'+htmlText(Model.kitchenNote(t.kitchenNote))+'</small></div>':'')
-    +'<div class="receipt">'+orderItems(t)+'</div>'+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
+    +'<div class="receipt">'+orderItems(t)+'</div>'+orderIncluded(t)+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'
       +(stage==='active'?btn('ready','Marcar como listo','primary'):stage==='ready'?btn('delivered','Marcar como entregado','primary'):'')
       +(stage==='active'&&Model.canDeliverPickup(t)?btn('pickup-delivered','Marcar entregado (mostrador)'):'')
@@ -253,7 +266,7 @@ function orderPayDialog(t,chosen){
   const today=Model.businessDay(new Date());
   const day=chosen??today;
 
-  modalView('orderpay','Registrar cobro',orderItems(t)+deliveryLine(t.delivery)
+  modalView('orderpay','Registrar cobro','<p><b>Folio '+folio(t)+'</b>'+customerOrderName(t)+'</p>'+orderItems(t)+deliveryLine(t.delivery)
     +'<div class="sum"><span>Total</span><b>'+money(t.total)+'</b></div><h3>Forma de pago</h3><div class="methods">'
     +Model.methods.map(m=>'<button data-order-method="'+m+'" aria-pressed="'+(m===method)+'" class="method '+(m===method?'active':'')+'">'+m+'</button>').join('')+'</div>'
     +(method==='Efectivo'?cashControls(!requiresActualCash(t)):'')

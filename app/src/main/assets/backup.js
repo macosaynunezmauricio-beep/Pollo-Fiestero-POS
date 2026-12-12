@@ -22,7 +22,7 @@ const Backup=(()=>{
   function validate(data) {
     if(!obj(data)||!Array.isArray(data.ventas)||!Array.isArray(data.clientes)||
       !data.ventas.every(s=>obj(s)&&number(s.id,1)&&(s.orderId==null||id(s.orderId))&&
-        items(s.items)&&number(s.total)&&str(s.day,10)&&/^\d{4}-\d\d-\d\d$/.test(s.day)&&
+        items(s.items)&&(s.includedRules===undefined||typeof DailyInventory!=='undefined'&&DailyInventory.validRules(s.includedRules))&&number(s.total)&&str(s.day,10)&&/^\d{4}-\d\d-\d\d$/.test(s.day)&&
         str(s.time,40)&&Number.isFinite(Date.parse(s.time))&&
         (s.audit==null||Array.isArray(s.audit)))||
       !data.clientes.every(c=>obj(c)&&number(c.id,1)&&str(c.name,300)&&
@@ -32,7 +32,7 @@ const Backup=(()=>{
       !(data.orden===null||obj(data.orden)&&id(data.orden.id)&&items(data.orden.items)))
       throw new Error('El respaldo no contiene datos válidos de esta caja.');
     if(data.settings!==undefined&&(!obj(data.settings)||
-      Object.keys(data.settings).some(key=>!['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily'].includes(key))||
+      Object.keys(data.settings).some(key=>!['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules'].includes(key))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashCloses')&&
         (typeof CashClose==='undefined'||!CashClose.validateStored(data.settings.cashCloses)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashDaily')&&
@@ -41,6 +41,8 @@ const Backup=(()=>{
         (typeof Stock==='undefined'||!Stock.validateStored(data.settings.stockDay)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'deliveryZones')&&
         (typeof Zones==='undefined'||!Zones.validateStored(data.settings.deliveryZones)))||
+      (Object.prototype.hasOwnProperty.call(data.settings,'inventoryRules')&&
+        (typeof DailyInventory==='undefined'||!DailyInventory.validRules(data.settings.inventoryRules)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'inventoryDaily')&&
         (typeof DailyInventory==='undefined'||!DailyInventory.validateStored(data.settings.inventoryDaily)))))
       throw new Error('El respaldo contiene ajustes que esta versión no puede restaurar.');

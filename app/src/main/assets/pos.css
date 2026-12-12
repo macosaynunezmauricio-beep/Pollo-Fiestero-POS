@@ -174,3 +174,49 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 .clientColoniaOption:last-child{border-bottom:0}
 .clientColoniaOption:hover,.clientColoniaOption[aria-selected=true]{background:#f0e5d4}
 .clientColoniaStatus{margin:0}
+
+/* Apertura, movimientos y corte */
+#modal.inventoryDialog{width:min(660px,calc(100% - 16px))}
+.invBody{padding:0 14px 14px;min-width:0}
+.invTop,.invItem,.invFoot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.invTop{min-height:40px;color:var(--muted)}
+.invTop button{padding:6px 2px}
+.invBody .invTabs{display:grid;grid-template-columns:repeat(5,auto);overflow:visible;margin:0 0 10px;gap:4px}
+.invTabs button{flex:1 1 auto;padding:6px 9px;font-size:.88rem}
+.invItem{padding:12px 0;border-bottom:1px solid var(--line)}
+.invItem>div,.invItem>span{min-width:0;overflow-wrap:anywhere}
+.invItem strong,.invItem small{display:block;margin-top:3px}
+.invItem strong{color:#286041}
+.invItem strong.invWarn{color:#9d261c}
+.invItem small,.invInput small{font-size:.85rem;color:var(--muted)}
+.invItem button{min-height:44px;flex-shrink:0;padding:6px 10px}
+.invReview>summary{padding:12px 4px;min-height:44px;font-weight:700}
+.invReview{border-top:1px solid var(--line)}
+.invBody .invInputs:empty{display:none}
+.invInput input{min-width:0;width:min(104px,40%);border-radius:7px;text-align:right;background:white;border:1px solid #aa9e8c;font-size:18px}
+.invInput span{min-width:0;overflow-wrap:anywhere}
+.checkoutFooter .fileFeedback.noticeSuccess{color:#21643c;font-weight:600}
+.invFoot button{flex:1;min-height:46px}
+.invFoot .primary{flex:2}
+#shiftZeroBox[hidden]{display:none}
+#invRulesForm select{width:100%;font:inherit;min-height:46px;background:white;border:1px solid #aa9e8c;border-radius:8px;padding:6px}
+#invRulesForm button,.invConfig{width:100%;margin-top:12px;min-height:44px}
+.inventoryPanel{border-block:1px solid var(--line);padding-bottom:12px;margin:14px 0}
+.pendingReview summary{color:var(--accent)}
+.pendingReview .ticket span{min-width:0;overflow-wrap:anywhere}
+.pendingReview .ticket strong{font-size:.9rem;text-align:right}
+.orderShortcuts{display:flex;flex-direction:column;justify-content:center;gap:10px;max-width:35%;padding:8px 0}
+.orderShortcuts:empty{display:none}
+.orderShortcuts button{min-height:44px;min-width:0;align-self:stretch;padding:6px 8px;overflow-wrap:anywhere}
+.orderShortcuts [data-quick-pay]{color:var(--accent);border-color:#d5aa91}
+.orderBrief{margin:4px 0;line-height:1.4}
+.stockWarning{background:#fff1d7;border:1px solid #d39b54;color:#783411;text-align:left;font-weight:700;width:100%;padding:5px 9px;border-radius:8px;min-height:44px;margin:0 0 6px;font-size:.9rem}
+@media(max-width:500px){
+ .orderActionRow .orderTicket{flex-direction:column;align-items:flex-start;justify-content:center;gap:4px}
+ .invBody{padding-inline:10px}
+ .invBody .invTabs button{font-size:clamp(.76rem,3.6vw,.86rem);padding:6px 1px;min-width:0;overflow-wrap:anywhere}
+ .invFoot button{font-size:.9rem;padding-inline:8px}
+}
+@media(max-height:480px){
+ .inventoryDialog .checkoutFooter,.checkoutDialog .checkoutFooter:has(.stockWarning){max-height:62dvh;overflow:auto}
+}

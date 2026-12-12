@@ -172,25 +172,36 @@ document.addEventListener('keydown',e=>{
   }
 });
 function draftWithCustomerZone(draft,customer){
-  const delivery=draft.delivery;
-  if(delivery?.type!=='delivery'||Model.feeOf(delivery)||!customer?.colonia)return draft;
-  const zone=Zones.find(customer.colonia);
-  return zone?{...draft,delivery:Model.deliveryWithAddress(Zones.delivery(zone),delivery.address,delivery.reference)}:draft;
+  if(draft.delivery?.type!=='delivery')return draft;
+  // Al cambiar de cliente, sustituir solo lo que propuso la caja.
+  const next={...draft}, original=draft.delivery;
+  let d=original, address=original.address||'';
+  if(next.autoAddress){address='';delete next.autoAddress;}
+  if(next.autoZone){d={type:'delivery',zoneId:null,colonia:null,fee:0};delete next.autoZone;}
+  const zone=customer?.colonia?Zones.find(customer.colonia):null;
+  if(!Model.feeOf(d)&&zone){d=Zones.delivery(zone);next.autoZone=true;}
+  const compatible=!Model.feeOf(d)||zone&&zone.id===d.zoneId;
+  if(!address.trim()&&customer?.address&&compatible){
+    address=customer.address;next.autoAddress=true;
+  }
+  if(d!==original||address!==(original.address||''))
+    next.delivery=Model.deliveryWithAddress(d,address,original.reference);
+  return next;
 }
 async function chooseCustomer(id){
   if(id&&!customerById(id))return;
-  const previous=order.customerId,previousDelivery=order.delivery;
+  const previous=order,previousDelivery=order.delivery;
+  order={...order};
   if(id)order.customerId=id;else delete order.customerId;
   order=draftWithCustomerZone(order,customerById(id));
   saving=true;
   try{
     await persistDraft();
-    if(order.delivery!==previousDelivery)zoneOpen=false;
+    if(order.delivery!==previousDelivery)zoneOpen=!orderDelivery();
     payDialog(cashBeforePicker);
   }
   catch{
-    if(previous)order.customerId=previous;else delete order.customerId;
-    if(previousDelivery)order.delivery=previousDelivery;else delete order.delivery;
+    order=previous;
     notice('No se pudo asociar el cliente. Intenta otra vez.');
   }finally{saving=false;}
 }
@@ -223,12 +234,12 @@ document.addEventListener('submit',async e=>{
         notice('Ya hay un cliente con ese celular. Puedes elegirlo sin cambiar su ficha.');
         return;
       }
-      if(draft.delivery!==order.delivery)zoneOpen=false;
+      if(draft.delivery!==order.delivery)zoneOpen=!Model.feeOf(draft.delivery);
       order={...draft,customerId:result.customer.id};
       clientRows=sortCustomers([...clientRows,result.customer]);
       document.body.dataset.draft='saved';
       payDialog(cashBeforePicker);
-      notice('Cliente guardado en cartera y asociado al pedido.');
+      notice('Cliente guardado en cartera y asociado al pedido.',true);
       $('[data-pick-customer]')?.focus({preventScroll:true});
       return;
     }

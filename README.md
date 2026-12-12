@@ -142,7 +142,7 @@ El cierre guarda lo esperado, lo contado y la diferencia. Las correcciones
 requieren un motivo; los cortes por horario de versiones anteriores se
 conservan como consulta. No cambia los folios, las ventas ni el Excel.
 
-En **Caja → Disponibilidad de hoy** puedes marcar una presentación como
+En **Caja → Existencias → Agotados de hoy** puedes marcar una presentación como
 **Agotado por hoy** o reactivarla. Se bloquean las nuevas cantidades, sin
 borrar lo que ya estaba en un pedido. El catálogo vuelve a estar disponible
 al cambiar el día en Mérida. Los cortes y la disponibilidad se incluyen en
@@ -169,25 +169,48 @@ la última unidad agregada al borrador, incluso si era una porción a granel. Pu
 ajustando cualquier renglón con **+** y **−**. Una vez que se guarda el folio,
 la caja abre **Pollo** para el siguiente pedido.
 
-### Existencias del día (rama de prueba)
+### Apertura y existencias (1.4.18)
 
-- Desde **Caja → Existencias del día**, captura la cantidad inicial de pollo
-  remojado, kilos de poc-chuc remojado y complementos por presentación. Cero es
-  una cantidad registrada; el campo vacío significa que ese producto no se lleva.
-- Registra cada reposición en **Agregar durante el día**. El sistema conserva la
-  hora de cada entrada y separa lo agregado de la existencia inicial. Para
-  producto que salió sin folio usa **Merma / otra salida** y anota el motivo.
-- En **Historial → Corte diario → Cuadre de existencias**, registra el sobrante
-  físico. Cuenta tanto lo remojado como lo ya preparado que quedó sin entregar,
-  en unidades equivalentes al inicio. Para comparar poc-chuc, usa la misma base
-  de peso; si hubo pérdida de peso, regístrala como merma.
-- Se descuentan las cantidades de folios vigentes del día en que se levantaron,
-  incluidos los no cobrados, con los que siguen sin marcar como entregados
-  identificados aparte. Si se preparó un pedido de otra fecha, revisa su folio
-  al conciliar: el sistema no conoce el día real de preparación. Los anulados
-  no se descuentan. Los complementos incluidos sin una línea propia no se
-  descuentan automáticamente. Revisa los folios antes de corregir una diferencia.
-- La diferencia de producto no modifica importes, formas de pago ni folios. El
-  cierre de caja conserva una copia del cuadre de existencias de ese momento, y
-  el respaldo completo incluye las entradas y el conteo. Usa esta versión o una
-  posterior para restaurar un respaldo que ya contiene existencias.
+- **Caja → Abrir día** permite guardar el fondo, pollos remojados, kilos de
+  poc-chuc y los complementos que se van a controlar en una sola operación.
+  Puedes tocar **Después** y volver por **Existencias → Inicio**. Los productos
+  del último registro se muestran primero con cantidades en blanco. Un campo
+  vacío queda sin control. Escribe 0 para registrar que se inició sin unidades.
+- **Existencias → Día → Agregar** permite reponer un solo producto. Para
+  varias reposiciones usa **Entrada**. El registro distingue el inicio de
+  las entradas posteriores y conserva la hora. **Salida** registra la
+  merma, consumo y otras salidas sin folio, con su motivo.
+- **Agotados de hoy** permite suspender y reactivar productos manualmente.
+  Si al cobrar se supera la cantidad disponible de un producto controlado,
+  un aviso permite registrar la entrada y volver al pedido sin perder datos.
+  El aviso por sí solo no bloquea la venta.
+- **Complementos incluidos** permite descontar inventario sin cobrar extras.
+  Se inicia sin reglas. Configura una por presentación y complemento. Por
+  ejemplo, una porción por pollo entero y dos por la presentación de dos pollos.
+  Los productos a granel aplican la regla por porción, independientemente del peso.
+  No repitas una porción incluida como salida manual. Los complementos que
+  aparezcan como línea de venta cuentan como adicionales. Los folios conservan
+  las reglas vigentes al registrarlos, incluso al corregir cantidades. Los
+  anulados quedan fuera del cálculo.
+
+### Pedidos y corte (1.4.18)
+
+- En **A domicilio** puedes buscar al cliente antes de la colonia. Al guardar
+  o elegir una ficha, la caja propone la tarifa de la zona y llena el
+  domicilio vacío cuando es compatible con la selección. Revisa la dirección.
+  Puedes editarla para este pedido sin cambiar la ficha.
+- En **Pedidos**, revisa los productos y toca **Cobrar** junto al importe.
+  El cobro se registra al confirmarlo. Entregar y cobrar siguen siendo acciones
+  independientes.
+- **Historial → Corte diario** reúne efectivo, pendientes y existencias. Revisa
+  los folios con entrega pendiente antes de contar. La cantidad disponible
+  descuenta todos los folios vigentes de la fecha del pedido. La existencia
+  física esperada incluye los apartados que todavía no se marcaron entregados.
+  Si se preparó un pedido en otra fecha, comprueba el folio en su día de origen.
+- En **Contar sobrantes** incluye lo remojado, lo preparado y lo apartado que
+  queda en el local. Para el poc-chuc usa la misma base de peso que al inicio
+  y registra la merma si corresponde. Las diferencias se muestran primero y
+  puedes abrir el detalle de los demás productos. No se ajusta el efectivo.
+- Los cierres anteriores conservan su cálculo original. El respaldo cifrado
+  incluye las reglas, movimientos y cortes. Usa la 1.4.18 o posterior para
+  restaurar copias creadas con esta versión.

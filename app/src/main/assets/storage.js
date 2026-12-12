@@ -44,9 +44,16 @@ const Storage = (() => {
       const existing=sales.index('orden').get(sale.orderId);
       existing.onsuccess=()=>{
         if (existing.result) { done(existing.result); return; }
-        const add=sales.add(sale);
-        add.onsuccess=()=>done({...sale,id:add.result});
-        tx.objectStore('caja').delete('orden');
+        const box=tx.objectStore('caja'), query=box.get('inventoryRules');
+        query.onsuccess=()=>{
+          const rules=query.result??[];
+          if(!DailyInventory.validRules(rules)){tx.abort();return;}
+          const applied=DailyInventory.rulesFor(sale.items,rules);
+          const record=applied.length?{...sale,includedRules:applied}:sale;
+          const add=sales.add(record);
+          add.onsuccess=()=>done({...record,id:add.result});
+          box.delete('orden');
+        };
       };
     });
   }
@@ -119,7 +126,7 @@ const Storage = (() => {
   function deleteCustomer(id) {
     return run(['clientes'],'readwrite',tx=>tx.objectStore('clientes').delete(id));
   }
-  const settingsKeys=['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily'];
+  const settingsKeys=['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules'];
   function getSetting(key) {
     if(!settingsKeys.includes(key))return Promise.reject(new Error('Ajuste desconocido.'));
     return run(['caja'],'readonly',(tx,done)=>{
@@ -139,6 +146,21 @@ const Storage = (() => {
         }catch(error){done({error});}
       };
     }).then(result=>{if(result.error)throw result.error;return result.value;});
+  }
+  // Validar ambos registros antes de escribir. Un error revierte toda la apertura.
+  function saveShift(update){
+    return run(['caja'],'readwrite',(tx,done)=>{
+      const box=tx.objectStore('caja');
+      const cash=box.get('cashDaily'),stock=box.get('inventoryDaily');
+      stock.onsuccess=()=>{
+        let next;
+        try{next=update(cash.result??[],stock.result??[]);}
+        catch(error){done({error});return;}
+        if(next.cash!==undefined)box.put(next.cash,'cashDaily');
+        if(next.stock!==undefined)box.put(next.stock,'inventoryDaily');
+        done({next});
+      };
+    }).then(({error,next})=>{if(error)throw error;return next;});
   }
   function backup() {
     return run(['ventas','clientes','caja'],'readonly',(tx,done)=>{
@@ -174,5 +196,5 @@ const Storage = (() => {
       };
     });
   }
-  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting};
+  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift};
 })();

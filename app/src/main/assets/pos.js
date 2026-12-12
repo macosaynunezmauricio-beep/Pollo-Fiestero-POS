@@ -9,22 +9,23 @@ const newOrder=()=>({id:[Date.now(),Math.random().toString(36).slice(2)].join('-
 let order=newOrder(),group=0,view='caja',dialog='',method='Efectivo',saving=false,ready=false;
 let lastAddition=null;
 let selectedDay=Model.businessDay(new Date()), tickets=[],sequence=0,timer,lastCheckout;
-function notice(msg){if(modal.open && $('#fileFeedback')){$('#fileFeedback').textContent=msg;return;}$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2500);}
+function notice(msg,success=false){if(modal.open && $('#fileFeedback')){$('#fileFeedback').classList.toggle('noticeSuccess',success);$('#fileFeedback').textContent=msg;return;}$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2500);}
 function modalView(type,title,html,footer=''){
   const scroll=footer&&dialog===type?$('.checkoutScroll')?.scrollTop||0:0;
   dialog=type;
   modal.classList.toggle('checkoutDialog',!!footer);
+  modal.classList.toggle('inventoryDialog',type==='inventory');
   const heading=`<div class="dlgHead"><h2 id="modalTitle">${title}</h2><button class="x" data-close aria-label="Cerrar">×</button></div>`;
   const feedback='<p id="fileFeedback" class="fileFeedback" role="status"></p>';
   body.innerHTML=heading+(footer
-    ?`<div class="checkoutScroll" role="region" aria-label="Datos del pedido" tabindex="0">${html}</div><footer class="checkoutFooter">${feedback}${footer}</footer>`
+    ?`<div class="checkoutScroll" role="region" aria-label="${type==='inventory'?'Existencias':'Datos del pedido'}" tabindex="0">${html}</div><footer class="checkoutFooter">${feedback}${footer}</footer>`
     :html+feedback);
   if(footer)$('.checkoutScroll').scrollTop=scroll;
   modal.setAttribute('aria-labelledby','modalTitle');
   if (!modal.open) modal.showModal();
 }
 function close(){if(saving)return;modal.close();dialog='';}
-modal.addEventListener('cancel',e=>{if(saving||closeCustomerColonies()||backFromCustomerDialog())e.preventDefault();});
+modal.addEventListener('cancel',e=>{if(saving||closeCustomerColonies()||backFromCustomerDialog()||backToCheckout())e.preventDefault();});
 // A close event can arrive after the next order opened a new dialog.
 modal.addEventListener('close',()=>{if(!modal.open)dialog='';});
 function switchView(label){
@@ -104,7 +105,7 @@ function catalog(){
   const cards=Model.products.filter(p=>p.group===group);
   if(group===1)cards.push({id:'granel',name:'Poc-chuc a granel',image:'granel',priceNote:'$100 a $360'});
   if(group===2)cards.push({id:'granelt',name:'Tortillas a granel',image:'granelt',priceNote:'$40 el kilo'});
-  main.innerHTML=`<div class="catalogContent"><div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1><div class="inventoryActions"><button class="secondary" id="openStock">Disponibilidad de hoy</button><button class="secondary" data-inventory-open="">Existencias del día</button></div>${checkoutFeedback()}<div class="layout"><section><div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid${group===2?' compactSides':''}">${cards.map(p=>{
+  main.innerHTML=`<div class="catalogContent"><div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1>${shiftButton(stockRenderDay)}${checkoutFeedback()}<div class="layout"><section><div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid${group===2?' compactSides':''}">${cards.map(p=>{
     const q=cardQuantity(p.id), out=Stock.isOut(p.id);
     return `<button class="product" data-product="${p.id}" ${out?'disabled':''}><img alt="" src="img/${p.image}.webp" onerror="this.closest('.product').classList.add('noimg');this.remove()">${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${p.name}</strong>${out?'<small class="stockBadge">Agotado por hoy</small>':''}<span class="price">${p.price?money(p.price):(p.priceNote||'')}</span></span></button>`;
   }).join('')}</div></section><aside class="bag"><h2>Orden actual</h2><div id="bag">${bag()}</div></aside></div></div><div class="mobileCheckout"><div class="mobileFeedback"></div><button class="mobileBag" data-pay><span id="mobileCount"></span><span id="mobileTotal"></span></button>${fastDeliveryButton()}</div>`;
@@ -151,7 +152,7 @@ function refreshCart(id){
   if(dialog==='payment'){
     refreshCartSection($('#paymentCart'),cartSummary());
     $('#finish').textContent='Cobrar '+money(orderTotal())+' '+paySuffix[method];
-    refreshPayment();
+    refreshPayment();refreshStockWarning();
   }
 }
 // Serializing writes keeps taps, draft persistence and checkout in the same order.
@@ -256,12 +257,10 @@ function deliveryCheckout(){
 function applyDeliveryType(type){
   if(type==='pickup'){
     order.delivery={type:'pickup',zoneId:null,colonia:null,fee:0};
-    delete order.expectedCashDraft;
+    delete order.expectedCashDraft;delete order.autoAddress;delete order.autoZone;
   }else if(!order.delivery||order.delivery.type!=='delivery'){
     order.delivery={type:'delivery',zoneId:null,colonia:null,fee:0};
-    // Si el cliente elegido ya tiene colonia en su ficha, se propone sola.
-    const c=customerById(order.customerId),zone=c&&c.colonia?Zones.find(c.colonia):null;
-    if(zone)order.delivery=Zones.delivery(zone);
+    order=draftWithCustomerZone(order,customerById(order.customerId));
   }
 }
 function setDeliveryType(type){
@@ -279,11 +278,12 @@ function beginCheckout(delivery=false){
     persistDraft();
   }
   payDialog();
-  if(delivery&&zoneOpen)$('#zoneSearch')?.focus();
+  if(delivery&&zoneOpen)$('#zoneSearch')?.focus({preventScroll:true});
 }
 function chooseZone(id){
   const zone=Zones.byId(id);
   if(!zone)return;
+  delete order.autoZone;
   order.delivery=Model.deliveryWithAddress(Zones.delivery(zone),order.delivery?.address,order.delivery?.reference);
   zoneManual=false;
   zoneOpen=false;zoneAdding=false;
@@ -293,6 +293,7 @@ function chooseZone(id){
 function applyManualFee(fee){
   if(Zones.isOutside(zoneSearch)){notice('Esa colonia está fuera de cobertura. No se puede aplicar una tarifa.');return;}
   if(!Number.isSafeInteger(fee)||fee<=0){notice('Escribe un importe de envío válido.');return;}
+  delete order.autoZone;
   order.delivery=Model.deliveryWithAddress(Zones.manual(fee,zoneSearch),order.delivery?.address,order.delivery?.reference);
   zoneOpen=false;zoneAdding=false;
   persistDraft();
@@ -337,13 +338,13 @@ function payDialog(received='',collapseOptions=false){
   const sections=pickup
     ?`<section aria-label="Cobro en mostrador">${choice}${change}</section>
        <section aria-label="Productos y detalles">${cart}${customerCheckout()}${note}</section>`
-    :`<section aria-label="Entrega">${choice}${deliveryCheckout()}${customerCheckout()}</section>
+    :`<section aria-label="Entrega">${choice}${customerCheckout()}${deliveryCheckout()}</section>
        <section aria-label="Venta y cobro">${cart}${change}${plan}${note}</section>`;
-  const footer=`${methods}<div class="checkoutTotalRow"><span>Total del pedido</span><b id="checkoutTotal">${amount}</b></div>
+  const footer=`<div id="checkoutStock" role="status"></div>${methods}<div class="checkoutTotalRow"><span>Total del pedido</span><b id="checkoutTotal">${amount}</b></div>
     <p id="checkoutStatus" class="hint" role="status"></p>${buttons}`;
   modalView('payment','Revisar y cobrar',`<div class="checkoutGrid">${sections}</div>`,footer);
   if($('#received'))$('#received').value=received;
-  refreshPayment();
+  refreshPayment();checkInventoryAtCheckout();
 }
 function refreshPayment(){
   const cash=cashState();
@@ -556,7 +557,7 @@ async function history(){
       return `<div class="row"><span><b>${g.name}</b> · ${measure}</span><b>${money(g.total)}</b></div>`
         +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${v.name}</span><b>${money(v.total)}</b></div>`).join('');
     };
-    main.innerHTML=`<section class="history">${historyHeader()}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Cobros de esta fecha · ventas vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div><p class="hint"><a class="historyOriginLink" href="#ordersByOrigin">Ver pedidos levantados este día (${placed.length})</a></p>${inventoryPanel(inventory,all,selectedDay)}${drawerPanel(report,list)}${historyControls()}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel" id="chargedReceipts"><h2>Recibos cobrados este día</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${Model.paymentTimeKnown(t)?clock(t.paidAt||t.time)+' · ':''}${t.method}</small>${t.day!==selectedDay?`<small>Levantado: ${htmlText(t.day)}</small>`:''}</span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${latePaymentPanel(lateRecords)}${historyOriginPanel(placed,selectedDay)}${other.length?`<section class="panel"><h2>Movimientos de pedidos de otros días</h2>${other.map(t=>orderButton(t)).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
+    main.innerHTML=`<section class="history">${historyHeader()}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Cobros de esta fecha · ventas vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div><p class="hint"><a class="historyOriginLink" href="#ordersByOrigin">Ver pedidos levantados este día (${placed.length})</a></p>${drawerPanel(report,list,inventoryPanel(inventory,all,selectedDay))}${historyControls()}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel" id="chargedReceipts"><h2>Recibos cobrados este día</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${Model.paymentTimeKnown(t)?clock(t.paidAt||t.time)+' · ':''}${t.method}</small>${t.day!==selectedDay?`<small>Levantado: ${htmlText(t.day)}</small>`:''}</span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${latePaymentPanel(lateRecords)}${historyOriginPanel(placed,selectedDay)}${other.length?`<section class="panel"><h2>Movimientos de pedidos de otros días</h2>${other.map(t=>orderButton(t)).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
     refreshDrawer();
   }catch{notice('No se pudo leer el historial.');}
 }
@@ -597,6 +598,7 @@ document.addEventListener('click',e=>{
     const c=customerById(order.customerId);
     if(c?.address&&order.delivery?.type==='delivery'){
       order.delivery=Model.deliveryWithAddress(order.delivery,c.address,order.delivery.reference);
+      order.autoAddress=true;
       persistDraft();payDialog($('#received')?.value||'');
     }
   }
@@ -620,6 +622,10 @@ document.addEventListener('click',e=>{
     }).catch(()=>notice('No se pudo abrir el folio. Búscalo en Historial.'));
   }
   else if(d.orderFilter){ordersFilter=d.orderFilter;orders();}
+  else if(d.quickPay&&view==='pedidos'&&!modal.open){
+    const t=ordersRows.find(t=>t.id===Number(d.quickPay));
+    if(t&&isUnpaidOrder(t)){openedOrder=t;method='Efectivo';orderPayDialog(t);}
+  }
   else if(d.quickKind)quickOrder(b);
   else if(d.cashAmount!==undefined)chooseCashAmount(d.cashAmount);
   else if(d.orderMethod){method=d.orderMethod;orderPayDialog(openedOrder,$('#orderPaidDay')?.value);}
@@ -662,6 +668,7 @@ document.addEventListener('input',e=>{
   }
   if(['orderAddress','orderReference'].includes(e.target.id)&&order.delivery?.type==='delivery'){
     const key=e.target.id==='orderAddress'?'address':'reference';
+    if(key==='address')delete order.autoAddress;
     order.delivery={...order.delivery,[key]:e.target.value};
     if(key==='reference')$('#checkoutReference > summary').textContent=e.target.value.trim()
       ?'Referencias · capturadas':'Agregar referencias';
@@ -706,7 +713,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshSt
 setInterval(refreshStockDay,30000);
 setInterval(refreshOrderAges,10000);
 window.posBack=()=>{
-  if(modal.open){if(!saving&&!closeCustomerColonies()&&!backFromCustomerDialog())close();return true;}
+  if(modal.open){if(!saving&&!closeCustomerColonies()&&!backFromCustomerDialog()&&!backToCheckout())close();return true;}
   if(view!=='caja'){catalog();return true;}
   return false;
 };
