@@ -207,7 +207,7 @@ with TemporaryDirectory() as out:
     page.wait("document.querySelector('#editTotal')?.textContent==='$370'")
     page.evaluate("document.querySelector('#editMethod').value='Transferencia';document.querySelector('#auditReason').value='Prueba de edición en Android'")
     page.click('[data-commit-order="edit"]')
-    page.wait("document.querySelector('#modal .badge.unpaid')?.textContent==='Por cobrar' && document.querySelector('.sum b')?.textContent==='$370'")
+    page.wait("document.querySelector('#modal .badge.unpaid')?.textContent==='Por cobrar' && document.querySelector('#modalBody .sum b')?.textContent==='$370'")
     assert 'Pago previsto: Transferencia' in page.evaluate("document.querySelector('#modalBody').innerText")
     page.click('[data-order-action="ready"]')
     page.click('[data-order-action="delivered"]')
