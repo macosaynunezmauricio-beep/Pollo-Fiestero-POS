@@ -224,3 +224,5 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 .editLine{gap:8px}
 .editQuantity{display:grid;grid-template-columns:44px minmax(45px,60px) 44px;gap:4px;align-items:center}
 .editQuantity button,.editQuantity input{min-height:44px;padding:4px;text-align:center;width:100%}
+#editProductFields{border:0;margin:0 0 12px;padding:0;min-inline-size:0}
+#editProductFields legend{font-weight:700}

@@ -1459,11 +1459,12 @@ with sync_playwright() as p:
  q('#chargedReceipts [data-ticket="1"]').click()
  q('[data-receipt-detail]').click()
  q('[data-order-action=edit]').click()
- q('#editMethod').select_option('Transferencia')
- q('#auditReason').fill('No se puede alterar el cierre')
- q('#editSettled').check()
- q('[data-commit-order=edit]').click()
  expect(q('#fileFeedback')).to_contain_text('corte guardado')
+ expect(q('#editMethod')).to_have_count(0)
+ assert edit.evaluate("""async()=>{const t=(await Storage.range())[0];try{
+   await Storage.updateOrder(t.id,t.audit.length,{kind:'edit',lines:[{index:0,qty:2}],method:'Tarjeta',settled:true,reason:'Prueba de bloqueo'});
+   return false;
+ }catch(e){return e.message.includes('corte guardado')}}""")
  edit.close()
  print('OK: edición, tipo de pago, bitácora y corte protegido.')
  assert not errors,errors

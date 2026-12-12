@@ -641,7 +641,7 @@ document.addEventListener('click',e=>{
     if(d.orderAction==='detail')orderDetail(openedOrder);
     else if(d.orderAction==='receipt')receipt(openedOrder,false);
     else if(d.orderAction==='correct'||d.orderAction==='void')correctionDialog(openedOrder,d.orderAction);
-    else if(d.orderAction==='edit')editOrderDialog(openedOrder);
+    else if(d.orderAction==='edit')beginOrderEdit(openedOrder);
     else if(d.orderAction==='pay'){method=openedOrder.preferredMethod||'Efectivo';orderPayDialog(openedOrder);}
     else if(d.orderAction==='payment-date')paymentDateDialog(openedOrder);
     else if(d.orderAction==='delivery-cash')editDeliveryCash(openedOrder);

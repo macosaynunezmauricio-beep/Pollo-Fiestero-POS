@@ -226,16 +226,28 @@ function editableLine(p,index){
     ' min="0" max="999" step="1" value="'+p.qty+'" aria-label="Cantidad de '+label+'">'+
     '<button type="button" class="secondary" data-edit-step="1" aria-label="Agregar uno de '+label+'">+</button></div></div>';
 }
-function editOrderDialog(t){
+async function beginOrderEdit(t){
+  if(!t||saving)return;
+  saving=true;
+  try{
+    const locks=await Storage.readOrderLocks(t);
+    if(locks.payment){notice('Este cobro ya está en un corte guardado y no se puede editar.');return;}
+    if(dialog==='order'&&openedOrder===t)editOrderDialog(t,locks.products);
+  }catch(e){notice(e.message||'No se pudo revisar el estado del corte.');}
+  finally{saving=false;}
+}
+function editOrderDialog(t,lockedProducts){
   const paid=Model.paid(t),selected=paid?t.method:t.preferredMethod||'';
   const option=(id,label)=>'<option value="'+id+'">'+label+'</option>';
   modalView('orderedit','Modificar pedido · Folio '+folio(t),
     '<p class="hint">'+(paid?'Ya cobrado. La app corrige el registro; no cobra, devuelve ni mueve dinero.':'Este pedido seguirá por cobrar. Pon la cantidad en 0 para quitar un producto.')+'</p>'+
+    (lockedProducts?'<p class="hint">Las cantidades ya están en un corte guardado. Solo se puede modificar la forma de pago.</p>':'')+
+    '<fieldset id="editProductFields"'+(lockedProducts?' disabled':'')+'><legend>Productos</legend>'+
     '<div id="editLines">'+t.items.map(editableLine).join('')+'</div>'+
-    '<label class="field">Agregar un producto<select id="editProduct">'+option('','Selecciona del menú')+
+    (lockedProducts?'':'<label class="field">Agregar un producto<select id="editProduct">'+option('','Selecciona del menú')+
     Model.groups.map((g,i)=>'<optgroup label="'+g+'">'+Stock.forGroup(i).filter(p=>!Stock.isOut(p.id)).map(p=>option(p.id,htmlText(p.name))).join('')+'</optgroup>').join('')+'</select></label>'+
     '<label class="field" id="editBulkField" hidden>Importe a granel (por pieza)<input id="editBulk" inputmode="decimal" maxlength="8"></label>'+
-    '<button type="button" class="secondary" data-edit-add>Agregar al pedido</button>'+
+    '<button type="button" class="secondary" data-edit-add>Agregar al pedido</button>')+'</fieldset>'+
     '<label class="field">'+(paid?'Forma de pago real':'Forma de pago prevista')+'<select id="editMethod">'+
     (paid?'':option('','Sin definir'))+Model.methods.map(m=>option(m,m)).join('')+'</select></label>'+
     '<p class="hint" id="editPaymentHint" aria-live="polite"></p>'+
@@ -254,9 +266,11 @@ function orderEditAction(){
     lines:[...body.querySelectorAll('[data-edit-qty]')].map(n=>({index:n.dataset.editIndex==null?null:Number(n.dataset.editIndex),id:n.dataset.editId,qty:n.valueAsNumber}))};
 }
 function refreshOrderEdit(reset=false){
-  const t=openedOrder,action=orderEditAction(),bulk=$('#editProduct').value;
-  $('#editBulkField').hidden=!['granel','granelt'].includes(bulk);
-  $('#editBulkField').style.display=$('#editBulkField').hidden?'none':'';
+  const t=openedOrder,action=orderEditAction(),bulk=$('#editProduct')?.value;
+  if($('#editBulkField')){
+    $('#editBulkField').hidden=!['granel','granelt'].includes(bulk);
+    $('#editBulkField').style.display=$('#editBulkField').hidden?'none':'';
+  }
   let edited;
   try{edited=Model.orderEditChanges(t,action);}catch(e){
     $('#editTotal').textContent='—';$('#editPaymentHint').textContent=e.message;

@@ -63,6 +63,17 @@ const Storage = (() => {
       q.onsuccess=()=>done(q.result);
     });
   }
+  function orderLocks(t,daily=[],legacy=[]){
+    const closed=day=>!!CashClose.latestClose(daily,day);
+    return {
+      payment:Model.paid(t)&&(closed(Model.saleDay(t))||legacy.some(c=>CashClose.inRange([t],c).length>0)),
+      products:closed(t.day)||legacy.some(c=>c.day===t.day&&c.start==='00:00'&&c.end==='23:59')
+    };
+  }
+  async function readOrderLocks(t){
+    const [daily,legacy]=await Promise.all([getSetting('cashDaily'),getSetting('cashCloses')]);
+    return orderLocks(t,daily,legacy);
+  }
   function updateOrder(id,revision,action) {
     return run(action.kind==='edit'?['ventas','caja']:['ventas'],'readwrite',(tx,done)=>{
       const store=tx.objectStore('ventas'), query=store.get(id);
@@ -75,10 +86,9 @@ const Storage = (() => {
           const updated=Model.transition(before,action,now);
           if(editing){
             const {changed}=Model.orderEditChanges(before,action);
-            const closed=day=>CashClose.latestClose(daily.result??[],day);
-            if(Model.paid(before)&&(closed(Model.saleDay(before))||(oldCuts.result??[]).some(c=>CashClose.inRange([before],c).length)))
-              throw new Error('Este cobro ya está en un corte guardado y no se puede editar.');
-            if(changed&&closed(before.day))throw new Error('Las cantidades ya están en un corte guardado y no se pueden editar.');
+            const locks=orderLocks(before,daily.result,oldCuts.result);
+            if(locks.payment)throw new Error('Este cobro ya está en un corte guardado y no se puede editar.');
+            if(changed&&locks.products)throw new Error('Las cantidades ya están en un corte guardado y no se pueden editar.');
             if(changed){
               const previous=new Map(),current=new Map();
               for(const [map,items] of [[previous,before.items],[current,updated.items]])
@@ -220,5 +230,5 @@ const Storage = (() => {
       };
     });
   }
-  return {open,draft,saveDraft,checkout,getOrder,updateOrder,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift};
+  return {open,draft,saveDraft,checkout,getOrder,updateOrder,readOrderLocks,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift};
 })();
