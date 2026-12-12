@@ -128,24 +128,23 @@ function chooseClientColonia(id){
   // Keep focus in the form but dismiss the software keyboard on selection.
   $('[data-client-colonia-toggle]')?.focus({preventScroll:true});
 }
-document.addEventListener('pointerdown',e=>{
-  if(!$('#clientColoniaControl'))return;
-  if(!e.target.closest('#clientColoniaControl'))closeCustomerColonies();
-});
 document.addEventListener('mousedown',e=>{
   if(e.target.closest('[data-client-colonia]'))e.preventDefault();
 });
 document.addEventListener('click',e=>{
   if(e.target.id==='clientColonia'&&e.target.getAttribute('aria-expanded')==='false')renderClientColonias();
+  // Close after the tap. Closing on pointerdown/focus would shift the submit
+  // button before the browser dispatches its click.
+  if(!e.target.closest('#clientColoniaControl'))closeCustomerColonies();
 });
 document.addEventListener('focusin',e=>{
   if(e.target.id==='clientColonia')renderClientColonias();
-  else if(!e.target.closest('#clientColoniaControl'))closeCustomerColonies();
 });
 document.addEventListener('keydown',e=>{
   if(e.target.id!=='clientColonia'||e.isComposing)return;
   const input=e.target;
   let expanded=input.getAttribute('aria-expanded')==='true';
+  if(e.key==='Tab'&&expanded){closeCustomerColonies();return;}
   if(e.key==='Escape'&&expanded){
     e.preventDefault();e.stopPropagation();closeCustomerColonies();return;
   }
