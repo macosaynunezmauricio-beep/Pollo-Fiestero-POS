@@ -144,3 +144,20 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
   .compactSides .product{grid-template-columns:48px minmax(0,1fr);min-height:58px}
   .compactSides .product img{width:42px}
 }
+
+.inventoryActions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.inventoryActions button,.invTabs button,.inventoryPanel button{min-height:44px}
+.invTabs{flex-wrap:wrap;gap:6px}
+.invInputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:8px;margin:12px 0}
+.invInput{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #dedbd4;border-radius:8px;padding:6px 9px;background:#fff}
+.invInput small{display:block;color:#594e40}
+.invInput input{width:96px;min-height:44px;padding:6px;flex-shrink:0}
+.invReview{margin-top:12px}
+.invReview summary,.invFolios summary{cursor:pointer}
+.invResult{padding:10px 0;border-bottom:1px solid #dedbd4}
+.invResultTitle{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px}
+.invMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:6px;margin:8px 0}
+.invMetrics b{display:block}
+.invWarn{color:#9d261c;font-weight:700}
+.invFolios{font-size:.86rem;margin-top:5px}
+.invFolios p{overflow-wrap:anywhere}

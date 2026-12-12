@@ -168,3 +168,26 @@ Cada toque agrega una unidad de la presentación elegida. **Deshacer** retira ú
 la última unidad agregada al borrador, incluso si era una porción a granel. Puedes seguir
 ajustando cualquier renglón con **+** y **−**. Una vez que se guarda el folio,
 la caja abre **Pollo** para el siguiente pedido.
+
+### Existencias del día (rama de prueba)
+
+- Desde **Caja → Existencias del día**, captura la cantidad inicial de pollo
+  remojado, kilos de poc-chuc remojado y complementos por presentación. Cero es
+  una cantidad registrada; el campo vacío significa que ese producto no se lleva.
+- Registra cada reposición en **Agregar durante el día**. El sistema conserva la
+  hora de cada entrada y separa lo agregado de la existencia inicial. Para
+  producto que salió sin folio usa **Merma / otra salida** y anota el motivo.
+- En **Historial → Corte diario → Cuadre de existencias**, registra el sobrante
+  físico. Cuenta tanto lo remojado como lo ya preparado que quedó sin entregar,
+  en unidades equivalentes al inicio. Para comparar poc-chuc, usa la misma base
+  de peso; si hubo pérdida de peso, regístrala como merma.
+- Se descuentan las cantidades de folios vigentes del día en que se levantaron,
+  incluidos los no cobrados, con los que siguen sin marcar como entregados
+  identificados aparte. Si se preparó un pedido de otra fecha, revisa su folio
+  al conciliar: el sistema no conoce el día real de preparación. Los anulados
+  no se descuentan. Los complementos incluidos sin una línea propia no se
+  descuentan automáticamente. Revisa los folios antes de corregir una diferencia.
+- La diferencia de producto no modifica importes, formas de pago ni folios. El
+  cierre de caja conserva una copia del cuadre de existencias de ese momento, y
+  el respaldo completo incluye las entradas y el conteo. Usa esta versión o una
+  posterior para restaurar un respaldo que ya contiene existencias.

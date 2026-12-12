@@ -32,7 +32,7 @@ const Backup=(()=>{
       !(data.orden===null||obj(data.orden)&&id(data.orden.id)&&items(data.orden.items)))
       throw new Error('El respaldo no contiene datos válidos de esta caja.');
     if(data.settings!==undefined&&(!obj(data.settings)||
-      Object.keys(data.settings).some(key=>!['cashCloses','cashDaily','stockDay','deliveryZones'].includes(key))||
+      Object.keys(data.settings).some(key=>!['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily'].includes(key))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashCloses')&&
         (typeof CashClose==='undefined'||!CashClose.validateStored(data.settings.cashCloses)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashDaily')&&
@@ -40,7 +40,9 @@ const Backup=(()=>{
       (Object.prototype.hasOwnProperty.call(data.settings,'stockDay')&&
         (typeof Stock==='undefined'||!Stock.validateStored(data.settings.stockDay)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'deliveryZones')&&
-        (typeof Zones==='undefined'||!Zones.validateStored(data.settings.deliveryZones)))))
+        (typeof Zones==='undefined'||!Zones.validateStored(data.settings.deliveryZones)))||
+      (Object.prototype.hasOwnProperty.call(data.settings,'inventoryDaily')&&
+        (typeof DailyInventory==='undefined'||!DailyInventory.validateStored(data.settings.inventoryDaily)))))
       throw new Error('El respaldo contiene ajustes que esta versión no puede restaurar.');
     return data;
   }

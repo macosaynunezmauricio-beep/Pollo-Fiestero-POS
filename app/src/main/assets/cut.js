@@ -1,6 +1,6 @@
 'use strict';
 
-const CashClose=(()=>{
+const CashClose=((inventory)=>{
   const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Merida',year:'numeric',month:'2-digit',day:'2-digit',hourCycle:'h23',hour:'2-digit',minute:'2-digit'});
   const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
   const validTime=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
@@ -94,7 +94,8 @@ const CashClose=(()=>{
   }
   function validDailyClose(r,index,day,openings){
     if(!validDailyVersion(r,index,day)||![r.cashSales,r.gross,r.delivery,r.orders,r.opening,r.withdrawals,r.counted,r.expected].every(unsigned)||
-      !Number.isSafeInteger(r.openingRevision)||r.openingRevision<1||!validDeliverySnapshot(r))return false;
+      !Number.isSafeInteger(r.openingRevision)||r.openingRevision<1||!validDeliverySnapshot(r)||
+      (r.inventory!==undefined&&!inventory.validateSnapshot(r.inventory,day)))return false;
     const opening=openings[r.openingRevision-1];
     return !!opening&&opening.amount===r.opening&&Date.parse(opening.savedAt)<=Date.parse(r.savedAt)&&
       r.cashSales<=r.gross&&r.delivery<=r.gross&&Number.isSafeInteger(r.cashSales+r.opening)&&
@@ -142,6 +143,7 @@ const CashClose=(()=>{
       amounts.deliveryCount=fields.deliveryCount;
       amounts.deliveryGross=fields.deliveryGross;
     }
+    if(fields.inventory!==undefined)amounts.inventory=fields.inventory;
     const row={...amounts,savedAt,revision:cur.closes.length+1,reason};
     if(!validDailyClose(row,cur.closes.length,day,cur.openings)||
       cur.closes.length&&Date.parse(savedAt)<Date.parse(cur.closes.at(-1).savedAt))throw new Error('Revisa los importes y la fecha del cierre.');
@@ -149,7 +151,7 @@ const CashClose=(()=>{
   }
   return {local,validRange,canClose,inRange,same,overlaps,latest,validateStored,append,
     dailyRecord,latestOpening,latestClose,suggestOpening,validateDaily,appendOpening,appendDailyClose};
-})();
+})(typeof module==='undefined'?DailyInventory:require('./inventory.js'));
 
 if(typeof module!=='undefined')module.exports=CashClose;
 
@@ -262,6 +264,7 @@ function drawerDetails(r,label,expanded=false,canEdit=false){
     <div class="row"><span>Efectivo esperado</span><b>${money(r.expected)}</b></div>
     <div class="row"><span>Efectivo contado</span><b>${money(r.counted)}</b></div>
     <div class="row"><span>Diferencia</span><b>${r.difference===0?'Sin diferencia':(r.difference<0?'Faltan ':'Sobran ')+money(Math.abs(r.difference))}</b></div>
+    ${r.inventory?`<details class="invReview"><summary>Existencias al guardar el cierre</summary>${invRowsMarkup(r.inventory.rows)}</details>`:''}
     ${canEdit?'<button class="secondary" data-cash-close="edit">Corregir este cierre</button>':''}
   </details>`;
 }
@@ -321,7 +324,8 @@ async function saveDrawer(button){
   if(!previous.cut||previous.cut.difference===null)return;
   saving=true;button.disabled=true;
   try{
-    const sales=(await Storage.range()).filter(Model.reportable);
+    const [orders,inventory]=await Promise.all([Storage.range(),readInventory()]);
+    const sales=orders.filter(Model.reportable);
     const next=drawerValues(day,values,sales,opening);
     if(['cashSales','gross','delivery','deliveryCount','deliveryGross','orders'].some(k=>next[k]!==previous[k])){
       drawerSales=sales;notice('Cambiaron las ventas de este día. Revisa los importes antes de guardar.');return;
@@ -331,7 +335,7 @@ async function saveDrawer(button){
     savedDailyCash=await Storage.updateSetting('cashDaily',stored=>{
       const current=stored??[];
       if((CashClose.latestClose(current,day)?.revision??0)!==seen)throw new Error('El cierre cambió. Vuelve a abrir Historial.');
-      return CashClose.appendDailyClose(current,{day,...amounts,...cut,openingRevision:opening.revision,reason:values.reason});
+      return CashClose.appendDailyClose(current,{day,...amounts,...cut,inventory:inventorySnapshot(inventory,orders,day),openingRevision:opening.revision,reason:values.reason});
     });
     values.reason='';drawerDays.set(day,values);
     await history();
