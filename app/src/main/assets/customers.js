@@ -2,6 +2,13 @@
 let clientRows=[],clientSearch='',pickSearch='',cashBeforePicker='';
 const customerById=id=>clientRows.find(c=>c.id===id);
 const searchKey=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const addressWords=s=>searchKey(s).match(/[\p{L}\p{N}]+/gu)??[];
+function matchesAddress(c,query){
+  if(!query.length)return false;
+  const words=addressWords((c.address||'')+' '+(c.colonia||''));
+  // A street or house number never matches inside a different number.
+  return query.every(term=>words.some(word=>/\d/.test(term)?word===term:word.startsWith(term)));
+}
 function mexicoPhone(input){
   let digits=input.replace(/[^0-9]/g,'');
   if(digits.length===12 && digits.startsWith('52'))digits=digits.slice(2);
@@ -18,7 +25,7 @@ function customersView(){
   switchView('clientes');
   main.innerHTML='<section class="history"><div class="date">El Pollo Fiestero</div><h1>Cartera de clientes</h1>'
     +'<button class="primary" data-new-customer>Agregar cliente</button><section class="panel customerPanel">'
-    +'<label class="field" for="customerSearch">Buscar por nombre o celular<input type="search" autocomplete="off" id="customerSearch" maxlength="100" placeholder="Ej. Ana o 999"></label>'
+    +'<label class="field" for="customerSearch">Buscar por nombre, celular o dirección<input type="search" autocomplete="off" id="customerSearch" maxlength="300" placeholder="Ej. Ana, 999 o Calle 59 #120"></label>'
     +'<div id="customersList"></div></section><p class="hint">Los datos se guardan en este equipo y no salen en recibos ni en Excel. Registra solo lo necesario para atender pedidos.</p></section>';
   $('#customerSearch').value=clientSearch;
   renderCustomerMatches($('#customerSearch'));
@@ -28,8 +35,9 @@ function renderCustomerMatches(input){
   if(pick)pickSearch=input.value;else clientSearch=input.value;
   const q=searchKey(input.value.trim()),digits=q.replace(/\D/g,'');
   const byPhone=digits && /^[0-9+().\s-]+$/.test(q);
+  const addressQuery=addressWords(q);
   const matches=clientRows.filter(c=>!q || searchKey(c.name).includes(q) ||
-    (byPhone && (c.phone.includes(digits) || ('52'+c.phone).startsWith(digits))));
+    (byPhone && (c.phone.includes(digits) || ('52'+c.phone).startsWith(digits))) || matchesAddress(c,addressQuery));
   const list=$(pick?'#pickCustomerList':'#customersList');
   list.innerHTML=matches.slice(0,100).map(c=>'<button class="ticket customerTicket" data-'+(pick?'select':'edit')+'-customer="'+c.id+'">'
     +'<span><b>'+htmlText(c.name)+'</b><small>'+displayPhone(c.phone)+'</small>'
@@ -58,7 +66,7 @@ function customerOrderDetails(t){
 function customerPicker(keep=false){
   if(!keep){cashBeforePicker=$('#received')?.value||'';pickSearch='';}
   modalView('pickCustomer','Elegir cliente',
-    '<label class="field">Buscar por nombre o celular<input type="search" id="pickCustomerSearch" autocomplete="off" maxlength="100" placeholder="Ej. Ana o 999"></label>'
+    '<label class="field">Buscar por nombre, celular o dirección<input type="search" id="pickCustomerSearch" autocomplete="off" maxlength="300" placeholder="Ej. Ana, 999 o Calle 59 #120"></label>'
     +'<div id="pickCustomerList"></div><div class="fileActions">'
     +'<button class="secondary" data-new-customer="pick">Agregar cliente nuevo</button>'
     +(customerById(order.customerId)?'<button class="quiet" data-select-customer="0">Quitar cliente del pedido</button>':'')
@@ -90,9 +98,10 @@ function editCustomer(c,fromPicker=false,fromCheckout=false){
     $('#clientAddress').value=(delivery?.address||'').slice(0,300);
     $('#clientColonia').value=(delivery?.colonia||'').slice(0,100);
     $('#clientName').focus();
-  }else if(fromPicker&&pickSearch.trim()){
-    if(/^[+0-9().\s-]+$/.test(pickSearch.trim()))$('#clientPhone').value=pickSearch.trim().slice(0,24);
-    else $('#clientName').value=pickSearch.trim().slice(0,100);
+  }else if(fromPicker){
+    // The search may be an address, so never copy arbitrary search text into Name.
+    const phone=mexicoPhone(pickSearch.trim());
+    if(phone)$('#clientPhone').value=displayPhone(phone);
   }
 }
 // Android's native datalist can cover the form and the keyboard. Keep
