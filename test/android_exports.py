@@ -351,7 +351,9 @@ with TemporaryDirectory() as out:
     print('APK: captura de inicio y reposición separadas en el corte de existencias.')
 
     page.click('#navCaja')
+    page.click('[data-group="0"]')
     page.click('[data-price-settings]')
+    page.wait("!!document.querySelector('[data-adjust-price=entero]')")
     page.evaluate("document.querySelector('[data-adjust-price=entero]').value='195'")
     page.click('[data-save-prices]')
     page.wait("document.querySelector('#fileFeedback')?.textContent.includes('Precios guardados')")
