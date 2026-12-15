@@ -41,7 +41,7 @@ const cardIdFor=id=>id.startsWith('granel-')?'granel':id.startsWith('granelt-')?
 const cardQuantity=id=>order.items.reduce((q,p)=>q+(cardIdFor(p.id)===id?p.qty:0),0);
 function cartLines(editable) {
   if(!order.items.length)return '<p class="empty">Toca un producto para agregarlo a la orden.</p>';
-  return order.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div>${editable?`<div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button><b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>`:`<b>${money(p.qty*p.price)}</b>`}</div>`).join('');
+  return order.items.map(p=>`<div class="row"><div><b>${htmlText(p.name)}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div>${editable?`<div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button><b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>`:`<b>${money(p.qty*p.price)}</b>`}</div>`).join('');
 }
 const count=()=>order.items.reduce((s,p)=>s+p.qty,0);
 let zoneSearch='',zoneManual=false,zoneOpen=false,zoneAdding=false;
@@ -104,10 +104,10 @@ function catalog(){
   switchView('caja');
   const cards=Model.products.filter(p=>p.group===group);
   if(group===1)cards.push({id:'granel',name:'Poc-chuc a granel',image:'granel',priceNote:'$100 a $360'});
-  if(group===2)cards.push({id:'granelt',name:'Tortillas a granel',image:'granelt',priceNote:'$40 el kilo'});
-  main.innerHTML=`<div class="catalogContent"><div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1>${shiftButton(stockRenderDay)}${checkoutFeedback()}<div class="layout"><section><div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid${group===2?' compactSides':''}">${cards.map(p=>{
+  if(group===2)cards.push({id:'granelt',name:'Tortillas a granel',image:'granelt',priceNote:money(Model.tortillaRate())+' el kilo'});
+  main.innerHTML=`<div class="catalogContent"><div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1>${shiftButton(stockRenderDay)}<button class="quiet" data-price-settings>Ajuste de precios</button>${checkoutFeedback()}<div class="layout"><section><div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid${group===2?' compactSides':''}">${cards.map(p=>{
     const q=cardQuantity(p.id), out=Stock.isOut(p.id);
-    return `<button class="product" data-product="${p.id}" ${out?'disabled':''}><img alt="" src="img/${p.image}.webp" onerror="this.closest('.product').classList.add('noimg');this.remove()">${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${p.name}</strong>${out?'<small class="stockBadge">Agotado por hoy</small>':''}<span class="price">${p.price?money(p.price):(p.priceNote||'')}</span></span></button>`;
+    return `<button class="product${p.image?'':' noimg'}" data-product="${p.id}" ${out?'disabled':''}>${p.image?`<img alt="" src="img/${p.image}.webp" onerror="this.closest('.product').classList.add('noimg');this.remove()">`:''}${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${htmlText(p.name)}</strong>${out?'<small class="stockBadge">Agotado por hoy</small>':''}<span class="price">${p.price?money(p.price):(p.priceNote||'')}</span></span></button>`;
   }).join('')}</div></section><aside class="bag"><h2>Orden actual</h2><div id="bag">${bag()}</div></aside></div></div><div class="mobileCheckout"><div class="mobileFeedback"></div><button class="mobileBag" data-pay><span id="mobileCount"></span><span id="mobileTotal"></span></button>${fastDeliveryButton()}</div>`;
   refreshMobileBag();
 }
@@ -517,7 +517,7 @@ function receipt(t,fresh){
   if(!fresh&&(!Model.paid(t)||Model.stage(t)==='void')){orderDetail(t);return;}
   openedOrder=t;
   receiptSale={...t,time:t.paidAt||t.time,day:Model.saleDay(t)};
-  modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${Receipts.address}<br>${Receipts.city}<br>${htmlText(Receipts.paymentStamp(receiptSale))}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${p.name}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div>${deliveryLine(t.delivery)}<div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><p class="hint">Recibo sin valor fiscal</p><div class="fileActions receiptFiles"><button class="secondary" data-receipt="png">Descargar imagen</button><button class="secondary" data-receipt="pdf">Descargar PDF</button><button class="secondary" data-receipt="share">Compartir imagen</button></div><button class="secondary holdOrder" data-receipt-detail>Ver pedido y bitácora</button><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
+  modalView('receipt',fresh?'Venta guardada':'Recibo de venta',`<div class="eyebrow">El Pollo Fiestero · Folio ${String(t.id).padStart(4,'0')}</div><p class="hint">${Receipts.address}<br>${Receipts.city}<br>${htmlText(Receipts.paymentStamp(receiptSale))}</p><div class="receipt">${t.items.map(p=>`<div class="row"><div><b>${htmlText(p.name)}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div><b>${money(p.qty*p.price)}</b></div>`).join('')}</div>${deliveryLine(t.delivery)}<div class="sum"><span>Total</span><b>${money(t.total)}</b></div><p class="hint">${t.method}${t.method==='Efectivo'?` · Recibido ${money(t.received)} · Cambio ${money(t.change)}`:''}</p><p class="hint">Recibo sin valor fiscal</p><div class="fileActions receiptFiles"><button class="secondary" data-receipt="png">Descargar imagen</button><button class="secondary" data-receipt="pdf">Descargar PDF</button><button class="secondary" data-receipt="share">Compartir imagen</button></div><button class="secondary holdOrder" data-receipt-detail>Ver pedido y bitácora</button><button class="primary" data-close>${fresh?'Nueva venta':'Cerrar recibo'}</button>`);
 }
 function latePaymentPanel(rows){
   return rows.length?`<section class="panel" id="latePaymentRecords"><h2>Cobros de otra fecha registrados o corregidos este día</h2>
@@ -555,7 +555,7 @@ async function history(){
         :g.group===1?`${g.qty} piezas · ${kgText(g.grams)} kg`
         :`${g.qty} piezas${g.grams?` · ${kgText(g.grams)} kg`:''}`;
       return `<div class="row"><span><b>${g.name}</b> · ${measure}</span><b>${money(g.total)}</b></div>`
-        +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${v.name}</span><b>${money(v.total)}</b></div>`).join('');
+        +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${htmlText(v.name)}</span><b>${money(v.total)}</b></div>`).join('');
     };
     main.innerHTML=`<section class="history">${historyHeader()}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Cobros de esta fecha · ventas vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div><p class="hint"><a class="historyOriginLink" href="#ordersByOrigin">Ver pedidos levantados este día (${placed.length})</a></p>${drawerPanel(report,list,inventoryPanel(inventory,all,selectedDay))}${historyControls()}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel" id="chargedReceipts"><h2>Recibos cobrados este día</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${Model.paymentTimeKnown(t)?clock(t.paidAt||t.time)+' · ':''}${t.method}</small>${t.day!==selectedDay?`<small>Levantado: ${htmlText(t.day)}</small>`:''}</span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${latePaymentPanel(lateRecords)}${historyOriginPanel(placed,selectedDay)}${other.length?`<section class="panel"><h2>Movimientos de pedidos de otros días</h2>${other.map(t=>orderButton(t)).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
     refreshDrawer();
@@ -566,7 +566,7 @@ document.addEventListener('click',e=>{
   if(!b||!ready||saving)return;
   const d=b.dataset;
   if(d.pickCustomer!==undefined||d.saveCustomerCheckout!==undefined)rememberCheckoutOptions();
-  if(handleCashClose(b)||handleInventory(b)||handleStock(b)||handleBackup(b)||handleCustomerClick(b))return;
+  if(handlePriceSettings(b)||handleCashClose(b)||handleInventory(b)||handleStock(b)||handleBackup(b)||handleCustomerClick(b))return;
   if(b.id==='navCaja')catalog();
   else if(b.id==='navOrders')orders();
   else if(b.id==='navHist'){historyTab='cut';selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
@@ -728,8 +728,9 @@ window.posBack=()=>{
 (async()=>{
   try{
     await Storage.open();
+    await loadProductCatalog();
     const [saved]=await Promise.all([Storage.draft().then(x=>x||newOrder()),loadCustomers(),loadCashCloses(),Stock.load(),Zones.load(),Storage.range().then(setPendingOrders).catch(()=>{})]);
-    order=Model.refreshBulkDraft(saved);
+    order=Model.hasCatalogConfig()?saved:Model.refreshBulkDraft(saved);
     if(order!==saved)await Storage.saveDraft(order);
     ready=true;catalog();
     if(order!==saved)notice('Se actualizaron los gramos del granel en la orden abierta.');

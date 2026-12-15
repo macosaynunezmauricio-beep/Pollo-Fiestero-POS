@@ -19,10 +19,56 @@ const Model = (() => {
     ['salsa-tomate-poc','Salsa de tomate (poc-chuc)',15,2],
     ['salsa-verde','Salsa verde',15,2], ['refresco','Refresco',25,2]
   ];
-  const products = rows.map(([id,name,price,group,units]) => ({
+  const baseProducts = rows.map(([id,name,price,group,units]) => ({
     id,name,price:price*100,group,image:group===1?'cerdo':id,
     quarters:group===0?units:0, grams:group===1?units:0
   }));
+  const products=[...baseProducts];
+  const catalogKey='productCatalog';
+  const priceOk=n=>Number.isSafeInteger(n)&&n>=100&&n<=9999999;
+  const customId=id=>typeof id==='string'&&/^extra-[a-f0-9]{32}$/.test(id);
+  const cleanName=s=>String(s??'').trim().replace(/\s+/g,' ');
+  const nameKey=s=>cleanName(s).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  let catalogConfig;
+  const defaultCatalog=()=>({prices:{},extras:[]});
+  function validCatalog(value){
+    if(!value||!value.prices||typeof value.prices!=='object'||Array.isArray(value.prices)||
+      !Array.isArray(value.extras)||value.extras.length>100)return false;
+    const names=new Set([...baseProducts.map(p=>nameKey(p.name)),nameKey('Tortillas a granel'),nameKey('Poc-chuc a granel')]),ids=new Set();
+    if(!Object.entries(value.prices).every(([id,n])=>priceOk(n)&&(id==='granelt'||baseProducts.some(p=>p.id===id))))return false;
+    const bands=['pc250','pc500','pc750','pc1000'].map(id=>value.prices[id]??baseProducts.find(p=>p.id===id).price);
+    if(!bands.every((p,i)=>!i||p>=bands[i-1]))return false;
+    return value.extras.every(p=>{
+      if(!p||!customId(p.id)||ids.has(p.id)||typeof p.name!=='string'||p.name!==cleanName(p.name)||
+        !/^[\p{L}\p{N}][\p{L}\p{N} &'’().,/#%+–-]{0,59}$/u.test(p.name)||!priceOk(p.price)||names.has(nameKey(p.name)))return false;
+      ids.add(p.id);names.add(nameKey(p.name));return true;
+    });
+  }
+  function applyCatalog(value){
+    if(value!==undefined&&!validCatalog(value))throw new Error('No se pudo leer el ajuste de precios.');
+    catalogConfig=value;
+    const {prices,extras}=value??defaultCatalog();
+    products.splice(0,products.length,...baseProducts.map(p=>({...p,price:prices[p.id]??p.price})),
+      ...extras.map(p=>({...p,group:2,quarters:0,grams:0})));
+  }
+  const tortillaRate=()=>catalogConfig?.prices.granelt??4000;
+  const hasCatalogConfig=()=>catalogConfig!==undefined;
+  function mergePrices(previous,updates){
+    const start=previous??defaultCatalog();
+    const patch={...updates}, extras=start.extras.map(p=>{
+      if(!Object.hasOwn(patch,p.id))return p;
+      const price=patch[p.id];delete patch[p.id];return {...p,price};
+    });
+    const next={prices:{...start.prices,...patch},extras};
+    if(!validCatalog(next))throw new Error('Usa precios válidos ($1 a $99,999.99). Las presentaciones de poc-chuc deben conservar el precio de menor a mayor.');
+    return next;
+  }
+  function addExtra(previous,id,name,price){
+    const start=previous??defaultCatalog();
+    const next={...start,extras:[...start.extras,{id,name:cleanName(name),price}]};
+    if(!validCatalog(next))throw new Error('Revisa el nombre y precio. El nombre no puede repetirse y el precio debe ser de al menos $1.');
+    return next;
+  }
   function bulk(cents) {
     if (!Number.isSafeInteger(cents) || cents<10000 || cents>36000) return null;
     // Solo las tres presentaciones menores sirven de referencia para el granel.
@@ -38,7 +84,7 @@ const Model = (() => {
   function bulkTortillas(cents) {
     if (!Number.isSafeInteger(cents) || cents<500 || cents>12000) return null;
     return {id:'granelt-'+cents,name:'Tortillas a granel',image:'granelt',group:2,
-      price:cents,quarters:0,grams:Math.round(cents/4),rate:4000};
+      price:cents,quarters:0,grams:Math.max(1,Math.round(cents*1000/tortillaRate())),rate:tortillaRate()};
   }
   const isBulk=id=>typeof id==='string'&&(id.startsWith('granel-')||id.startsWith('granelt-'));
   function refreshBulkDraft(order) {
@@ -243,7 +289,8 @@ const Model = (() => {
         result.quarters+=p.quarters*p.qty;
         if(groupOf(p)===1)result.grams+=p.grams*p.qty;
         if (p.group===2) result.sides+=p.qty;
-        const row=result.products[p.name] ||= {qty:0,total:0};
+        if(!Object.hasOwn(result.products,p.name))Object.defineProperty(result.products,p.name,{value:{qty:0,total:0},enumerable:true});
+        const row=result.products[p.name];
         row.qty+=p.qty;
         row.total+=p.qty*p.price;
         addGrouped(p);
@@ -296,6 +343,6 @@ const Model = (() => {
     }
     return {charged:charged.reverse(),placed:placed.reverse(),other:other.reverse(),lateRecords:lateRecords.reverse()};
   }
-  return {products,groups,methods,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
+  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

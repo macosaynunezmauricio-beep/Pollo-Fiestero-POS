@@ -160,7 +160,7 @@ const Storage = (() => {
   function deleteCustomer(id) {
     return run(['clientes'],'readwrite',tx=>tx.objectStore('clientes').delete(id));
   }
-  const settingsKeys=['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules'];
+  const settingsKeys=['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules',Model.catalogKey];
   function getSetting(key) {
     if(!settingsKeys.includes(key))return Promise.reject(new Error('Ajuste desconocido.'));
     return run(['caja'],'readonly',(tx,done)=>{

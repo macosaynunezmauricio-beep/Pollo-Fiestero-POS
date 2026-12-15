@@ -18,15 +18,15 @@ const Stock = ((model) => {
   };
   function validateStored(value){
     return !!value&&typeof value==='object'&&!Array.isArray(value)&&validDay(value.day)
-      &&Array.isArray(value.ids)&&value.ids.length<=validIds.size
-      &&value.ids.every((id,i,ids)=>validIds.has(id)&&ids.indexOf(id)===i);
+      &&Array.isArray(value.ids)&&value.ids.length<=validIds.size+100
+      &&value.ids.every((id,i,ids)=>(validIds.has(id)||model.customId(id))&&ids.indexOf(id)===i);
   }
   function idsFor(value,date){
     return validateStored(value)&&value.day===forDate(date)?value.ids:[];
   }
   function updateMany(value,productIds,date,markOut){
     const day=forDate(date);
-    if(!productIds.length||!productIds.every(id=>validIds.has(id))||!validDay(day))
+    if(!productIds.length||!productIds.every(id=>validIds.has(id)||model.products.some(p=>p.id===id))||!validDay(day))
       throw new Error('No se pudo cambiar la disponibilidad.');
     const ids=new Set(idsFor(value,day));
     for(const id of productIds){

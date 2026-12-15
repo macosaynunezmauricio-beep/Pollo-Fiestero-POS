@@ -32,7 +32,9 @@ const Backup=(()=>{
       !(data.orden===null||obj(data.orden)&&id(data.orden.id)&&items(data.orden.items)))
       throw new Error('El respaldo no contiene datos válidos de esta caja.');
     if(data.settings!==undefined&&(!obj(data.settings)||
-      Object.keys(data.settings).some(key=>!['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules'].includes(key))||
+      Object.keys(data.settings).some(key=>!['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','productCatalog'].includes(key))||
+      (Object.prototype.hasOwnProperty.call(data.settings,'productCatalog')&&
+        !(typeof Model==='undefined'?require('./model.js'):Model).validCatalog(data.settings.productCatalog))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashCloses')&&
         (typeof CashClose==='undefined'||!CashClose.validateStored(data.settings.cashCloses)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashDaily')&&
@@ -154,6 +156,7 @@ function handleBackup(button){
     pendingBackup=null;backupFile=null;lastCheckout=null;
     order=copy.orden||newOrder();
     setPendingOrders(copy.ventas);
+    await loadProductCatalog();
     await Promise.all([loadCustomers(),loadCashCloses(),Stock.load(),Zones.load()]);
     modal.close();dialog='';catalog();
     notice('Respaldo restaurado. Revisa los pedidos y el corte.');

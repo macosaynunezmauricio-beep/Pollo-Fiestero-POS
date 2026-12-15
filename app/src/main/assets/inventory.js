@@ -8,7 +8,16 @@ const DailyInventory = ((model) => {
     ...model.products.filter(p=>p.group===2).map(p=>({id:p.id,name:p.name,unit:'porciones',scale:1})),
     {id:'granelt',name:'Tortillas a granel',unit:'kg',scale:1000}
   ];
+  const builtIn=products.slice();
   const byId=new Map(products.map(p=>[p.id,p]));
+  function syncCatalog(){
+    products.splice(0,products.length,...builtIn,...model.products.filter(p=>model.customId(p.id))
+      .map(p=>({id:p.id,name:p.name,unit:'porciones',scale:1})));
+    byId.clear();
+    for(const p of products)byId.set(p.id,p);
+    sources.splice(0,sources.length,...model.products,...bulkSources);
+  }
+  const knownId=id=>byId.has(id)||model.customId(id);
   const actions=['opening','add','other','count'];
   const validDay=day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&
     Number.isFinite(Date.parse(day+'T12:00:00Z'))&&new Date(day+'T12:00:00Z').toISOString().slice(0,10)===day;
@@ -46,7 +55,7 @@ const DailyInventory = ((model) => {
       seen.add(d.day);
       const opened=new Set(),sums=new Map();
       for(const e of d.events){
-        if(!e||!byId.has(e.id)||!actions.includes(e.kind)||!quantity(e.amount)||!validTime(e.at)||
+        if(!e||!knownId(e.id)||!actions.includes(e.kind)||!quantity(e.amount)||!validTime(e.at)||
           d.day>model.businessDay(new Date(e.at))||!reasonOk(e.reason))return false;
         if(e.kind==='opening'){
           if(opened.has(e.id)&&!e.reason)return false;
@@ -98,17 +107,18 @@ const DailyInventory = ((model) => {
     if(line.id?.startsWith('granelt-')){
       return Number.isSafeInteger(line.grams)&&line.grams>0?['granelt',line.grams*qty]:null;
     }
-    return catalog?.group===2?[line.id,qty]:null;
+    return (catalog?.group===2||model.customId(line.id))?[line.id,qty]:null;
   }
   // Cada folio conserva sus propias reglas. Al corregir cantidades se vuelve
   // a calcular el consumo, sin añadir líneas de venta ni cambiar importes.
-  const sources=[...model.products,{id:'granel',name:'Poc-chuc a granel (por porción)'},
+  const bulkSources=[{id:'granel',name:'Poc-chuc a granel (por porción)'},
     {id:'granelt',name:'Tortillas a granel (por porción)'}];
+  const sources=[...model.products,...bulkSources];
   const sourceId=id=>id.startsWith('granel-')?'granel':id.startsWith('granelt-')?'granelt':id;
   function validRules(rules){
     const seen=new Set();
-    return Array.isArray(rules)&&rules.length<=sources.length*products.length&&rules.every(r=>{
-      if(!r||!sources.some(p=>p.id===r.from)||!products.slice(2).some(p=>p.id===r.id)||
+    return Array.isArray(rules)&&rules.length<=(sources.length+100)*(products.length+100)&&rules.every(r=>{
+      if(!r||(!sources.some(p=>p.id===r.from)&&!model.customId(r.from))||(!products.slice(2).some(p=>p.id===r.id)&&!model.customId(r.id))||
         r.from===r.id||!quantity(r.amount)||!r.amount||seen.has(r.from+':'+r.id))return false;
       seen.add(r.from+':'+r.id);
       return true;
@@ -159,10 +169,10 @@ const DailyInventory = ((model) => {
     differences:rs.filter(r=>r.difference!==null&&r.difference!==0||r.expected!==null&&r.expected<0).length
   });
   function validateSnapshot(s,day){
-    if(!s||s.day!==day||!validDay(s.day)||!Array.isArray(s.rows)||!s.rows.length||s.rows.length>products.length)return false;
+    if(!s||s.day!==day||!validDay(s.day)||!Array.isArray(s.rows)||!s.rows.length||s.rows.length>builtIn.length+100)return false;
     const ids=new Set();
     for(const r of s.rows){
-      if(!r||!byId.has(r.id)||ids.has(r.id)||!relevant(r)||!(r.opening===null||quantity(r.opening))||
+      if(!r||!knownId(r.id)||ids.has(r.id)||!relevant(r)||!(r.opening===null||quantity(r.opening))||
         ![r.added,r.other].every(quantity)||!(r.counted===null||quantity(r.counted))||
         ![r.recorded,r.pending].every(x=>Number.isSafeInteger(x)&&x>=0)||r.pending>r.recorded||
         !Array.isArray(r.folios)||r.folios.length>10000||!r.folios.every((n,i)=>Number.isSafeInteger(n)&&n>0&&(!i||n>r.folios[i-1])))return false;
@@ -177,6 +187,6 @@ const DailyInventory = ((model) => {
     }
     return true;
   }
-  return {products,byId,sources,validRules,rulesFor,usage,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
+  return {products,byId,sources,syncCatalog,validRules,rulesFor,usage,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
 })(typeof module==='undefined'?Model:require('./model.js'));
 if(typeof module!=='undefined')module.exports=DailyInventory;
