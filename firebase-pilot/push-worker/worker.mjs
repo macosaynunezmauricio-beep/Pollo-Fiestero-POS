@@ -2,6 +2,7 @@ const PROJECT="pollofiesterorepartidor";
 const GOOGLE_TOKEN="https://oauth2.googleapis.com/token";
 const FCM_SCOPE="https://www.googleapis.com/auth/firebase.messaging";
 const ORDER=/^caja-piloto-[a-zA-Z0-9-]{8,80}$/;
+const REAL_ORDER=/^caja-operativa-[a-zA-Z0-9-]{8,80}$/;
 const UID=/^[a-zA-Z0-9_-]{10,128}$/;
 const FOLIO=/^[0-9]{4,10}$/;
 const STAGES={preparando:"nuevo",listo:"listo"};
@@ -52,9 +53,9 @@ async function boundedBody(req){
   }
   try{return JSON.parse(s+decode.decode());}catch{return null;}
 }
-export function candidate(body){
+export function candidate(body,real=false){
   if(!body||Object.keys(body).sort().join(",")!=="id,revision,stage"||
-      typeof body.id!=="string"||!ORDER.test(body.id)||!Object.hasOwn(STAGES,body.stage)||
+      typeof body.id!=="string"||!(real?REAL_ORDER:ORDER).test(body.id)||!Object.hasOwn(STAGES,body.stage)||
       !Number.isSafeInteger(body.revision)||body.revision<1)return null;
   return {id:body.id,revision:body.revision,stage:body.stage};
 }
@@ -94,20 +95,25 @@ async function accessToken(env){
 }
 export default {
   async fetch(req,env){
-    if(req.method!=="POST"||new URL(req.url).pathname!=="/piloto/aviso")return response(404);
-    if(!UID.test(env.PILOT_RIDER_UID||"")||!env.PILOT_FCM_TOKEN||!env.FCM_SERVICE_ACCOUNT_JSON||!env.NOTICE_ONCE)return response(503);
+    const path=new URL(req.url).pathname, real=path==="/operativa/aviso";
+    if(req.method!=="POST"||(!real&&path!=="/piloto/aviso"))return response(404);
+    const target=real?env.OPERATIVA_RIDER_UID:env.PILOT_RIDER_UID;
+    const device=real?env.OPERATIVA_FCM_TOKEN:env.PILOT_FCM_TOKEN;
+    if(real&&env.OPERATIVA_ENABLED!=="1")return response(404);
+    if(!UID.test(target||"")||!device||!env.FCM_SERVICE_ACCOUNT_JSON||!env.NOTICE_ONCE)return response(503);
     const auth=req.headers.get("authorization")||"", uid=readRoutingClaim(auth);
     if(!uid)return response(401);
     let step="read_body";
     try{
-      const evt=candidate(await boundedBody(req));
+      const evt=candidate(await boundedBody(req),real);
       if(!evt)return response(400);
       step="firestore_grant";
-      const grant=await getDoc("cajaPiloto/"+uid,auth);
-      if(grant?.riderUid?.stringValue!==env.PILOT_RIDER_UID)return response(403);
+      const grant=await getDoc((real?"cajasOperativas/":"cajaPiloto/")+uid,auth);
+      if(grant?.riderUid?.stringValue!==target||(real&&grant?.enabled?.booleanValue!==true))return response(403);
       step="firestore_order";
-      const fields=await getDoc("reparto/"+evt.id,auth);
-      const data=noticeFor(evt,fields,env.PILOT_RIDER_UID,Date.now());
+      const fields=await getDoc((real?"repartoOperativo/":"reparto/")+evt.id,auth);
+      if(real&&fields?.cajaUid?.stringValue!==uid)return response(403);
+      const data=noticeFor(evt,fields,target,Date.now());
       if(!data)return response(409);
       step="dispatch";
       const service=env.NOTICE_ONCE.get(env.NOTICE_ONCE.idFromName(data.eventId));
@@ -126,12 +132,15 @@ export class NoticeOnce {
     try{
       if(await this.ctx.storage.get("sent"))return response(202);
       const data=await req.json();
+      const real=typeof data?.eventId==="string"&&data.eventId.startsWith("caja-operativa-");
+      if(real&&(this.env.OPERATIVA_ENABLED!=="1"||data.riderUid!==this.env.OPERATIVA_RIDER_UID||!this.env.OPERATIVA_FCM_TOKEN))return response(403);
+      const targetDevice=real?this.env.OPERATIVA_FCM_TOKEN:this.env.PILOT_FCM_TOKEN;
       step="oauth_or_key";
       const auth=await accessToken(this.env);
       step="fcm_request";
       const r=await fetch("https://fcm.googleapis.com/v1/projects/"+PROJECT+"/messages:send",
         {method:"POST",headers:{authorization:"Bearer "+auth,"content-type":"application/json"},
-          body:JSON.stringify(fcmPayload(data,this.env.PILOT_FCM_TOKEN)),signal:AbortSignal.timeout(6000),redirect:NO_REDIRECT});
+          body:JSON.stringify(fcmPayload(data,targetDevice)),signal:AbortSignal.timeout(6000),redirect:NO_REDIRECT});
       if(!r.ok){warn("fcm",r.status,await upstreamCode(r,"fcm"));return response(503);}
       step="dedup_write";
       await this.ctx.storage.put("sent",true);
