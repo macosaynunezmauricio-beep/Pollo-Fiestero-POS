@@ -28,6 +28,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
 final class PilotBridge {
+    static final int SELECT_OP_CONFIG=4180;
+    private static final String CONFIG_KEY="perfilOperativo";
+    private static final java.util.Set<String> CACHE_CONFIGURED=new java.util.HashSet<>();
+    private static final String OP_URL="https://pollo-fiestero-avisos-piloto.macosayn.workers.dev/operativa/aviso";
+    private final java.util.concurrent.ExecutorService configIo=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Activity activity;
     private final WebView web;
     private final boolean operativo;
@@ -50,34 +55,101 @@ final class PilotBridge {
     PilotBridge(Activity a, WebView w,boolean real) {
         activity=a; web=w; operativo=real;
         permissions=a.getSharedPreferences("reparto_operativo_control",Context.MODE_PRIVATE);
-        String appName=operativo?"caja-operativa":"caja-piloto";
-        try (InputStream input=a.getAssets().open(operativo?"operativa-config.json":"pilot-config.json")) {
-            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-            byte[] chunk=new byte[4096]; for(int n;(n=input.read(chunk))!=-1;)bytes.write(chunk,0,n);
-            JSONObject cfg=new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-            if (!"pollofiesterorepartidor".equals(cfg.getString("projectId"))) return;
-            FirebaseApp app;
-            try { app=FirebaseApp.getInstance(appName); }
-            catch (IllegalStateException missing) {
-                app=FirebaseApp.initializeApp(a,new FirebaseOptions.Builder()
-                    .setProjectId(cfg.getString("projectId")).setApiKey(cfg.getString("apiKey"))
-                    .setApplicationId(cfg.getString("appId")).build(),appName);
+        try {
+            String local=operativo?permissions.getString(CONFIG_KEY,null):null;
+            if(local!=null)configure(new JSONObject(local));
+            else try(InputStream input=a.getAssets().open(operativo?"operativa-config.json":"pilot-config.json")){
+                configure(new JSONObject(readConfig(input)));
             }
-            auth=FirebaseAuth.getInstance(app);
-            push=PilotPushQueue.fromConfig(a.getApplicationContext(),auth,cfg.optString(operativo?"operativaPushEndpoint":"pilotPushEndpoint"),operativo);
-            if(operativo&&push==null){auth=null;return;}
-            store=FirebaseFirestore.getInstance(app);
-            store.setFirestoreSettings(new FirebaseFirestoreSettings.Builder()
-                .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build());
-            estado="sin-vinculo";
-            FirebaseUser user=auth.getCurrentUser();
-            if(user!=null){
-                if(tieneInternet()){estado="comprobando";check(user,false);}
-                else estado="pendiente";
-            }
-        } catch(Exception ignored) {
-            // Unconfigured artifacts cannot send or request a Firebase session.
+        }catch(Exception ignored){
+            // Missing configuration must not affect the point of sale.
         }
+    }
+
+    private static String readConfig(InputStream input) throws java.io.IOException {
+        if(input==null)throw new java.io.IOException("Archivo no disponible");
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        byte[] chunk=new byte[512];
+        for(int n;(n=input.read(chunk))!=-1;){
+            if(bytes.size()+n>4096)throw new java.io.IOException("Archivo demasiado grande");
+            bytes.write(chunk,0,n);
+        }
+        return new String(bytes.toByteArray(),StandardCharsets.UTF_8);
+    }
+
+    private static void validateOperational(JSONObject cfg) throws org.json.JSONException {
+        if(cfg.length()!=4||!"pollofiesterorepartidor".equals(cfg.getString("projectId"))
+           ||!OP_URL.equals(cfg.getString("operativaPushEndpoint"))
+           ||!cfg.getString("apiKey").matches("AIza[A-Za-z0-9_-]{35}")
+           ||!cfg.getString("appId").matches("1:[0-9]{6,20}:android:[0-9a-f]{10,50}")){
+            throw new org.json.JSONException("Este archivo no es el perfil de reparto de la Caja");
+        }
+    }
+
+    private void configure(JSONObject cfg) throws org.json.JSONException {
+        if(operativo)validateOperational(cfg);
+        if(!"pollofiesterorepartidor".equals(cfg.getString("projectId")))return;
+        String appName=operativo?"caja-operativa":"caja-piloto";
+        FirebaseApp app;
+        try{app=FirebaseApp.getInstance(appName);}
+        catch(IllegalStateException missing){
+            app=FirebaseApp.initializeApp(activity,new FirebaseOptions.Builder()
+                .setProjectId(cfg.getString("projectId")).setApiKey(cfg.getString("apiKey"))
+                .setApplicationId(cfg.getString("appId")).build(),appName);
+        }
+        FirebaseAuth useAuth=FirebaseAuth.getInstance(app);
+        PilotPushQueue usePush=PilotPushQueue.fromConfig(activity.getApplicationContext(),useAuth,
+            cfg.optString(operativo?"operativaPushEndpoint":"pilotPushEndpoint"),operativo);
+        if(operativo&&usePush==null)return;
+        FirebaseFirestore useStore=FirebaseFirestore.getInstance(app);
+        if(!CACHE_CONFIGURED.contains(appName)){
+            useStore.setFirestoreSettings(new FirebaseFirestoreSettings.Builder()
+                .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build());
+            CACHE_CONFIGURED.add(appName);
+        }
+        auth=useAuth;push=usePush;store=useStore;
+        estado="sin-vinculo";
+        FirebaseUser user=auth.getCurrentUser();
+        if(user!=null){
+            if(tieneInternet()){estado="comprobando";check(user,false);}
+            else estado="pendiente";
+        }
+    }
+
+    private void requestOperationalProfile(){
+        android.content.Intent open=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+        open.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        open.setType("application/*");
+        try{activity.startActivityForResult(open,SELECT_OP_CONFIG);}
+        catch(android.content.ActivityNotFoundException e){showProfileMessage("No encontré la app Archivos.");}
+    }
+
+    void receiveProfile(int result,android.content.Intent data){
+        if(!operativo||auth!=null||result!=Activity.RESULT_OK||data==null||data.getData()==null)return;
+        android.net.Uri uri=data.getData();
+        if(!"content".equals(uri.getScheme())){showProfileMessage("Elige el archivo desde Archivos.");return;}
+        configIo.execute(()->{
+            try(InputStream input=activity.getContentResolver().openInputStream(uri)){
+                JSONObject cfg=new JSONObject(readConfig(input));
+                validateOperational(cfg);
+                // This stores only public Firebase client fields; no server key or FCM token.
+                if(!permissions.edit().putString(CONFIG_KEY,cfg.toString()).commit())
+                    throw new java.io.IOException("No se pudo guardar el perfil local");
+                activity.runOnUiThread(()->{
+                    if(activity.isFinishing()||activity.isDestroyed())return;
+                    try{
+                        configure(cfg);changed();
+                        showProfileMessage("Perfil guardado. Toca Reparto · Vincular para autorizar esta Caja.");
+                    }catch(Exception e){permissions.edit().remove(CONFIG_KEY).apply();showProfileMessage("El perfil no pudo iniciar el reparto. No se modificaron las ventas.");}
+                });
+            }catch(Exception invalid){
+                activity.runOnUiThread(()->showProfileMessage("Elige el archivo de vinculación enviado para esta Caja. No se cambió nada."));
+            }
+        });
+    }
+    private void showProfileMessage(String text){
+        if(!activity.isFinishing()&&!activity.isDestroyed())new AlertDialog.Builder(activity)
+            .setTitle("Vincular reparto").setMessage(text).setPositiveButton("Cerrar",null).show();
     }
 
     @JavascriptInterface public String estado(){ return estado; }
@@ -101,6 +173,7 @@ final class PilotBridge {
     @JavascriptInterface public void vincular() {
         activity.runOnUiThread(()-> {
             if(auth==null||store==null||"sin-config".equals(estado)) {
+                if(operativo){requestOperationalProfile();return;}
                 new AlertDialog.Builder(activity).setTitle(cajaTitle()+" sin configurar")
                     .setMessage("Esta copia no puede enviar pedidos a Firebase.").setPositiveButton("Cerrar",null).show();
                 return;

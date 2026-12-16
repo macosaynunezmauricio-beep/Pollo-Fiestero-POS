@@ -39,7 +39,7 @@ const Pilot = (() => {
     if (!button) return;
     const state=bridge()?.estado()||'sin-config';
     const labels={'sin-config':'Sin configurar','sin-vinculo':'Vincular','autenticando':'Vinculando…','comprobando':'Comprobando conexión…','pendiente':'Reintentar','esperando':'Autorizar dispositivo','autorizar-envio':'Activar reparto real','listo':'Conectada'};
-    const label=state!=='sin-config'&&!isOnline()
+    const label=isReal()&&state==='sin-config'?'Cargar perfil':state!=='sin-config'&&!isOnline()
       ? (pending?'Se enviará al reconectar':'Sin internet')
       : (message||(labels[state]||'Sin configurar'));
     button.textContent='Reparto · '+label+(pending?' · '+pending+' sin enviar':'');

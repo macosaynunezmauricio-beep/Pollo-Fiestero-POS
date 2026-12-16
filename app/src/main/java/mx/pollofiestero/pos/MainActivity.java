@@ -21,6 +21,7 @@ import java.util.Collections;
 public final class MainActivity extends Activity {
     private WebView caja;
     private ExportFiles exports;
+    private PilotBridge repartoBridge;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -60,9 +61,10 @@ public final class MainActivity extends Activity {
         exports = new ExportFiles(this, state, caja);
         caja.addJavascriptInterface(exports, "Archivos");
         if ("mx.pollofiestero.pos.caja.piloto".equals(getPackageName()))
-            caja.addJavascriptInterface(new PilotBridge(this, caja, false), "RepartoPiloto");
-        else if (BuildConfig.REPARTO_OPERATIVO && "mx.pollofiestero.pos.caja".equals(getPackageName()))
-            caja.addJavascriptInterface(new PilotBridge(this, caja, true), "RepartoPiloto");
+            repartoBridge=new PilotBridge(this,caja,false);
+        else if(BuildConfig.REPARTO_OPERATIVO && "mx.pollofiestero.pos.caja".equals(getPackageName()))
+            repartoBridge=new PilotBridge(this,caja,true);
+        if(repartoBridge!=null)caja.addJavascriptInterface(repartoBridge,"RepartoPiloto");
         FrameLayout content = new FrameLayout(this);
         content.setBackgroundColor(0xff33271e);
         content.addView(caja);
@@ -91,6 +93,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == ExportFiles.SAVE) exports.onResult(result, data);
         if (request == ExportFiles.OPEN_BACKUP) exports.onBackupResult(result, data);
+        if (request == PilotBridge.SELECT_OP_CONFIG && repartoBridge!=null) repartoBridge.receiveProfile(result,data);
     }
 
     @Override public void onBackPressed() {
