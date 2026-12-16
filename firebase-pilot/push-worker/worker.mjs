@@ -7,6 +7,8 @@ const FOLIO=/^[0-9]{4,10}$/;
 const STAGES={preparando:"nuevo",listo:"listo"};
 const TTL=24*60*60*1000;
 const response=(status)=>new Response(null,{status,headers:{"cache-control":"no-store"}});
+// Keep redirects unfollowed on older Workers compatibility dates; every outbound call rejects non-2xx.
+const NO_REDIRECT="manual";
 const enc=new TextEncoder();
 const OAUTH_CODES=new Set(["invalid_grant","invalid_client","invalid_scope","unauthorized_client"]);
 const FCM_CODES=new Set(["UNREGISTERED","SENDER_ID_MISMATCH","PERMISSION_DENIED","INVALID_ARGUMENT","QUOTA_EXCEEDED","UNAVAILABLE","INTERNAL","UNAUTHENTICATED"]);
@@ -35,7 +37,7 @@ function readRoutingClaim(auth){
 async function getDoc(path,authorization){
   // Firebase verifies the ID token and enforces the existing pilot grant. The decoded claim never grants access.
   const r=await fetch("https://firestore.googleapis.com/v1/projects/"+PROJECT+"/databases/(default)/documents/"+path,
-    {headers:{authorization},signal:AbortSignal.timeout(5000),redirect:"error"});
+    {headers:{authorization},signal:AbortSignal.timeout(5000),redirect:NO_REDIRECT});
   return r.ok?(await r.json()).fields:null;
 }
 async function boundedBody(req){
@@ -83,7 +85,7 @@ async function accessToken(env){
   const sig=b64(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(claims))));
   const r=await fetch(GOOGLE_TOKEN,{method:"POST",body:new URLSearchParams({
     grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:claims+"."+sig
-  }),signal:AbortSignal.timeout(5000),redirect:"error"});
+  }),signal:AbortSignal.timeout(5000),redirect:NO_REDIRECT});
   if(!r.ok){warn("oauth",r.status,await upstreamCode(r,"oauth"));throw Error("auth rejected");}
   const parsed=await r.json();
   if(typeof parsed.access_token!=="string")throw Error("invalid access");
@@ -96,17 +98,21 @@ export default {
     if(!UID.test(env.PILOT_RIDER_UID||"")||!env.PILOT_FCM_TOKEN||!env.FCM_SERVICE_ACCOUNT_JSON||!env.NOTICE_ONCE)return response(503);
     const auth=req.headers.get("authorization")||"", uid=readRoutingClaim(auth);
     if(!uid)return response(401);
+    let step="read_body";
     try{
       const evt=candidate(await boundedBody(req));
       if(!evt)return response(400);
+      step="firestore_grant";
       const grant=await getDoc("cajaPiloto/"+uid,auth);
       if(grant?.riderUid?.stringValue!==env.PILOT_RIDER_UID)return response(403);
+      step="firestore_order";
       const fields=await getDoc("reparto/"+evt.id,auth);
       const data=noticeFor(evt,fields,env.PILOT_RIDER_UID,Date.now());
       if(!data)return response(409);
+      step="dispatch";
       const service=env.NOTICE_ONCE.get(env.NOTICE_ONCE.idFromName(data.eventId));
       return await service.fetch("https://event.local/send",{method:"POST",body:JSON.stringify(data)});
-    }catch{warn("firestore_or_dispatch");return response(503);}
+    }catch{warn(step);return response(503);}
   }
 };
 export class NoticeOnce {
@@ -125,7 +131,7 @@ export class NoticeOnce {
       step="fcm_request";
       const r=await fetch("https://fcm.googleapis.com/v1/projects/"+PROJECT+"/messages:send",
         {method:"POST",headers:{authorization:"Bearer "+auth,"content-type":"application/json"},
-          body:JSON.stringify(fcmPayload(data,this.env.PILOT_FCM_TOKEN)),signal:AbortSignal.timeout(6000),redirect:"error"});
+          body:JSON.stringify(fcmPayload(data,this.env.PILOT_FCM_TOKEN)),signal:AbortSignal.timeout(6000),redirect:NO_REDIRECT});
       if(!r.ok){warn("fcm",r.status,await upstreamCode(r,"fcm"));return response(503);}
       step="dedup_write";
       await this.ctx.storage.put("sent",true);

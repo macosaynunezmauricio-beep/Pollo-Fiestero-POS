@@ -25,9 +25,11 @@ test("servidor apagado si faltan secretos, y no acepta anónimos sin autenticaci
 test("despacho simulado valida el permiso real y la etapa antes de enviar",async(t)=>{
   const fakeToken="x."+Buffer.from(JSON.stringify({aud:"pollofiesterorepartidor",iss:"https://securetoken.google.com/pollofiesterorepartidor",sub:"caja-simulada",firebase:{sign_in_provider:"anonymous"}})).toString("base64url")+".x";
   const make=()=>new Request("https://test.example/piloto/aviso",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+fakeToken},body:JSON.stringify(evt)});
-  let rider=uid, state="listo", dispatched=[];
+  let rider=uid, state="listo", dispatched=[], redirected=false;
   t.mock.method(globalThis,"fetch",async (url,init)=>{
     assert.equal(init.headers.authorization,"Bearer "+fakeToken);
+    assert.equal(init.redirect,"manual", "august Workers compatibility does not support error mode");
+    if(redirected)return new Response(null,{status:302,headers:{location:"https://example.test/no-credentials"}});
     if(url.endsWith("/cajaPiloto/caja-simulada"))return Response.json({fields:{riderUid:{stringValue:rider}}});
     if(url.endsWith("/reparto/"+evt.id))return Response.json({fields:{...doc,estado:{stringValue:state},creadoMs:{integerValue:String(Date.now()-1000)}}});
     assert.fail(url);
@@ -43,6 +45,9 @@ test("despacho simulado valida el permiso real y la etapa antes de enviar",async
   state="anulado";
   assert.equal((await worker.fetch(make(),env)).status,409);
   rider="otra-cuenta-piloto";
+  assert.equal((await worker.fetch(make(),env)).status,403);
+  redirected=true;
+  rider=uid;
   assert.equal((await worker.fetch(make(),env)).status,403);
   assert.equal(dispatched.length,1);
 });
