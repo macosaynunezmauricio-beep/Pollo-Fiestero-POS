@@ -1,0 +1,86 @@
+'use strict';
+const Pilot = (() => {
+  const stages = {active:'preparando', ready:'listo', delivered:'entregado', void:'anulado'};
+  function project(s) {
+    if (s?.delivery?.type !== 'delivery' || !stages[s.stage] ||
+        !/^[a-z0-9-]{8,80}$/i.test(s.orderId)||!Number.isSafeInteger(s.id)||s.id<1||
+        !Array.isArray(s.audit)||!s.audit.length) return null;
+    const createdMs=Date.parse(s.time);
+    const cobrarCentavos=Model.paid(s)||s.stage==='void'?0:s.total;
+    if (!Number.isSafeInteger(createdMs)||createdMs<=0||
+        !Number.isSafeInteger(cobrarCentavos)||cobrarCentavos<0||cobrarCentavos>1000000) return null;
+    const event={id:'caja-piloto-'+s.orderId, folio:String(s.id).padStart(4,'0'),
+      estado:stages[s.stage], revision:s.audit.length, creadoMs:createdMs, cobrarCentavos};
+    if(s.stage==='delivered'){
+      const delivered=[...s.audit].reverse().find(x=>x?.kind==='delivered');
+      const entregadoMs=Date.parse(delivered?.time);
+      const comisionCentavos=Model.feeOf(s.delivery);
+      if(Number.isSafeInteger(entregadoMs)&&entregadoMs>=createdMs&&comisionCentavos>=0&&comisionCentavos<=100000){
+        event.resumen={entregadoMs,dia:Model.localDay(delivered.time),comisionCentavos};
+      }
+    }
+    return event;
+  }
+  let busy=false, start=false, pending=0, message='', button, interval=null, timeout=null, serial=0;
+  function bridge(){return window.RepartoPiloto;}
+  function isOnline(){
+    const b=bridge();
+    return typeof b?.tieneInternet==='function'?b.tieneInternet():navigator.onLine!==false;
+  }
+  function paint(){
+    if (!button) return;
+    const state=bridge()?.estado()||'sin-config';
+    const labels={'sin-config':'Sin configurar','sin-vinculo':'Vincular','autenticando':'Vinculando…','comprobando':'Comprobando conexión…','pendiente':'Reintentar','esperando':'Autorizar dispositivo','listo':'Conectada'};
+    const label=state!=='sin-config'&&!isOnline()
+      ? (pending?'Se enviará al reconectar':'Sin internet')
+      : (message||(labels[state]||'Sin configurar'));
+    button.textContent='Reparto · '+label+(pending?' · '+pending+' sin enviar':'');
+  }
+  async function pump() {
+    if(!start||busy)return;
+    const b=bridge(); if(!b)return;
+    try {
+      const entries=await Storage.pilotPending();
+      pending=entries.length;
+      if(!isOnline())return;
+      b.reintentarAvisos?.();
+      if(b.estado()==='pendiente')b.revalidarSiPendiente?.();
+      if(b.estado()!=='listo'||!entries.length||busy)return;
+      const next=entries[0], token=String(++serial);
+      busy=true;
+      timeout=setTimeout(()=>{
+        if(token!==String(serial)||!busy)return;
+        busy=false; serial++; message='Esperando conexión'; paint();
+      },14000);
+      message='Enviando…';
+      b.enviar(token,JSON.stringify(next));
+    }catch{busy=false;message='Pendiente';}
+    finally{paint();}
+  }
+  function mount(){
+    if(start||!bridge())return;
+    start=true; button=document.createElement('button'); button.id='pilotStatus'; button.type='button';
+    button.addEventListener('click',()=>{
+      if(isOnline()||bridge().estado()==='sin-config'){message='';bridge().vincular();}
+      paint();
+    });
+    document.querySelector('header nav').append(button);
+    document.querySelector('header .brand small').textContent='ENSAYO DE CAJA · SOLO PEDIDOS FICTICIOS';
+    document.title='El Pollo Fiestero · Ensayo de reparto';
+    window.pilotChanged=()=>{message='';paint();pump();};
+    window.pilotAck=async(token,id,revision,ok)=>{
+      if(token!==String(serial)||!busy)return;
+      clearTimeout(timeout);
+      try{
+        if(ok){await Storage.pilotAck(id,revision);message='';}
+        else message='En espera de envío';
+      }finally{busy=false;paint();if(ok)pump();}
+    };
+    window.addEventListener('offline',paint);
+    window.addEventListener('online',()=>{paint();pump();});
+    interval=setInterval(()=>{paint();pump();},5000);
+    window.addEventListener('pagehide',()=>clearInterval(interval),{once:true});
+    paint(); pump();
+  }
+  return {project,mount,pump,enabled:()=>!!bridge()};
+})();

@@ -4,3 +4,6 @@ local.properties
 *.jks
 *.keystore
 .idea/
+
+# Local-only Firebase client configuration for pilot APK packaging.
+/app/src/main/assets/pilot-config.json

@@ -1,0 +1,5 @@
+# Ensayo de reparto sobre Caja 1.4.21
+- El APK de ensayo conserva el ID del piloto (termina en .caja.piloto), no el de la Caja principal. Su base local es la del piloto existente; no borra datos ni concede acceso nuevo a Firebase. Usar solo folios ficticios y no importar respaldos de la Caja principal.
+- La aplicación de negocio no registra el puente nativo de reparto ni comparte pedidos. El ensayo usa la autorización ya existente del dispositivo piloto. El APK de CI no lleva configuración privada ni sustituye al ya instalado: se empaqueta en privado con la configuración verificada del piloto 0.1.3 y la firma del piloto existente.
+- Validar en otro equipo: conservar vinculación; crear un domicilio ficticio, esperar Nuevo pedido, marcar Listo y esperar Listo para recoger. Revisar que no se comparte Mostrador, que editar/cobrar continúa usando el mismo folio, y que la Caja registra ventas aun sin conexión. No probar con un respaldo, domicilio o ficha real.
+- Para producción se requiere un carril de reparto separado del piloto y una instalación autorizada que conserve datos, firma y paquete de la Caja principal. Este ensayo no modifica main ni activa producción.

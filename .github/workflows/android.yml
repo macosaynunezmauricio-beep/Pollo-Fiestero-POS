@@ -18,6 +18,7 @@ jobs:
           python -m pip install playwright==1.55.0 openpyxl pypdf pillow websocket-client
           python -m http.server 8363 --bind 127.0.0.1 --directory app/src/main/assets > /tmp/caja-http.log 2>&1 &
           python test/caja.py
+          python test/pilot_integration.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -86,6 +87,22 @@ jobs:
           path: |
             Pollo-Fiestero-POS.apk
             tools/copiar-ventas.mjs
+          if-no-files-found: error
+      - name: Compilar el ensayo aislado de reparto
+        if: github.ref == 'refs/heads/feature/caja-reparto-ensayo'
+        run: |
+          gradle --no-daemon -PrepartoPiloto=true :app:assembleDebug
+          mkdir -p ensayo-privado
+          cp app/build/outputs/apk/debug/app-debug.apk ensayo-privado/Caja-Ensayo-Sin-Config.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging ensayo-privado/Caja-Ensayo-Sin-Config.apk | grep -E "package: name='mx.pollofiestero.pos.caja.piloto' versionCode='29'"
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" ensayo-privado/
+          cp "$ANDROID_HOME/build-tools/35.0.0/zipalign" ensayo-privado/
+          if [ -d "$ANDROID_HOME/build-tools/35.0.0/lib64" ]; then cp -R "$ANDROID_HOME/build-tools/35.0.0/lib64" ensayo-privado/; fi
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/feature/caja-reparto-ensayo'
+        with:
+          name: Caja-Ensayo-Reparto
+          path: ensayo-privado/
           if-no-files-found: error
   publicar:
     needs: android

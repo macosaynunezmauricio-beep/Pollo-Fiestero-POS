@@ -59,6 +59,9 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff33271e);
         exports = new ExportFiles(this, state, caja);
         caja.addJavascriptInterface(exports, "Archivos");
+        // Never enable the pilot data path in the installed business package.
+        if ("mx.pollofiestero.pos.caja.piloto".equals(getPackageName()))
+            caja.addJavascriptInterface(new PilotBridge(this, caja), "RepartoPiloto");
         FrameLayout content = new FrameLayout(this);
         content.setBackgroundColor(0xff33271e);
         content.addView(caja);
