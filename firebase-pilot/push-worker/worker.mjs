@@ -8,6 +8,18 @@ const STAGES={preparando:"nuevo",listo:"listo"};
 const TTL=24*60*60*1000;
 const response=(status)=>new Response(null,{status,headers:{"cache-control":"no-store"}});
 const enc=new TextEncoder();
+const OAUTH_CODES=new Set(["invalid_grant","invalid_client","invalid_scope","unauthorized_client"]);
+const FCM_CODES=new Set(["UNREGISTERED","SENDER_ID_MISMATCH","PERMISSION_DENIED","INVALID_ARGUMENT","QUOTA_EXCEEDED","UNAVAILABLE","INTERNAL","UNAUTHENTICATED"]);
+const warn=(stage,status,code)=>console.warn("pilot_push",stage,status??"-",code??"-");
+async function upstreamCode(response,stage){
+  try{
+    const info=await response.json();
+    if(stage==="oauth")return OAUTH_CODES.has(info?.error)?info.error:"other";
+    const detail=info?.error?.details?.find?.(item=>item?.["@type"]==="type.googleapis.com/google.firebase.fcm.v1.FcmError")?.errorCode;
+    const v=detail??info?.error?.status;
+    return FCM_CODES.has(v)?v:"other";
+  }catch{return "other";}
+}
 const b64=(data)=>btoa(String.fromCharCode(...data)).replace(/=+$/,"").replace(/\+/g,"-").replace(/\//g,"_");
 const json64=(x)=>b64(enc.encode(JSON.stringify(x)));
 
@@ -72,7 +84,7 @@ async function accessToken(env){
   const r=await fetch(GOOGLE_TOKEN,{method:"POST",body:new URLSearchParams({
     grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:claims+"."+sig
   }),signal:AbortSignal.timeout(5000),redirect:"error"});
-  if(!r.ok)throw Error("auth rejected");
+  if(!r.ok){warn("oauth",r.status,await upstreamCode(r,"oauth"));throw Error("auth rejected");}
   const parsed=await r.json();
   if(typeof parsed.access_token!=="string")throw Error("invalid access");
   oauth={token:parsed.access_token,expires:now+Math.min(3600,Number(parsed.expires_in)||0)};
@@ -94,7 +106,7 @@ export default {
       if(!data)return response(409);
       const service=env.NOTICE_ONCE.get(env.NOTICE_ONCE.idFromName(data.eventId));
       return await service.fetch("https://event.local/send",{method:"POST",body:JSON.stringify(data)});
-    }catch{return response(503);}
+    }catch{warn("firestore_or_dispatch");return response(503);}
   }
 };
 export class NoticeOnce {
@@ -104,18 +116,22 @@ export class NoticeOnce {
     return this.pending;
   }
   async deliver(req){
+    let step="dedup_read";
     try{
       if(await this.ctx.storage.get("sent"))return response(202);
       const data=await req.json();
+      step="oauth_or_key";
       const auth=await accessToken(this.env);
+      step="fcm_request";
       const r=await fetch("https://fcm.googleapis.com/v1/projects/"+PROJECT+"/messages:send",
         {method:"POST",headers:{authorization:"Bearer "+auth,"content-type":"application/json"},
           body:JSON.stringify(fcmPayload(data,this.env.PILOT_FCM_TOKEN)),signal:AbortSignal.timeout(6000),redirect:"error"});
-      if(!r.ok)return response(503);
+      if(!r.ok){warn("fcm",r.status,await upstreamCode(r,"fcm"));return response(503);}
+      step="dedup_write";
       await this.ctx.storage.put("sent",true);
       await this.ctx.storage.setAlarm(Date.now()+2*TTL);
       return response(202);
-    }catch{return response(503);}
+    }catch{warn(step);return response(503);}
   }
   async alarm(){await this.ctx.storage.deleteAll();}
 }

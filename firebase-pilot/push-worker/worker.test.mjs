@@ -46,3 +46,14 @@ test("despacho simulado valida el permiso real y la etapa antes de enviar",async
   assert.equal((await worker.fetch(make(),env)).status,403);
   assert.equal(dispatched.length,1);
 });
+
+test("diagnóstico registra solo la etapa, nunca secretos ni excepciones",async(t)=>{
+  const {NoticeOnce}=await import("./worker.mjs");
+  const lines=[];
+  t.mock.method(console,"warn",(...args)=>lines.push(args));
+  const state={storage:{get:async()=>false}};
+  const notice=new NoticeOnce(state,{FCM_SERVICE_ACCOUNT_JSON:"no-mostrar-clave-de-prueba"});
+  const request=new Request("https://example.test/send",{method:"POST",body:JSON.stringify({folio:"0099",direccion:"no-mostrar-direccion"})});
+  assert.equal((await notice.deliver(request)).status,503);
+  assert.deepEqual(lines,[["pilot_push","oauth_or_key","-","-"]]);
+});
