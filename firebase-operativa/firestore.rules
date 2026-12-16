@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function pilotClient() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function grant() {
+      return /databases/$(db)/documents/cajaPiloto/$(request.auth.uid);
+    }
+    function assignedPilot(order) {
+      return pilotClient() && order.matches('caja-piloto-[a-zA-Z0-9-]{8,80}') && exists(grant());
+    }
+    function validTestOrder() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['folio','estado','revision','creadoMs','cobrarCentavos','riderUid','colonia','direccion','referencias'])
+        && data.folio is string && data.folio.matches('[0-9]{4,10}')
+        && data.riderUid is string && data.riderUid == get(grant()).data.riderUid
+        && data.estado in ['preparando','listo','entregado','anulado']
+        && data.revision is int && data.revision > 0
+        && data.creadoMs is int && data.creadoMs > 0
+        && data.cobrarCentavos is int && data.cobrarCentavos >= 0 && data.cobrarCentavos <= 1000000
+        && data.colonia == 'Colonia de prueba'
+        && data.direccion == 'Domicilio ficticio · no entregar'
+        && data.referencias == 'Caja piloto · pedido simulado';
+    }
+    match /cajaPiloto/{uid} {
+      allow get: if pilotClient() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /resumenPiloto/{uid}/entregas/{order} {
+      function orderPath() {
+        return /databases/$(db)/documents/reparto/$(order);
+      }
+      function relatedNext(status) {
+        let next = getAfter(orderPath()).data;
+        return next.riderUid == uid && next.estado == status
+          && (!exists(orderPath()) || next.revision > get(orderPath()).data.revision);
+      }
+      function validSummary() {
+        let data = request.resource.data;
+        let next = getAfter(orderPath()).data;
+        return data.keys().hasOnly(['folio','dia','entregadoMs','comisionCentavos','porCobrarCentavos'])
+          && data.folio == next.folio
+          && data.dia is string && data.dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && data.entregadoMs is int && data.entregadoMs >= next.creadoMs
+          && data.comisionCentavos is int && data.comisionCentavos >= 0 && data.comisionCentavos <= 100000
+          && data.porCobrarCentavos == next.cobrarCentavos;
+      }
+      allow read: if signedIn() && !pilotClient() && request.auth.uid == uid;
+      allow create, update: if assignedPilot(order)
+        && uid == get(grant()).data.riderUid && relatedNext('entregado') && validSummary();
+      allow delete: if assignedPilot(order)
+        && uid == get(grant()).data.riderUid && relatedNext('anulado');
+    }
+    match /reparto/{order} {
+      // Preserve the installed rider's existing query and permissions.
+      allow read: if signedIn()
+        && resource.data.riderUid == request.auth.uid
+        && resource.data.estado in ['preparando','listo'];
+      allow get: if assignedPilot(order)
+        && (resource == null || resource.data.riderUid == get(grant()).data.riderUid);
+      allow create: if assignedPilot(order) && validTestOrder();
+      allow update: if assignedPilot(order) && validTestOrder()
+        && resource.data.riderUid == request.resource.data.riderUid
+        && resource.data.creadoMs == request.resource.data.creadoMs
+        && resource.data.folio == request.resource.data.folio
+        && resource.data.estado != 'anulado'
+        && request.resource.data.revision > resource.data.revision;
+      allow delete: if false;
+    }
+    // Operational data never use the pilot collections and default to denied.
+    function realCashGrant() {
+      return /databases/$(db)/documents/cajasOperativas/$(request.auth.uid);
+    }
+    function realRiderGrant(uid) {
+      return /databases/$(db)/documents/repartidoresOperativos/$(uid);
+    }
+    function activeRealRider(uid) {
+      return exists(realRiderGrant(uid)) && get(realRiderGrant(uid)).data.enabled == true;
+    }
+    function ownRealRider(uid) {
+      return signedIn() && !pilotClient() && request.auth.uid == uid && activeRealRider(uid);
+    }
+    function operativeOrder(order) {
+      return pilotClient() && order.matches('caja-operativa-[a-zA-Z0-9-]{8,80}')
+        && exists(realCashGrant()) && get(realCashGrant()).data.enabled == true;
+    }
+    function assignedRealPayload(data) {
+      return data.cajaUid == request.auth.uid
+        && data.riderUid == get(realCashGrant()).data.riderUid
+        && activeRealRider(data.riderUid);
+    }
+    function validRealOrder(data) {
+      return data.keys().hasOnly(['folio','estado','revision','creadoMs','cobrarCentavos','riderUid','cajaUid','colonia','direccion','referencias'])
+        && data.folio is string && data.folio.matches('[0-9]{4,10}')
+        && data.cajaUid is string && data.riderUid is string
+        && data.estado in ['preparando','listo','entregado','anulado']
+        && data.revision is int && data.revision > 0
+        && data.creadoMs is int && data.creadoMs > 0
+        && data.cobrarCentavos is int && data.cobrarCentavos >= 0 && data.cobrarCentavos <= 1000000
+        && data.colonia is string && data.colonia.size() <= 100
+        && data.direccion is string && data.direccion.size() <= 400
+        && data.referencias is string && data.referencias.size() <= 160
+        && ((data.estado in ['preparando','listo'] && data.direccion.size() > 0 && data.colonia.size() > 0)
+          || (data.estado in ['entregado','anulado'] && data.colonia == '' && data.direccion == '' && data.referencias == ''));
+    }
+    match /cajasOperativas/{uid} {
+      allow get: if pilotClient() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /repartidoresOperativos/{uid} {
+      allow get: if signedIn() && !pilotClient() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /repartoOperativo/{order} {
+      allow read: if ownRealRider(resource.data.riderUid) && resource.data.estado in ['preparando','listo'];
+      allow get: if operativeOrder(order) && (resource == null || assignedRealPayload(resource.data));
+      allow create: if operativeOrder(order) && assignedRealPayload(request.resource.data) && validRealOrder(request.resource.data);
+      allow update: if operativeOrder(order) && assignedRealPayload(resource.data) && assignedRealPayload(request.resource.data)
+        && validRealOrder(request.resource.data) && resource.data.folio == request.resource.data.folio
+        && resource.data.creadoMs == request.resource.data.creadoMs && resource.data.estado != 'anulado'
+        && request.resource.data.revision > resource.data.revision;
+      allow delete: if false;
+    }
+    match /resumenOperativo/{uid}/entregas/{order} {
+      function orderPath() {
+        return /databases/$(db)/documents/repartoOperativo/$(order);
+      }
+      function realAdvance(status) {
+        let next = getAfter(orderPath()).data;
+        return assignedRealPayload(next) && next.riderUid == uid && next.estado == status
+          && (!exists(orderPath()) || next.revision > get(orderPath()).data.revision);
+      }
+      function validRealSummary() {
+        let v = request.resource.data;
+        let next = getAfter(orderPath()).data;
+        return v.keys().hasOnly(['folio','dia','entregadoMs','comisionCentavos','porCobrarCentavos'])
+          && v.folio == next.folio
+          && v.dia is string && v.dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && v.entregadoMs is int && v.entregadoMs >= next.creadoMs
+          && v.comisionCentavos is int && v.comisionCentavos >= 0 && v.comisionCentavos <= 100000
+          && v.porCobrarCentavos == next.cobrarCentavos;
+      }
+      allow read: if ownRealRider(uid);
+      allow create, update: if operativeOrder(order) && realAdvance('entregado') && validRealSummary();
+      allow delete: if operativeOrder(order) && realAdvance('anulado');
+    }
+  }
+}

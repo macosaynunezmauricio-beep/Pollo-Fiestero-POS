@@ -1,7 +1,10 @@
 'use strict';
 const Storage = (() => {
   let db;
-  const pilotOnly=()=>typeof Pilot!=='undefined'&&Pilot.enabled();
+  const realReparto=()=>typeof Pilot!=='undefined'&&Pilot.isReal();
+  const pilotOnly=()=>typeof Pilot!=='undefined'&&Pilot.enabled()&&!realReparto();
+  const realKey=id=>'reparto-operativo-pendiente:'+id;
+  const enrolledKey=id=>'reparto-operativo-folio:'+id;
   function open() {
     return new Promise((resolve,reject)=>{
       const request=indexedDB.open(pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos',pilotOnly()?3:2);
@@ -41,19 +44,36 @@ const Storage = (() => {
   function saveDraft(order) {
     return run(['caja'],'readwrite',tx=>tx.objectStore('caja').put(order,'orden'));
   }
-  function pilotStores(names){return pilotOnly()?[...names,'repartoPendiente']:names;}
-  function stagePilot(tx,sale){
+  function pilotStores(names){return pilotOnly()?[...names,'repartoPendiente']:realReparto()&&!names.includes('caja')?[...names,'caja']:names;}
+  function stagePilot(tx,sale,fresh=false){
+    if(realReparto()){
+      const event=Pilot.project(sale);
+      if(!event)return;
+      const box=tx.objectStore('caja'), key=realKey(event.id);
+      const enrolled=enrolledKey(event.id);
+      if(fresh){if(Pilot.prepareNew()){box.put(true,enrolled);box.put({event},key);}}
+      else{const old=box.get(enrolled);old.onsuccess=()=>{if(old.result===true)box.put({event},key);};}
+      return;
+    }
     if(!pilotOnly())return;
     const event=Pilot.project(sale);
     if(event)tx.objectStore('repartoPendiente').put(event);
   }
   function pilotPending(){
+    if(realReparto())return run(['caja'],'readonly',(tx,done)=>{
+      const q=tx.objectStore('caja').getAll(IDBKeyRange.bound(realKey(''),realKey('\uffff')));
+      q.onsuccess=()=>done(q.result.flatMap(x=>x.event?[x.event]:[]));
+    });
     return run(['repartoPendiente'],'readonly',(tx,done)=>{
       const q=tx.objectStore('repartoPendiente').getAll();
       q.onsuccess=()=>done(q.result);
     });
   }
   function pilotAck(id,revision){
+    if(realReparto())return run(['caja'],'readwrite',tx=>{
+      const box=tx.objectStore('caja'), key=realKey(id), q=box.get(key);
+      q.onsuccess=()=>{if(q.result?.event?.revision===revision)box.delete(key);};
+    });
     return run(['repartoPendiente'],'readwrite',tx=>{
       const store=tx.objectStore('repartoPendiente'), q=store.get(id);
       q.onsuccess=()=>{if(q.result?.revision===revision)store.delete(id);};
@@ -72,7 +92,7 @@ const Storage = (() => {
           const applied=DailyInventory.rulesFor(sale.items,rules);
           const record=applied.length?{...sale,includedRules:applied}:sale;
           const add=sales.add(record);
-          add.onsuccess=()=>{const saved={...record,id:add.result};stagePilot(tx,saved);done(saved);};
+          add.onsuccess=()=>{const saved={...record,id:add.result};stagePilot(tx,saved,true);done(saved);};
           box.delete('orden');
         };
       };

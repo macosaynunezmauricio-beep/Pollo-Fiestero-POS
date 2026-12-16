@@ -1,6 +1,9 @@
 plugins { id 'com.android.application' }
 def rehearsal = providers.gradleProperty('repartoPiloto').orNull == 'true'
+def operativo = providers.gradleProperty('repartoOperativo').orNull == 'true'
+if (rehearsal && operativo) throw new GradleException('Los canales de reparto son excluyentes')
 android {
+    buildFeatures { buildConfig true }
     namespace 'mx.pollofiestero.pos'
     compileSdk 36
     if (System.getenv('POS_DEBUG_STORE')) {
@@ -11,8 +14,9 @@ android {
         manifestPlaceholders = [cajaAppLabel: rehearsal ? 'Pollo Fiestero Caja Piloto' : 'Pollo Fiestero Caja']
         minSdk 26
         targetSdk 36
-        versionCode(rehearsal ? 29 : 28)
-        versionName(rehearsal ? '1.4.22-ensayo-reparto' : '1.4.21')
+        buildConfigField 'boolean', 'REPARTO_OPERATIVO', operativo.toString()
+        versionCode(rehearsal ? 29 : (operativo ? 30 : 28))
+        versionName(rehearsal ? '1.4.22-ensayo-reparto' : (operativo ? '1.4.23-reparto-operativo' : '1.4.21'))
     }
 }
 

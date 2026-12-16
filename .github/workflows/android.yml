@@ -23,6 +23,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Probar permisos operativos en un Firestore local
+        if: github.ref == 'refs/heads/feature/caja-reparto-operativo'
+        run: |
+          npm ci --prefix firebase-operativa/pruebas --ignore-scripts
+          cd firebase-operativa
+          npx --yes firebase-tools@14.14.0 emulators:exec --only firestore --project demo-pollo-operativo --config firebase.emulator.json 'cd pruebas && npm test'
       - name: Instalar plataforma y herramientas de Android
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
       - uses: gradle/actions/setup-gradle@v4
@@ -104,6 +110,9 @@ jobs:
           name: Caja-Ensayo-Reparto
           path: ensayo-privado/
           if-no-files-found: error
+      - name: Compilar Caja operativa sin configuración
+        if: github.ref == 'refs/heads/feature/caja-reparto-operativo'
+        run: gradle --no-daemon -PrepartoOperativo=true :app:assembleDebug
   publicar:
     needs: android
     if: github.ref == 'refs/heads/main'

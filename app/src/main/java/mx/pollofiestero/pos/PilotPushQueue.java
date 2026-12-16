@@ -23,20 +23,20 @@ final class PilotPushQueue {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private volatile long nextAttempt;
 
-    static PilotPushQueue fromConfig(Context ctx,FirebaseAuth auth,String value) {
+    static PilotPushQueue fromConfig(Context ctx,FirebaseAuth auth,String value,boolean operativo) {
         try {
             URI u=new URI(value);
             String host=u.getHost();
             if(!"https".equals(u.getScheme())||host==null||
                 !host.matches("pollo-fiestero-avisos-piloto\\.[a-z0-9-]+\\.workers\\.dev")||
                 u.getPort()!=-1||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||
-                !"/piloto/aviso".equals(u.getPath()))return null;
-            return new PilotPushQueue(ctx,auth,u.toURL());
+                !(operativo?"/operativa/aviso":"/piloto/aviso").equals(u.getPath()))return null;
+            return new PilotPushQueue(ctx,auth,u.toURL(),operativo);
         }catch(Exception invalid){return null;}
     }
-    private PilotPushQueue(Context ctx,FirebaseAuth auth,URL endpoint) {
+    private PilotPushQueue(Context ctx,FirebaseAuth auth,URL endpoint,boolean operativo) {
         this.auth=auth;this.endpoint=endpoint;
-        queue=ctx.getSharedPreferences("avisos_caja_piloto",Context.MODE_PRIVATE);
+        queue=ctx.getSharedPreferences(operativo?"avisos_caja_operativa":"avisos_caja_piloto",Context.MODE_PRIVATE);
     }
     void offer(String id,long rev,String state) {
         try{

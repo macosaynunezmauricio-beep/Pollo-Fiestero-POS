@@ -1,7 +1,8 @@
 'use strict';
 const Pilot = (() => {
   const stages = {active:'preparando', ready:'listo', delivered:'entregado', void:'anulado'};
-  function project(s) {
+  const isReal=()=>bridge()?.modo?.()==='operativo';
+  function project(s,real=isReal()) {
     if (s?.delivery?.type !== 'delivery' || !stages[s.stage] ||
         !/^[a-z0-9-]{8,80}$/i.test(s.orderId)||!Number.isSafeInteger(s.id)||s.id<1||
         !Array.isArray(s.audit)||!s.audit.length) return null;
@@ -9,8 +10,15 @@ const Pilot = (() => {
     const cobrarCentavos=Model.paid(s)||s.stage==='void'?0:s.total;
     if (!Number.isSafeInteger(createdMs)||createdMs<=0||
         !Number.isSafeInteger(cobrarCentavos)||cobrarCentavos<0||cobrarCentavos>1000000) return null;
-    const event={id:'caja-piloto-'+s.orderId, folio:String(s.id).padStart(4,'0'),
+    const event={id:(real?'caja-operativa-':'caja-piloto-')+s.orderId, folio:String(s.id).padStart(4,'0'),
       estado:stages[s.stage], revision:s.audit.length, creadoMs:createdMs, cobrarCentavos};
+    if(real&&['active','ready'].includes(s.stage)){
+      const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+      event.colonia=clean(s.delivery.zone||s.delivery.colonia,100);
+      event.direccion=clean(s.delivery.address,400);
+      event.referencias=clean(s.delivery.reference,160);
+      if(!event.colonia||!event.direccion)return null;
+    }
     if(s.stage==='delivered'){
       const delivered=[...s.audit].reverse().find(x=>x?.kind==='delivered');
       const entregadoMs=Date.parse(delivered?.time);
@@ -22,7 +30,7 @@ const Pilot = (() => {
     return event;
   }
   let busy=false, start=false, pending=0, message='', button, interval=null, timeout=null, serial=0;
-  function bridge(){return window.RepartoPiloto;}
+  function bridge(){return typeof window==='undefined'?undefined:window.RepartoPiloto;}
   function isOnline(){
     const b=bridge();
     return typeof b?.tieneInternet==='function'?b.tieneInternet():navigator.onLine!==false;
@@ -30,7 +38,7 @@ const Pilot = (() => {
   function paint(){
     if (!button) return;
     const state=bridge()?.estado()||'sin-config';
-    const labels={'sin-config':'Sin configurar','sin-vinculo':'Vincular','autenticando':'Vinculando…','comprobando':'Comprobando conexión…','pendiente':'Reintentar','esperando':'Autorizar dispositivo','listo':'Conectada'};
+    const labels={'sin-config':'Sin configurar','sin-vinculo':'Vincular','autenticando':'Vinculando…','comprobando':'Comprobando conexión…','pendiente':'Reintentar','esperando':'Autorizar dispositivo','autorizar-envio':'Activar reparto real','listo':'Conectada'};
     const label=state!=='sin-config'&&!isOnline()
       ? (pending?'Se enviará al reconectar':'Sin internet')
       : (message||(labels[state]||'Sin configurar'));
@@ -65,8 +73,10 @@ const Pilot = (() => {
       paint();
     });
     document.querySelector('header nav').append(button);
-    document.querySelector('header .brand small').textContent='ENSAYO DE CAJA · SOLO PEDIDOS FICTICIOS';
-    document.title='El Pollo Fiestero · Ensayo de reparto';
+    if(!isReal()){
+      document.querySelector('header .brand small').textContent='ENSAYO DE CAJA · SOLO PEDIDOS FICTICIOS';
+      document.title='El Pollo Fiestero · Ensayo de reparto';
+    }
     window.pilotChanged=()=>{message='';paint();pump();};
     window.pilotAck=async(token,id,revision,ok)=>{
       if(token!==String(serial)||!busy)return;
@@ -82,5 +92,5 @@ const Pilot = (() => {
     window.addEventListener('pagehide',()=>clearInterval(interval),{once:true});
     paint(); pump();
   }
-  return {project,mount,pump,enabled:()=>!!bridge()};
+  return {project,mount,pump,isReal,prepareNew:()=>isReal()&&!!bridge()?.operativaPreparada?.(),enabled:()=>!!bridge()};
 })();

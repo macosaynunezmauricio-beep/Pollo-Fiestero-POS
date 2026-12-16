@@ -35,3 +35,38 @@ with sync_playwright() as p:
     expect(normal.locator('#pilotStatus')).to_have_count(0)
     assert normal.evaluate("async()=> (await indexedDB.databases()).map(x=>x.name)") == ['pollo-fiestero-pos']
     print('Ensayo: domicilios, revisiones, ACK, privacidad y separación de la Caja.')
+
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=environ.get('CHROME_BIN'),args=['--no-sandbox'])
+    page=browser.new_page()
+    page.add_init_script("""window.realEnabled=false;window.RepartoPiloto={
+        modo:()=> 'operativo', estado:()=> 'sin-vinculo', tieneInternet:()=>false,
+        operativaPreparada:()=>window.realEnabled, vincular:()=>{}, reintentarAvisos:()=>{}};""")
+    page.goto('http://127.0.0.1:8363')
+    expect(page.locator('#pilotStatus')).to_be_visible()
+    expect(page.locator('header .brand small')).to_have_text('PUNTO DE VENTA')
+    r=page.evaluate("""async () => {
+      const now=new Date(), common={day:Model.businessDay(now),time:now.toISOString(),
+        items:[{...Model.products[0],qty:1}],total:18500,method:null,
+        delivery:{type:'delivery',colonia:'Colonia ficticia 1',address:'Prueba 1',reference:'Cruce ficticio',fee:0},
+        phone:'Nunca publicar',customerId:44};
+      const old=await Storage.checkout(Model.initial({...common,orderId:'real-antes-001'},now));
+      window.realEnabled=true;
+      await Storage.updateOrder(old.id,old.audit.length,{kind:'ready'});
+      const historic=await Storage.pilotPending();
+      const fresh=await Storage.checkout(Model.initial({...common,orderId:'real-despues-001'},now));
+      const newEvent=(await Storage.pilotPending())[0];
+      await Storage.pilotAck(newEvent.id,newEvent.revision);
+      const ready=await Storage.updateOrder(fresh.id,fresh.audit.length,{kind:'ready'});
+      const delivered=await Storage.updateOrder(ready.id,ready.audit.length,{kind:'delivered'});
+      const done=(await Storage.pilotPending())[0];
+      const copy=await Storage.backup();
+      return {historic,newEvent,done,dbs:(await indexedDB.databases()).map(x=>[x.name,x.version]),copy,stage:delivered.stage};
+    }""")
+    assert r['historic']==[]
+    assert r['dbs']==[['pollo-fiestero-pos',2]]
+    assert r['newEvent']['id'].startswith('caja-operativa-') and r['newEvent']['direccion']=='Prueba 1'
+    assert 'phone' not in r['newEvent'] and 'customerId' not in r['newEvent']
+    assert r['stage']=='delivered' and not ({'direccion','referencias','colonia'} & set(r['done']))
+    assert not any('reparto-operativo' in key for key in r['copy']['settings'])
+    print('Operativa: no reenvío histórico, no mezclar piloto, entrega borra domicilio del envío, sin migrar la caja.')

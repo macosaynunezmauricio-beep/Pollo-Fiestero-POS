@@ -7,3 +7,7 @@ local.properties
 
 # Local-only Firebase client configuration for pilot APK packaging.
 /app/src/main/assets/pilot-config.json
+/app/src/main/assets/operativa-config.json
+/firebase-operativa/pruebas/node_modules/
+
+/firebase-operativa/*-debug.log
