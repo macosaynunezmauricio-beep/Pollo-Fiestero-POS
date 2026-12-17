@@ -374,3 +374,14 @@ with TemporaryDirectory() as out:
     page.click('#chargedReceipts [data-ticket="1"]')
     page.wait("document.querySelector('#modalBody .sum b')?.textContent==='$185'")
     print('APK: precios y complemento persisten; recibo previo no cambió.')
+
+    # Cobrar exactamente el complemento creado arriba con su precio en centavos.
+    page.click('#modal [data-close]')
+    page.click('#navCaja')
+    mobile=page.evaluate("getComputedStyle(document.querySelector('.mobileBag')).display!=='none'")
+    page.click(('.mobileCheckout' if mobile else '.bag')+' [data-quick-cash="2850"]')
+    page.wait("lastCheckout?.saved?.total===2850 && !!document.querySelector('[data-last-deliver]')")
+    assert page.evaluate("""!modal.open && !count() && lastCheckout.saved.method==='Efectivo'
+      && lastCheckout.saved.received===2850 && lastCheckout.saved.change===0
+      && Model.stage(lastCheckout.saved)==='active'""")
+    print('APK: cobro de mostrador exacto con centavos y entrega pendiente.')

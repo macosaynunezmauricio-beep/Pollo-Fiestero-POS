@@ -233,3 +233,46 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
 .dispatchContact .check{font-size:14px;align-items:center;margin:6px 0 10px;min-height:36px}
 .dispatchContact input[type=tel]{font-variant-numeric:tabular-nums}
 @media(min-width:720px){.dispatchContact{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center}}
+
+/* El cobro inmediato se distingue de la revisión y del envío. */
+.primary.exactCash{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:10px 13px;min-height:50px;background:#126341;color:white}
+.exactCash span{font-size:14px}
+.exactCash b{font-size:17px}
+.exactCash:enabled:active{background:#08482d}
+.exactCash:disabled{background:#e5e7e3;color:#59605a;opacity:1}
+.mobileFeedback .exactCash{margin-top:5px}
+@media(max-width:720px){
+  body:has(.mobileFeedback .exactCash) #toast:not(:empty){bottom:182px}
+}
+
+.catalogHead{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-bottom:12px}
+.catalogHead>div:first-child{margin-right:auto}
+.catalogHead h1{font-size:30px;margin:4px 0 0}
+.catalogHead .inventoryActions{margin:0}
+.catalogHead button{font-size:14px}
+@media(min-width:721px){
+  .catalogScreen main{padding-top:14px}
+  .catalogContent .layout{grid-template-columns:minmax(0,1fr) minmax(298px,32%);gap:16px}
+  .catalogContent .lastCheckout{flex-wrap:wrap}
+  .catalogContent .bag{height:clamp(425px,100vh - 104px,620px);height:clamp(425px,100dvh - 104px,620px);padding:12px;display:flex;flex-direction:column}
+  .bag h2{font-size:22px;margin-bottom:4px}
+  #bag{display:flex;flex-direction:column;flex:1;min-height:0}
+  .bagLines{overflow:auto;flex:1;min-height:56px}
+  .bagLines .row{padding:5px 0;gap:5px}
+  .bag .sum{margin:8px 0}
+  .bag .lastAddition{padding:3px 6px;margin-bottom:6px}
+  .bagActions{gap:6px}
+}
+@media(max-width:720px){
+  .catalogHead{gap:4px;margin-bottom:8px}
+  .catalogHead h1{font-size:25px}
+  .catalogHead .date{font-size:10px;letter-spacing:.06em}
+  .catalogHead button{font-size:13px;padding-inline:7px}
+  .catalogHead .inventoryActions{gap:4px}
+  .catalogContent .tabs{margin-bottom:9px}
+}
+@media(max-width:540px){
+  .catalogScreen .brand{display:none}
+  .catalogScreen header{padding-block:6px}
+  .catalogContent{padding-top:8px}
+}

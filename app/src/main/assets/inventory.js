@@ -136,6 +136,11 @@ const DailyInventory = ((model) => {
     }
     return quantities;
   }
+  function shortages(rows,items,rules){
+    const used=usage(items,rules);
+    const short=rows.filter(r=>r.opening!==null&&used.has(r.id)&&used.get(r.id)>r.expected);
+    return {used,short};
+  }
   function tally(orders,day){
     const used=new Map();
     for(const order of orders){
@@ -187,6 +192,6 @@ const DailyInventory = ((model) => {
     }
     return true;
   }
-  return {products,byId,sources,syncCatalog,validRules,rulesFor,usage,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
+  return {products,byId,sources,syncCatalog,validRules,rulesFor,usage,shortages,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
 })(typeof module==='undefined'?Model:require('./model.js'));
 if(typeof module!=='undefined')module.exports=DailyInventory;

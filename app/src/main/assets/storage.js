@@ -79,7 +79,7 @@ const Storage = (() => {
       q.onsuccess=()=>{if(q.result?.revision===revision)store.delete(id);};
     });
   }
-  function checkout(sale) {
+  function checkout(sale,{quick=false}={}) {
     return run(pilotStores(['ventas','caja']),'readwrite',(tx,done)=>{
       const sales=tx.objectStore('ventas');
       const existing=sales.index('orden').get(sale.orderId);
@@ -89,12 +89,31 @@ const Storage = (() => {
         query.onsuccess=()=>{
           const rules=query.result??[];
           if(!DailyInventory.validRules(rules)){tx.abort();return;}
-          const applied=DailyInventory.rulesFor(sale.items,rules);
-          const record=applied.length?{...sale,includedRules:applied}:sale;
-          if(realReparto()&&record.delivery?.type==='delivery'&&Pilot.prepareNew())record.reparto=true;
-          const add=sales.add(record);
-          add.onsuccess=()=>{const saved={...record,id:add.result};stagePilot(tx,saved,true);done(saved);};
-          box.delete('orden');
+          function save(){
+            const applied=DailyInventory.rulesFor(sale.items,rules);
+            const record=applied.length?{...sale,includedRules:applied}:sale;
+            if(realReparto()&&record.delivery?.type==='delivery'&&Pilot.prepareNew())record.reparto=true;
+            const add=sales.add(record);
+            add.onsuccess=()=>{const saved={...record,id:add.result};stagePilot(tx,saved,true);done(saved);};
+            box.delete('orden');
+          }
+          if(!quick){save();return;}
+          // Revisar dentro de la misma transacción. Si hay faltantes, conservar
+          // la orden y devolverla al cobro normal sin generar folio ni pago.
+          const stock=box.get('stockDay'),inventory=box.get('inventoryDaily');
+          inventory.onsuccess=()=>{
+            const out=Stock.idsFor(stock.result,sale.day);
+            if(sale.items.some(p=>out.includes(Stock.productId(p.id)))){done(null);return;}
+            const data=inventory.result??[];
+            if(!DailyInventory.validateStored(data)){tx.abort();return;}
+            if(!DailyInventory.stateFor(data,sale.day)){save();return;}
+            const today=sales.index('fecha').getAll(sale.day);
+            today.onsuccess=()=>{
+              const rows=DailyInventory.rows(data,today.result,sale.day);
+              if(DailyInventory.shortages(rows,sale.items,rules).short.length)done(null);
+              else save();
+            };
+          };
         };
       };
     });
