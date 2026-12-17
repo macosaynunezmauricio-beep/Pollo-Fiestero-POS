@@ -206,7 +206,7 @@ final class PilotBridge {
                 changed();
                 if(visible&&operativo&&rider!=null&&!operativaPreparada()){
                     new AlertDialog.Builder(activity).setTitle("Activar reparto real")
-                      .setMessage("Solo se compartirán los domicilios nuevos con el repartidor autorizado. No se enviarán pedidos anteriores.")
+                      .setMessage("Los nuevos envíos compartirán datos de entrega con el repartidor autorizado. Puedes quitar el teléfono en cada pedido. Los pedidos anteriores solo se envían si los eliges.")
                       .setPositiveButton("Activar",(d,i)->{
                         if(auth.getCurrentUser()!=null && user.getUid().equals(auth.getCurrentUser().getUid())&&rider!=null){
                             permissions.edit().putString("optInUid",user.getUid()).apply();estado="listo";changed();

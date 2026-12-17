@@ -104,3 +104,52 @@ test('resumen usa la hora de entrega en Mérida, la tarifa del envío y no los p
   assert.equal(payload(paid).cobrarCentavos,0);
   assert.equal(payload({...paid,stage:'void'}).resumen,undefined);
 });
+
+test('la salida requiere dirección y cocina en cualquier orden, sin tocar el cobro',()=>{
+  const Model=require('../app/src/main/assets/model.js');
+  const now=new Date(sale.time);
+  const link=s=>sandbox.P.project(s,true);
+  const empty=Model.initial({...sale,audit:[],items:[],reparto:true,deliveryPhone:'9990000002',
+    delivery:{type:'delivery',colonia:'Zona de prueba',address:'  ',fee:2000}},now);
+  const address={kind:'delivery-address',address:'Calle 12',reference:'Casa azul',phone:'9990000002'};
+  const cook=s=>Model.transition(s,{kind:'ready'},now);
+  const complete=s=>Model.transition(s,address,now);
+  const kitchen=cook(empty),street=complete(empty);
+  for(const before of [empty,kitchen,street]){
+    assert.equal(link(before).estado,'preparando');
+    assert.match(link(before).direccion,/Teléfono de entrega · 9990000002$/);
+  }
+  assert.throws(()=>Model.transition(kitchen,{kind:'delivered'},now),/dirección/);
+  assert.throws(()=>Model.transition(street,{...address,address:'Pendiente'},now),/dirección/);
+  for(const both of [cook(street),complete(kitchen)]){
+    assert.equal(link(both).estado,'listo');
+    assert.equal(link(both).revision,3);
+    assert.equal(link(both).cobrarCentavos,20500);
+    assert.equal(both.delivery.fee,2000);
+    const remove=Model.transition(both,{...address,phone:''},now);
+    assert.equal(link(remove).direccion,'Calle 12');
+    for(const kind of ['delivered','void']){
+      const end=Model.transition(both,{kind,reason:'Prueba'},now);
+      assert.ok(!end.deliveryPhone);
+      assert.doesNotMatch(JSON.stringify(end.audit),/9990000002/);
+      assert.ok(!link(end).direccion);
+      assert.throws(()=>complete(end));
+    }
+  }
+  assert.ok(!link({...empty,delivery:{type:'pickup'}}));
+  assert.ok(!link({...empty,delivery:{type:'delivery',address:'Calle 12'}}));
+  const paid=complete({...kitchen,method:'Efectivo',received:50000,change:29500});
+  assert.equal(link(paid).cobrarCentavos,0);assert.equal(paid.change,29500);
+});
+test('una revisión fallida deja pasar al siguiente folio sin esperar otro intervalo',async()=>{
+  const first=payload(sale), second=payload({...sale,id:44,orderId:'23456789-xyz'});
+  const p=simulatePilot({outbox:[first,second]});
+  await p.ctx.P.pump();
+  await p.ctx.window.pilotAck('1',first.id,first.revision,false);
+  await p.ctx.P.pump();
+  assert.deepEqual(p.sends.map(x=>x.record.id),[first.id,second.id]);
+  await p.ctx.window.pilotAck('2',second.id,second.revision,true);
+  await p.ctx.P.pump();
+  assert.deepEqual(p.acks,[{id:second.id,revision:1}]);
+  assert.equal(p.sends.length,2);
+});

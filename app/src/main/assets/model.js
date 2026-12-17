@@ -111,6 +111,12 @@ const Model = (() => {
     return {...delivery,address:String(address||'').trim().slice(0,300),
       reference:String(reference||'').trim().slice(0,200)};
   }
+  // Los avisos operativos usan la misma dirección que Caja. Reservamos los
+  // textos de espera para que nunca se interpreten como una calle confirmada.
+  function hasAddress(d){
+    const address=String(d?.address||'').trim();
+    return !!address&&!/^(?:list[oa] en cocina\s*·\s*)?(?:(?:direcci[oó]n|domicilio) pendiente|pendiente|sin (?:direcci[oó]n|domicilio))(?:\s*·.*)?$/i.test(address);
+  }
   const orderStages={active:'En preparación',ready:'Lista',delivered:'Entregada',void:'Anulada',legacy:'Sin seguimiento'};
   const stage=s=>s.stage||'legacy';
   const paid=s=>methods.includes(s.method);
@@ -180,7 +186,21 @@ const Model = (() => {
     const reason=String(action.reason||'').trim();
     const next={...s};
     if(kind==='ready'&&stage(s)==='active')next.stage='ready';
-    else if(kind==='delivered'&&stage(s)==='ready')next.stage='delivered';
+    else if(kind==='delivered'&&stage(s)==='ready'){
+      if(s.reparto&&s.delivery?.type==='delivery'&&!hasAddress(s.delivery))
+        throw new Error('Falta la dirección de entrega.');
+      next.stage='delivered';
+    }
+    else if(kind==='delivery-address'&&s.delivery?.type==='delivery'&&['active','ready'].includes(stage(s))){
+      next.delivery=deliveryWithAddress(s.delivery,action.address,action.reference);
+      if(hasAddress(s.delivery)&&!hasAddress(next.delivery))
+        throw new Error('Escribe la dirección corregida antes de guardar.');
+      if(!hasAddress(next.delivery))next.delivery.address='';
+      if(action.phone&&!/^[0-9]{10}$/.test(action.phone))throw new Error('Revisa el teléfono de entrega.');
+      if(action.phone)next.deliveryPhone=action.phone;else delete next.deliveryPhone;
+      if(next.delivery.address===(s.delivery.address||'')&&next.delivery.reference===(s.delivery.reference||'')&&
+        next.deliveryPhone===s.deliveryPhone&&!action.enroll)throw new Error('No hay cambios para guardar.');
+    }
     else if(kind==='delivery-cash'&&canPlanDeliveryCash(s)){
       if(action.expectedCash==null)delete next.expectedCash;
       else{
@@ -244,6 +264,7 @@ const Model = (() => {
       if(paid(s)&&action.refunded!==true)throw new Error('Confirma que el cobro fue devuelto o revertido.');
       next.stage='void';delete next.expectedCash;
     }else throw new Error('Este pedido ya cambió. Vuelve a abrirlo.');
+    if(next.stage==='void'||next.stage==='delivered')delete next.deliveryPhone;
     return withEvent(next,s,kind==='pickup-delivered'?'delivered':kind,now,reason);
   }
   function summarize(sales) {
@@ -343,6 +364,6 @@ const Model = (() => {
     }
     return {charged:charged.reverse(),placed:placed.reverse(),other:other.reverse(),lateRecords:lateRecords.reverse()};
   }
-  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
+  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,hasAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

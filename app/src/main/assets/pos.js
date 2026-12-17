@@ -67,11 +67,12 @@ function lastAdditionPanel(showEmpty=false){
 function bag(){return `${cartSummary()}${lastAdditionPanel()}<div class="bagActions"><button class="primary" data-pay ${count()?'':'disabled'}>Revisar y cobrar</button>${fastDeliveryButton(!count())}</div>`;}
 function checkoutFeedback(){
   if(!lastCheckout)return '';
-  const {saved}=lastCheckout, paid=Model.paid(saved);
+  const {saved}=lastCheckout, paid=Model.paid(saved),waiting=missingAddress(saved);
   const plan=Model.deliveryCashPlan(saved);
   const change=paid&&saved.change>0?' · Cambio '+money(saved.change):plan?.change?' · Llevar '+money(plan.change)+' de cambio':'';
-  return `<section class="lastCheckout"><span role="status"><b>${paid?'Venta guardada':'Pedido guardado'} · ${money(saved.total)}</b><small>Folio ${folio(saved)} · ${Model.stage(saved)==='void'?'Anulado':paid?'Pagado':'Por cobrar'} · ${Model.orderStages[Model.stage(saved)]}${change}</small></span>
-    <div class="checkoutActions"><button class="secondary" data-last-checkout>Ver pedido</button>
+  return `<section class="lastCheckout"><span role="status"><b>${paid?'Venta guardada':'Pedido guardado'} · ${money(saved.total)}</b><small>Folio ${folio(saved)} · ${Model.stage(saved)==='void'?'Anulado':paid?'Pagado':'Por cobrar'} · ${waiting?'Dirección pendiente':Model.orderStages[Model.stage(saved)]}${change}</small></span>
+    <div class="checkoutActions">${waiting?`<button class="secondary pendingAddress" data-add-address="${saved.id}">Agregar dirección</button>`:''}
+    <button class="secondary" data-last-checkout>Ver pedido</button>
     ${Model.stage(saved)!=='void'?`<button class="secondary" data-last-comanda="${saved.id}" aria-label="Comanda PDF del folio ${folio(saved)}">Comanda PDF</button>`:''}
     ${Model.canDeliverPickup(saved)?'<button class="primary" data-last-deliver>Marcar entregado</button>':''}</div></section>`;
 }
@@ -219,6 +220,22 @@ function deliveryChoice(){
   const type=checkoutType();
   return `<h3>Entrega</h3><div class="methods"><button data-delivery-type="pickup" aria-pressed="${type==='pickup'}" class="method ${type==='pickup'?'active':''}">Mostrador</button><button data-delivery-type="delivery" aria-pressed="${type==='delivery'}" class="method ${type==='delivery'?'active':''}">A domicilio</button></div>`;
 }
+function deliveryContact(value='',share=true){
+  return `<div class="dispatchContact">
+    <label class="field">Teléfono de entrega (opcional)<input type="tel" inputmode="tel" id="deliveryPhone" autocomplete="off" maxlength="24" placeholder="10 dígitos" value="${htmlText(value)}"></label>
+    <label class="check"><input id="shareDeliveryPhone" type="checkbox" ${share?'checked':''}> Compartir con el repartidor mientras esté activo</label>
+  </div>`;
+}
+function readDeliveryPhone(){
+  const number=$('#deliveryPhone')?.value.trim();
+  if(!$('#shareDeliveryPhone')?.checked||!number)return '';
+  const normalized=mexicoPhone(number);
+  if(!normalized){
+    notice('Revisa los 10 dígitos o desmarca Compartir para continuar.');
+    $('#deliveryPhone').focus();
+  }
+  return normalized;
+}
 function deliveryCheckout(){
   if(checkoutType()!=='delivery')return '';
   let html='';
@@ -249,6 +266,8 @@ function deliveryCheckout(){
   if(restriction)html+=`<p class="hint">${htmlText(restriction)}</p>`;
   const c=customerById(order.customerId), address=order.delivery?.address||'', reference=order.delivery?.reference||'';
   html+=`<label class="field">Domicilio de este pedido<textarea id="orderAddress" maxlength="300" rows="2" placeholder="Calle, número y cruces">${htmlText(address)}</textarea></label>
+    ${Pilot.prepareNew()?`<p id="dispatchHint" class="hint pendingAddress" role="status" ${Model.hasAddress(order.delivery)?'hidden':''}>Se enviará con dirección pendiente. Complétala en Pedidos antes de salir.</p>
+      ${deliveryContact(order.deliveryPhoneDraft??c?.phone??'',order.shareDeliveryPhone!==false)}`:''}
     ${checkoutDetails('checkoutReference',reference.trim()?'Referencias · capturadas':'Agregar referencias',`<label class="field">Referencias (opcional)<input id="orderReference" maxlength="200" value="${htmlText(reference)}" placeholder="Ej. portón blanco"></label>`)}
     ${c?.address?'<button type="button" class="quiet" data-copy-client-address>Usar domicilio de la ficha</button>':''}
     ${c?'<p class="hint">Este domicilio no cambia la ficha del cliente.</p>':''}`;
@@ -258,6 +277,7 @@ function applyDeliveryType(type){
   if(type==='pickup'){
     order.delivery={type:'pickup',zoneId:null,colonia:null,fee:0};
     delete order.expectedCashDraft;delete order.autoAddress;delete order.autoZone;
+    delete order.deliveryPhoneDraft;
   }else if(!order.delivery||order.delivery.type!=='delivery'){
     order.delivery={type:'delivery',zoneId:null,colonia:null,fee:0};
     order=draftWithCustomerZone(order,customerById(order.customerId));
@@ -427,10 +447,13 @@ async function finish(payNow){
   const cash=payNow?cashState():null;
   const planned=!payNow?refreshDeliveryCash(orderTotal()):null;
   if(payNow?(!cash.valid||(checkoutRequiresActual()&&!$('#received')?.value.trim())):!planned.valid)return;
+  const phone=checkoutType()==='delivery'&&Pilot.prepareNew()?readDeliveryPhone():'';
+  if(phone===null)return;
   saving=true;const buttons=[...body.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
   const date=new Date();
   const sale={orderId:order.id,items:JSON.parse(JSON.stringify(order.items)),time:date.toISOString(),day:Model.businessDay(date),total:orderTotal(),method:payNow?method:null};
   if(order.delivery)sale.delivery=Model.deliveryWithAddress({...order.delivery},order.delivery.address,order.delivery.reference);
+  if(phone)sale.deliveryPhone=phone;
   if(planned?.expected!=null)sale.expectedCash=planned.expected;
   if(customerById(order.customerId))sale.customerId=order.customerId;
   const note=Model.kitchenNote(order.kitchenNote);
@@ -439,6 +462,7 @@ async function finish(payNow){
   try{
     await pending;
     const saved=await Storage.checkout(Model.initial(sale,date));
+    if(saved.reparto)Pilot.pump();
     lastCheckout={saved};
     trackPendingOrder(saved);
     order=newOrder();lastAddition=null;group=0;method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;zoneAdding=false;modal.close();dialog='';catalog();
@@ -626,6 +650,10 @@ document.addEventListener('click',e=>{
     const t=ordersRows.find(t=>t.id===Number(d.quickPay));
     if(t&&isUnpaidOrder(t)){openedOrder=t;method=t.preferredMethod||'Efectivo';orderPayDialog(t);}
   }
+  else if(d.addAddress){
+    const t=view==='caja'?lastCheckout?.saved:ordersRows.find(row=>row.id===Number(d.addAddress));
+    if(t)editDeliveryAddress(t);
+  }
   else if(d.quickKind)quickOrder(b);
   else if(d.cashAmount!==undefined)chooseCashAmount(d.cashAmount);
   else if(d.orderMethod){method=d.orderMethod;orderPayDialog(openedOrder,$('#orderPaidDay')?.value);}
@@ -644,6 +672,7 @@ document.addEventListener('click',e=>{
     else if(d.orderAction==='edit')beginOrderEdit(openedOrder);
     else if(d.orderAction==='pay'){method=openedOrder.preferredMethod||'Efectivo';orderPayDialog(openedOrder);}
     else if(d.orderAction==='payment-date')paymentDateDialog(openedOrder);
+    else if(d.orderAction==='delivery-address')editDeliveryAddress(openedOrder);
     else if(d.orderAction==='delivery-cash')editDeliveryCash(openedOrder);
     else updateOrder(d.orderAction);
   }
@@ -674,10 +703,16 @@ document.addEventListener('input',e=>{
       $('#checkoutNote > summary').textContent=order.kitchenNote.trim()?'Nota de cocina · capturada':'Agregar nota de cocina';
     persistDraft();
   }
+  if(dialog==='payment'&&['deliveryPhone','shareDeliveryPhone'].includes(e.target.id)){
+    if(e.target.id==='deliveryPhone')order.deliveryPhoneDraft=e.target.value;
+    else order.shareDeliveryPhone=e.target.checked;
+    persistDraft();
+  }
   if(['orderAddress','orderReference'].includes(e.target.id)&&order.delivery?.type==='delivery'){
     const key=e.target.id==='orderAddress'?'address':'reference';
     if(key==='address')delete order.autoAddress;
     order.delivery={...order.delivery,[key]:e.target.value};
+    if($('#dispatchHint'))$('#dispatchHint').hidden=Model.hasAddress(order.delivery);
     if(key==='reference')$('#checkoutReference > summary').textContent=e.target.value.trim()
       ?'Referencias · capturadas':'Agregar referencias';
     persistDraft();

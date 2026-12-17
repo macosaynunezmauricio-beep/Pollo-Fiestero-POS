@@ -70,3 +70,99 @@ with sync_playwright() as p:
     assert r['stage']=='delivered' and not ({'direccion','referencias','colonia'} & set(r['done']))
     assert not any('reparto-operativo' in key for key in r['copy']['settings'])
     print('Operativa: no reenvío histórico, no mezclar piloto, entrega borra domicilio del envío, sin migrar la caja.')
+
+# Flujo real con transporte local. No escribe ni genera avisos en Firebase.
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=environ.get('CHROME_BIN'),args=['--no-sandbox'])
+    page=browser.new_page(viewport={'width':390,'height':800},locale='es-MX')
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.add_init_script("""window.sent=[];window.connected=true;
+        window.RepartoPiloto={modo:()=> 'operativo',estado:()=> 'listo',tieneInternet:()=>connected,
+        operativaPreparada:()=>true, vincular:()=>{}, reintentarAvisos:()=>{},
+        enviar(token,raw){
+          const event=JSON.parse(raw);sent.push(event);
+          setTimeout(()=>window.pilotAck(token,event.id,event.revision,true),0);
+        }};""")
+    page.goto('http://127.0.0.1:8363')
+    from time import monotonic,sleep
+    def wait_local(expression):
+        deadline=monotonic()+5
+        while not page.evaluate(expression):
+            assert monotonic()<deadline,(expression,errors,page.evaluate("sent"))
+            sleep(.03)
+    loc=page.locator
+    loc('[data-product=medio]').click()
+    loc('.mobileCheckout [data-fast-delivery]').click()
+    loc('[data-save-customer-checkout]').click()
+    loc('#clientName').fill('Cliente ficticio')
+    loc('#clientPhone').fill('+52 999 000 0001')
+    loc('#clientColonia').fill('Esperanza')
+    loc('#customerForm [type=submit]').click()
+    expect(loc('[data-zone-toggle]')).to_contain_text('Esperanza · $15')
+    expect(loc('#orderAddress')).to_have_value('')
+    expect(loc('#dispatchHint')).to_be_visible()
+    expect(loc('#deliveryPhone')).to_have_value('9990000001')
+    loc('[data-hold]').click()
+    wait_local('sent.length===1')
+    first=page.evaluate('sent[0]')
+    assert first['estado']=='preparando' and first['cobrarCentavos']==13500
+    assert first['direccion']=='Dirección pendiente · Espera a Caja\nTeléfono de entrega · 9990000001'
+    assert 'Cliente ficticio' not in str(first)
+    expect(loc('.lastCheckout [data-add-address]')).to_be_visible()
+    loc('#navOrders').click()
+    expect(loc('[data-order-filter=address]')).to_contain_text('Sin dirección · 1')
+    loc('[data-order-filter=address]').click()
+    loc('[data-quick-kind=ready]').click()
+    wait_local('sent.length===2')
+    expect(loc('[data-quick-kind=delivered]')).to_have_count(0)
+    expect(loc('[data-ticket]')).to_contain_text('Listo en cocina')
+    expect(loc('[data-order-filter=ready]')).to_contain_text('Listos · 0')
+    second=page.evaluate('sent[1]')
+    assert second['estado']=='preparando' and second['direccion'].startswith('Listo en cocina · Dirección pendiente')
+    assert second['revision']==2 and first['id']==second['id']
+    loc('[data-add-address]').click()
+    expect(loc('#deliveryPhone')).to_have_value('9990000001')
+    loc('#editAddress').fill('Calle de prueba 10')
+    loc('#editReference').fill('Puerta de ejemplo')
+    loc('[data-commit-order=delivery-address]').click()
+    wait_local('sent.length===3')
+    last=page.evaluate('sent[2]')
+    assert last['id']==first['id'] and last['estado']=='listo' and last['revision']==3
+    assert last['cobrarCentavos']==13500 and last['referencias']=='Puerta de ejemplo'
+    sale=page.evaluate("async()=> (await Storage.range())[0]")
+    assert sale['stage']=='ready' and sale['method'] is None and sale['total']==13500
+    assert sale['delivery']['address']=='Calle de prueba 10' and '9990000001' not in str(sale['audit'])
+    assert page.evaluate("async()=> (await Storage.customers())[0].address")==''
+    assert '9990000001' not in page.evaluate("async()=> JSON.stringify((await Storage.backup()).ventas)")
+    loc('[data-order-filter=ready]').click()
+    loc('[data-quick-kind=delivered]').click()
+    wait_local('sent.length===4')
+    assert page.evaluate("sent[3].estado")=='entregado'
+    assert '9990000001' not in page.evaluate("async()=>JSON.stringify([sent[3],await Storage.range()])")
+    # La cajera anota primero la calle y desactiva el contacto. Sin red se
+    # conserva solo la última revisión por folio hasta reconectar.
+    page.evaluate("window.connected=false")
+    loc('#navCaja').click()
+    loc('[data-product=medio]').click()
+    loc('.mobileCheckout [data-fast-delivery]').click()
+    loc('#zoneSearch').fill('Villa Fontana')
+    loc('#zoneList [data-zone]').click()
+    loc('#orderAddress').fill('Calle de ejemplo 88')
+    expect(loc('#dispatchHint')).to_be_hidden()
+    loc('#deliveryPhone').fill('9990000012')
+    loc('#shareDeliveryPhone').uncheck()
+    loc('[data-cash-amount="500"]').click()
+    loc('#finish').click()
+    loc('#navOrders').click()
+    loc('[data-order-filter=active]').click()
+    loc('[data-quick-kind=ready]').click()
+    wait_local("async()=> (await Storage.pilotPending())[0]?.estado==='listo'")
+    assert page.evaluate("sent.length")==4
+    page.evaluate("window.connected=true;window.dispatchEvent(new Event('online'))")
+    wait_local('sent.length===5')
+    event=page.evaluate('sent[4]')
+    assert event['estado']=='listo' and event['direccion']=='Calle de ejemplo 88'
+    assert event['cobrarCentavos']==0 and '9990000012' not in str(event)
+    assert not errors,errors
+    print('Reparto operativo simulado · cocina primero, dirección primero, mismo folio, contacto, privacidad y reconexión.')

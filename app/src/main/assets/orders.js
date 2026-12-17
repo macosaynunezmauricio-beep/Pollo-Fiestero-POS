@@ -2,7 +2,7 @@
 const htmlText=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const folio=t=>String(t.id).padStart(4,'0');
 const eventNames={created:'Pedido registrado','created-paid':'Pedido registrado y cobrado',
-  ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado','payment-date':'Fecha de cobro corregida',correct:'Cantidades corregidas','delivery-cash':'Cambio para reparto actualizado',edit:'Pedido modificado',void:'Pedido anulado'};
+  'delivery-address':'Datos de entrega actualizados',ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado','payment-date':'Fecha de cobro corregida',correct:'Cantidades corregidas','delivery-cash':'Cambio para reparto actualizado',edit:'Pedido modificado',void:'Pedido anulado'};
 const labels={active:'En preparación',ready:'Listos',unpaid:'Por cobrar',delivered:'Entregados',void:'Anulados'};
 let ordersFilter='active',ordersRows=[],openedOrder;
 const isUnpaidOrder=t=>!Model.paid(t)&&!['void','legacy'].includes(Model.stage(t));
@@ -46,9 +46,12 @@ function trackPendingOrder(row){
   cachePendingOrder(row);
   renderPendingOrders();
 }
+const canDispatch=t=>fulfillable(t)&&t.delivery?.type==='delivery'&&Pilot.isReal()&&(t.reparto||Pilot.prepareNew());
+const missingAddress=t=>canDispatch(t)&&!Model.hasAddress(t.delivery);
 function orderStatus(t){
-  return '<div class="orderBadges"><span class="badge '+Model.stage(t)+'">'+Model.orderStages[Model.stage(t)]
-    +'</span><span class="badge '+(Model.paid(t)?'paid':'unpaid')+'">'
+  const waiting=missingAddress(t);
+  return '<div class="orderBadges"><span class="badge '+Model.stage(t)+'">'+(waiting&&t.stage==='ready'?'Listo en cocina':Model.orderStages[Model.stage(t)])
+    +'</span>'+(waiting?'<span class="badge pendingAddress">Dirección pendiente</span>':'')+'<span class="badge '+(Model.paid(t)?'paid':'unpaid')+'">'
     +(Model.stage(t)==='void'?(Model.paid(t)?'Devolución registrada':'Sin cobro'):Model.paid(t)?'Pagado':'Por cobrar')+'</span></div>';
 }
 function fulfillmentAge(placed,now){
@@ -93,11 +96,13 @@ function refreshOrderAges(now=Date.now()){
 }
 function orderRow(t,now){
   const stage=Model.stage(t);
-  const quick=stage==='active'?['ready','Listo','listo']:stage==='ready'?['delivered','Entregado','entregado']:null;
+  const waiting=missingAddress(t);
+  const address=waiting?'<button type="button" class="secondary pendingAddress" data-add-address="'+t.id+'">Agregar dirección</button>':'';
+  const quick=stage==='active'?['ready',waiting?'Listo en cocina':'Listo','listo']:stage==='ready'&&!waiting?['delivered','Entregado','entregado']:null;
   const pay=isUnpaidOrder(t)?'<button class="secondary" data-quick-pay="'+t.id+'">Cobrar '+money(t.total)+'</button>':'';
   return '<div class="orderActionRow">'+orderButton(t,true,now)+'<div class="orderShortcuts">'+(quick
     ?'<button type="button" class="secondary quickOrder" data-quick-kind="'+quick[0]+'" data-quick-id="'+t.id+'" aria-label="Marcar folio '+folio(t)+' como '+quick[2]+'">'+quick[1]+'</button>'
-    :'')+pay+'</div></div>';
+    :'')+address+pay+'</div></div>';
 }
 async function orders({keepScroll=false}={}){
   const position=window.scrollY;
@@ -111,13 +116,16 @@ async function orders({keepScroll=false}={}){
     // días anteriores quedan en Historial y no deben confundir en Pedidos.
     const now=Date.now(),today=Model.businessDay(new Date(now));
     const matches=(t,k)=>{
+      if(k==='address')return missingAddress(t);
+      if(k==='ready'&&missingAddress(t))return false;
       if(k==='unpaid')return isUnpaidOrder(t);
       if(Model.stage(t)!==k)return false;
       return ['delivered','void'].includes(k)?Model.closedDay(t)===today:true;
     };
-    const next=all.filter(t=>matches(t,ordersFilter)).sort((a,b)=>['active','unpaid'].includes(ordersFilter)?a.time.localeCompare(b.time):b.time.localeCompare(a.time));
+    const next=all.filter(t=>matches(t,ordersFilter)).sort((a,b)=>['active','unpaid','address'].includes(ordersFilter)?a.time.localeCompare(b.time):b.time.localeCompare(a.time));
     ordersRows=all;
-    const tabs=Object.entries(labels).map(([k,v])=>'<button class="tab '+(k===ordersFilter?'active':'')+'" data-order-filter="'+k+'" aria-pressed="'+(k===ordersFilter)+'">'+v+' · '+all.filter(t=>matches(t,k)).length+'</button>').join('');
+    const tabLabels=all.some(missingAddress)||ordersFilter==='address'?{active:labels.active,address:'Sin dirección',...labels}:labels;
+    const tabs=Object.entries(tabLabels).map(([k,v])=>'<button class="tab '+(k===ordersFilter?'active':'')+'" data-order-filter="'+k+'" aria-pressed="'+(k===ordersFilter)+'">'+v+' · '+all.filter(t=>matches(t,k)).length+'</button>').join('');
     main.innerHTML='<section class="history"><h1>Pedidos</h1>'
       +'<div class="tabs" aria-label="Estado de pedidos">'+tabs+'</div><section class="panel">'
       +(ordersFilter==='unpaid'&&next.length?'<p class="hint">Total pendiente: '+money(next.reduce((a,t)=>a+t.total,0))+'</p>':'')
@@ -137,7 +145,7 @@ async function quickOrder(button){
   try{
     const updated=await commitOrderChange(t,{kind});
     await orders({keepScroll:true});
-    notice('Folio '+folio(updated)+(kind==='ready'?' marcado como listo.':' marcado como entregado.'));
+    notice('Folio '+folio(updated)+(missingAddress(updated)?' listo en cocina · Falta dirección.':kind==='ready'?' marcado como listo.':' marcado como entregado.'));
   }catch(e){
     await orders({keepScroll:true});
     notice(e.message||'No se pudo modificar el pedido.');
@@ -199,6 +207,20 @@ function orderIncluded(t){
     .map(([id,n])=>invName(id)+' · '+invQuantity(id,n-(direct.get(id)||0)));
   return extra.length?'<p class="hint">Incluidos sin cobro adicional · '+extra.join(', ')+'</p>':'';
 }
+function editDeliveryAddress(t){
+  if(!canDispatch(t))return;
+  openedOrder=t;
+  const d=t.delivery, waiting=missingAddress(t);
+  modalView('deliveryAddress','Entrega · Folio '+folio(t),
+    `<b>${htmlText(d.colonia||d.zone||'Otra colonia')} · ${money(d.fee)}</b>
+    <label class="field">Domicilio de este pedido<textarea id="editAddress" maxlength="300" rows="2" placeholder="Calle, número y cruces">${htmlText(d.address||'')}</textarea></label>
+    <label class="field">Referencias (opcional)<input id="editReference" maxlength="200" value="${htmlText(d.reference||'')}"></label>
+    ${deliveryContact(t.deliveryPhone||'')}
+    <p class="hint">${!t.reparto?'Este pedido se enviará al repartidor asignado. ':''}${waiting&&t.stage==='ready'?'Al completar la dirección se avisará que está listo para recoger. ':''}Se conservan el folio, el cobro y la ficha del cliente.</p>
+    <div class="fileActions"><button class="primary" data-commit-order="delivery-address">${t.reparto?'Actualizar entrega':'Guardar y enviar a reparto'}</button>
+    <button type="button" class="secondary" data-order-action="detail">Volver al pedido</button></div>`);
+  $('#editAddress').focus();
+}
 function orderDetail(t){
   openedOrder=t;
   const stage=Model.stage(t),paid=Model.paid(t),live=stage!=='void';
@@ -208,7 +230,8 @@ function orderDetail(t){
     +(Model.kitchenNote(t.kitchenNote)?'<div class="clientSummary checkoutKitchenNote"><b>Nota de cocina</b><small>'+htmlText(Model.kitchenNote(t.kitchenNote))+'</small></div>':'')
     +'<div class="receipt">'+orderItems(t)+'</div>'+orderIncluded(t)+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'
-      +(stage==='active'?btn('ready','Marcar como listo','primary'):stage==='ready'?btn('delivered','Marcar como entregado','primary'):'')
+      +(canDispatch(t)?btn('delivery-address',missingAddress(t)?'Agregar dirección':'Editar dirección y teléfono',missingAddress(t)?'primary':'secondary'):'')
+      +(stage==='active'?btn('ready',missingAddress(t)?'Listo en cocina':'Marcar como listo',missingAddress(t)?'secondary':'primary'):stage==='ready'&&!missingAddress(t)?btn('delivered','Marcar como entregado','primary'):'')
       +(stage==='active'&&Model.canDeliverPickup(t)?btn('pickup-delivered','Marcar entregado (mostrador)'):'')
       +'<button class="secondary" data-comanda>Descargar comanda PDF</button>'
       +(!paid?btn('pay','Registrar cobro'):'')
@@ -374,6 +397,7 @@ function refreshOrderPayment(){
 }
 async function commitOrderChange(t,action){
   const updated=await Storage.updateOrder(t.id,(t.audit||[]).length,action);
+  if(updated.delivery?.type==='delivery')Pilot.pump();
   trackPendingOrder(updated);
   if(lastCheckout?.saved.id===updated.id)lastCheckout={saved:updated};
   return updated;
@@ -391,6 +415,11 @@ async function updateOrder(kind){
   }else if(kind==='payment-date'){
     action.paymentDay=$('#orderPaidDay').value;
     action.reason=$('#auditReason').value;
+  }else if(kind==='delivery-address'){
+    if(dialog!=='deliveryAddress'||!canDispatch(t))return;
+    const phone=readDeliveryPhone();
+    if(phone===null)return;
+    Object.assign(action,{address:$('#editAddress').value,reference:$('#editReference').value,phone,enroll:!t.reparto});
   }else if(kind==='delivery-cash'){
     const plan=refreshDeliveryCash(t.total);
     if(!plan.valid)return;
@@ -404,8 +433,17 @@ async function updateOrder(kind){
   try{
     const updated=await commitOrderChange(t,action);
     if(view==='historial')await history();
-    if(view==='pedidos')await orders();
+    if(view==='pedidos'){
+      if(kind==='delivery-address'&&ordersFilter==='address'&&!missingAddress(updated)&&
+          !ordersRows.some(row=>row.id!==updated.id&&missingAddress(row)))ordersFilter=updated.stage;
+      await orders({keepScroll:kind==='delivery-address'});
+    }
     if(lastCheckout?.saved.id===updated.id&&view==='caja')catalog();
+    if(kind==='delivery-address'){
+      modal.close();dialog='';
+      notice('Folio '+folio(updated)+(missingAddress(updated)?' · Sigue pendiente la dirección.':updated.stage==='ready'?' · Listo para recoger.':' · Entrega actualizada.'),true);
+      return;
+    }
     orderDetail(updated);
     if(kind==='edit')notice('Cambios guardados en el mismo folio.',true);
   }catch(e){notice(e.message||'No se pudo modificar el pedido.');}

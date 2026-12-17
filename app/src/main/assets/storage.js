@@ -91,6 +91,7 @@ const Storage = (() => {
           if(!DailyInventory.validRules(rules)){tx.abort();return;}
           const applied=DailyInventory.rulesFor(sale.items,rules);
           const record=applied.length?{...sale,includedRules:applied}:sale;
+          if(realReparto()&&record.delivery?.type==='delivery'&&Pilot.prepareNew())record.reparto=true;
           const add=sales.add(record);
           add.onsuccess=()=>{const saved={...record,id:add.result};stagePilot(tx,saved,true);done(saved);};
           box.delete('orden');
@@ -124,7 +125,12 @@ const Storage = (() => {
         try{
           if(!query.result||(query.result.audit||[]).length!==revision)throw new Error('Este pedido cambió. Ciérralo y vuelve a abrirlo.');
           const before=query.result,now=new Date();
+          // Solo una solicitud deliberada puede incorporar un pedido anterior
+          // que 1.4.23 dejó fuera de reparto por falta de domicilio.
+          const enroll=action.kind==='delivery-address'&&action.enroll===true&&!before.reparto;
+          if(enroll&&(!realReparto()||!Pilot.prepareNew()))throw new Error('Comprueba la vinculación de reparto.');
           const updated=Model.transition(before,action,now);
+          if(enroll)updated.reparto=true;
           if(editing){
             const {changed}=Model.orderEditChanges(before,action);
             const locks=orderLocks(before,daily.result,oldCuts.result);
@@ -146,7 +152,7 @@ const Storage = (() => {
             }
           }
           store.put(updated);
-          stagePilot(tx,updated);
+          stagePilot(tx,updated,enroll);
           done({updated});
         }catch(e){done({error:e.message});}
       };
@@ -246,7 +252,12 @@ const Storage = (() => {
         ['clientes',tx.objectStore('clientes').getAll()],
         ['orden',box.get('orden')]
       ];
-      for(const [key,q] of requests)q.onsuccess=()=>{out[key]=q.result??null;done(out);};
+      for(const [key,q] of requests)q.onsuccess=()=>{
+        // Una copia restaurada no hereda permisos ni el contacto de una entrega.
+        if(key==='ventas')for(const sale of q.result){delete sale.deliveryPhone;delete sale.reparto;}
+        if(key==='orden'&&q.result)delete q.result.deliveryPhoneDraft;
+        out[key]=q.result??null;done(out);
+      };
       for(const key of settingsKeys){
         const q=box.get(key);
         q.onsuccess=()=>{if(q.result!==undefined)out.settings[key]=q.result;done(out);};

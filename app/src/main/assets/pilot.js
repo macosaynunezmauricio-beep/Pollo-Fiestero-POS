@@ -15,9 +15,17 @@ const Pilot = (() => {
     if(real&&['active','ready'].includes(s.stage)){
       const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
       event.colonia=clean(s.delivery.zone||s.delivery.colonia,100);
-      event.direccion=clean(s.delivery.address,400);
+      if(!event.colonia)return null;
+      // La bandeja instalada (0.2.2) lee el domicilio como texto. Solo su
+      // copia lleva la indicación de espera y el contacto para esta entrega.
+      const pending=!Model.hasAddress(s.delivery);
+      if(pending){
+        event.estado='preparando';
+        event.direccion=s.stage==='ready'?'Listo en cocina · Dirección pendiente':'Dirección pendiente · Espera a Caja';
+      }else event.direccion=clean(s.delivery.address,300).replace(/\s+/g,' ');
+      if(typeof s.deliveryPhone==='string'&&/^[0-9]{10}$/.test(s.deliveryPhone))
+        event.direccion+='\nTeléfono de entrega · '+s.deliveryPhone;
       event.referencias=clean(s.delivery.reference,160);
-      if(!event.colonia||!event.direccion)return null;
     }
     if(s.stage==='delivered'){
       const delivered=[...s.audit].reverse().find(x=>x?.kind==='delivered');
@@ -44,9 +52,17 @@ const Pilot = (() => {
       : (message||(labels[state]||'Sin configurar'));
     button.textContent='Reparto · '+label+(pending?' · '+pending+' sin enviar':'');
   }
+  // Reintentar una revisión fallida después de las demás, sin bloquear la fila.
+  const failedUntil=new Map();
+  let sending='';
+  function deferCurrent(){
+    failedUntil.set(sending,Date.now()+5000);
+    busy=false;message='En espera de envío';paint();
+  }
   async function pump() {
     if(!start||busy)return;
     const b=bridge(); if(!b)return;
+    let startedSend=false;
     try {
       const entries=await Storage.pilotPending();
       pending=entries.length;
@@ -54,15 +70,23 @@ const Pilot = (() => {
       b.reintentarAvisos?.();
       if(b.estado()==='pendiente')b.revalidarSiPendiente?.();
       if(b.estado()!=='listo'||!entries.length||busy)return;
-      const next=entries[0], token=String(++serial);
-      busy=true;
+      const now=Date.now();
+      for(const [key,until] of failedUntil)if(until<=now)failedUntil.delete(key);
+      const next=entries.find(e=>!failedUntil.has(e.id+':'+e.revision));
+      if(!next){message='En espera de envío';return;}
+      const token=String(++serial);
+      sending=next.id+':'+next.revision;
+      busy=true;startedSend=true;
       timeout=setTimeout(()=>{
         if(token!==String(serial)||!busy)return;
-        busy=false; serial++; message='Esperando conexión'; paint();
+        serial++;deferCurrent();pump();
       },14000);
       message='Enviando…';
       b.enviar(token,JSON.stringify(next));
-    }catch{busy=false;message='Pendiente';}
+    }catch{
+      if(startedSend){clearTimeout(timeout);deferCurrent();}
+      else if(!busy)message='Pendiente';
+    }
     finally{paint();}
   }
   function mount(){
@@ -83,8 +107,9 @@ const Pilot = (() => {
       clearTimeout(timeout);
       try{
         if(ok){await Storage.pilotAck(id,revision);message='';}
-        else message='En espera de envío';
-      }finally{busy=false;paint();if(ok)pump();}
+        else deferCurrent();
+      }catch{deferCurrent();}
+      finally{busy=false;paint();pump();}
     };
     window.addEventListener('offline',paint);
     window.addEventListener('online',()=>{paint();pump();});

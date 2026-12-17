@@ -201,6 +201,7 @@ async function chooseCustomer(id){
   if(id&&!customerById(id))return;
   const previous=order,previousDelivery=order.delivery;
   order={...order};
+  if(id!==previous.customerId)delete order.deliveryPhoneDraft;
   if(id)order.customerId=id;else delete order.customerId;
   order=draftWithCustomerZone(order,customerById(id));
   saving=true;
@@ -235,7 +236,8 @@ document.addEventListener('submit',async e=>{
   try{
     if(fromCheckout){
       await pending;
-      const draft=draftWithCustomerZone(order,data);
+      const draft=draftWithCustomerZone({...order},data);
+      delete draft.deliveryPhoneDraft;
       const result=await Storage.saveDraftCustomer(data,draft);
       if(result.duplicate){
         const search=$('[data-find-duplicate]');

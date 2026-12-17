@@ -26,6 +26,16 @@ test("canales aislados y producción exige autorización, propiedad y borrado de
     await assertFails(setDoc(doc(cash,"reparto",mock),testOrder));
     await assertSucceeds(setDoc(doc(pilot,"reparto",mock),testOrder));
     await assertFails(setDoc(ref(cash),{...active,telefono:"No permitido"}));
+    const dispatch=c=>doc(c,"repartoOperativo","caja-operativa-pendiente123");
+    const contact="\nTeléfono de entrega · 9990000001";
+    await assertSucceeds(setDoc(dispatch(cash),{...active,direccion:"Dirección pendiente · Espera a Caja"+contact}));
+    await assertSucceeds(getDoc(dispatch(rider)));
+    await assertFails(getDoc(dispatch(stranger)));
+    await assertSucceeds(setDoc(dispatch(cash),{...active,revision:2,direccion:"Listo en cocina · Dirección pendiente"+contact}));
+    await assertSucceeds(setDoc(dispatch(cash),{...active,revision:3,estado:"listo",direccion:active.direccion+contact}));
+    await assertFails(setDoc(dispatch(cash),{...blank,revision:4,direccion:contact}));
+    await assertSucceeds(setDoc(dispatch(cash),{...blank,revision:4,estado:"anulado"}));
+    await assertFails(getDoc(dispatch(rider)));
     await assertSucceeds(setDoc(ref(cash),active));
     await assertFails(getDoc(ref(guest)));
     await assertFails(getDoc(ref(cashOther)));
