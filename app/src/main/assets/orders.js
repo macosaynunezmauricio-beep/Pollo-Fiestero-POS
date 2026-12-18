@@ -315,12 +315,17 @@ function refreshOrderEdit(reset=false){
     $('#editBulkField').style.display=$('#editBulkField').hidden?'none':'';
   }
   const empty=action.lines.every(l=>l.qty===0);
+  for(const input of body.querySelectorAll('[data-edit-qty]')){
+    input.closest('.editLine').classList.toggle('removed',input.valueAsNumber===0);
+  }
   const replacement=$('#editProduct')?.replaceQty;
   if($('#editPickerLabel')){
     $('#editPickerLabel').textContent=replacement?'Cambiar '+(replacement.valueAsNumber||1)+' × '+
       replacement.closest('.editLine').querySelector('b').textContent+' por':empty?'Elige el reemplazo':'Agregar un producto';
     $('[data-cancel-replace]').hidden=!replacement;
-    $('[data-edit-add]').textContent=replacement?'Aplicar cambio':'Agregar al pedido';
+    const add=$('[data-edit-add]');
+    add.textContent=replacement?'Aplicar cambio':'Agregar al pedido';
+    add.hidden=(empty||!!replacement)&&!['granel','granelt'].includes(bulk);
   }
   let edited;
   try{edited=Model.orderEditChanges(t,action);}catch(e){
