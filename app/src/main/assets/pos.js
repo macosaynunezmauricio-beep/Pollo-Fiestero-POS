@@ -520,6 +520,37 @@ const historyHeader=()=>`<div class="date">El Pollo Fiestero</div><h1>Historial 
   <div class="tabs" aria-label="Vistas del historial">${[['cut','Corte diario'],['trend','Evolución de ventas']].map(([tab,label])=>
     `<button type="button" class="tab ${historyTab===tab?'active':''}" data-history-tab="${tab}" aria-pressed="${historyTab===tab}">${label}</button>`).join('')}</div>`;
 let busyFile=false;
+function insightsPanel(range,data,today){
+  const {count,average,previous,totalBefore,delta,products,peak,hour,high,low}=data;
+  const day=(key,opts={day:'numeric',month:'short'})=>new Intl.DateTimeFormat('es-MX',{timeZone:'UTC',...opts}).format(new Date(key+'T00:00:00Z'));
+  const dates=range.mode==='year'?{day:'numeric',month:'short',year:'numeric'}:undefined;
+  const period=day(previous.first,dates)+' – '+day(previous.last,dates);
+  const percent=delta===null?'':new Intl.NumberFormat('es-MX',{style:'percent',signDisplay:'exceptZero',maximumFractionDigits:1}).format(delta/100);
+  const detail=([key,total],label)=>`<button class="secondary insightDay" data-cut-day="${key}">
+    <span>${label}</span><b>${day(key,{weekday:'short',day:'numeric',month:'short'})}</b>${money(total)}</button>`;
+  const row=p=>{
+    const change=p.qty-p.before;
+    return `<div class="productRank"><span>${htmlText(p.name)}</span><b>${p.qty}</b>
+      ${totalBefore?`<span class="${change>0?'rise':change<0?'fall':''}">${change>0?'+':''}${change}</span>`:''}</div>`;
+  };
+  const hasSales=count>0&&products.length>0;
+  return `<section class="panel insights"><h2>Resumen del periodo</h2>
+    <div class="insightGrid"><div><span>Cobros</span><b>${count}</b></div>
+      <div><span>Ticket promedio</span><b>${count?money(average):'—'}</b></div>
+      <div><span>Hora pico</span><b>${peak?hour+'–'+(hour+1)+' h':'—'}</b></div></div>
+    ${peak?`<p class="insightNote">${peak} ${peak===1?'pedido recibido':'pedidos recibidos'} en esa franja, incluidos los pendientes.</p>`:''}
+    <p class="comparison">${delta===null?'Sin cobros registrados del '+period:`<b class="${delta>0?'rise':delta<0?'fall':''}">${percent}</b> frente al ${period} · ${money(totalBefore)}`}
+    ${today<=range.last?' · Hoy sigue en curso.':''}</p>
+    ${low&&high[1]!==low[1]?`<h3>Días con ventas · sin contar hoy</h3>
+      <div class="insightDays">${detail(high,'Mayor importe') + detail(low,'Menor importe')}</div>`:''}
+    ${hasSales?`<h3>Productos más vendidos</h3>
+      <div class="productRank insightNote"><span>Presentación</span><span>Cant.</span>${totalBefore?'<span>Cambio</span>':''}</div>
+      ${products.slice(0,4).map(row).join('')}
+      ${products.length>4?`<details><summary>Ver los demás productos (${products.length-4})</summary>${products.slice(4).map(row).join('')}</details>`:''}
+      <p class="insightNote">Unidades cobradas por presentación.${totalBefore?' El cambio es la diferencia en unidades frente al periodo anterior.':''}</p>`:
+      '<p class="hint">Todavía no hay ventas cobradas en este periodo.</p>'}
+    </section>`;
+}
 function trendPanel(range,points){
   const amount=points.reduce((sum,p)=>sum+(p.total||0),0);
   const canAdvance=range.last<Model.businessDay(new Date());
@@ -603,15 +634,16 @@ async function history(){
   try{
     const range=Reports.period(trendAnchor,periodMode);
     const [all,inventory]=await Promise.all([Storage.range(),readInventory()]);
-    const valid=all.filter(Model.reportable);
-    const periodSales=valid.map(t=>({...t,day:Model.saleDay(t)}));
     const {charged:list,placed,other,lateRecords}=Model.dayHistory(all,selectedDay);
     if(request!==sequence||view!=='historial')return;
     tickets=all;
     shownRange=range;
     if(historyTab==='trend'){
-      shownPoints=Reports.series(range,periodSales,Model.businessDay(new Date()));
-      main.innerHTML=`<section class="history">${historyHeader()}${trendPanel(range,shownPoints)}${historyControls()}</section>`;
+      const today=Model.businessDay(new Date());
+      const periodSales=all.filter(Model.reportable).map(t=>({day:Model.saleDay(t),total:t.total})).filter(t=>t.day<=today);
+      shownPoints=Reports.series(range,periodSales,today);
+      const data=Reports.insights(range,all,today,Model);
+      main.innerHTML=`<section class="history">${historyHeader()}${trendPanel(range,shownPoints)}${insightsPanel(range,data,today)}${historyControls()}</section>`;
       return;
     }
     shownPoints=[];
@@ -690,6 +722,7 @@ document.addEventListener('click',e=>{
       if(t&&view==='caja'&&!modal.open)orderDetail(t);
     }).catch(()=>notice('No se pudo abrir el folio. Búscalo en Historial.'));
   }
+  else if(b.id==='clearOrders'){$('#orderSearch').value='';renderOrderList();$('#orderSearch').focus();}
   else if(d.orderFilter){ordersFilter=d.orderFilter;orders();}
   else if(d.quickPay&&view==='pedidos'&&!modal.open){
     const t=ordersRows.find(t=>t.id===Number(d.quickPay));
@@ -725,6 +758,7 @@ document.addEventListener('click',e=>{
   }
   else if(b.id==='finish')finish(true);
   else if(b.id==='today'){selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
+  else if(d.cutDay&&view==='historial'){selectedDay=d.cutDay;historyTab='cut';history();}
   else if(d.period){periodMode=d.period;history();}
   else if(d.move){trendAnchor=Reports.adjacent(shownRange,Number(d.move));history();}
   else if(b.id==='openExport')exportDialog();
@@ -741,6 +775,7 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('input',e=>{
+  if(e.target.id==='orderSearch'){renderOrderList();return;}
   if(dialog==='orderedit'&&(e.target.matches('[data-edit-qty]')||e.target.id==='editReceived'))refreshOrderEdit(true);
   if(e.target.id==='orderPaidDay'&&dialog==='orderpay')refreshOrderPayment();
   if(e.target.id==='customerSearch'||e.target.id==='pickCustomerSearch')renderCustomerMatches(e.target);

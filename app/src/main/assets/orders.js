@@ -71,7 +71,7 @@ function orderButton(t,showAge=false,now=Date.now()){
   return '<button class="ticket orderTicket'+(age?.late?' orderDelayed':'')+'" data-ticket="'+t.id+'"><span><b>Folio '+folio(t)
     +'</b><small>'+t.day+' · '+clock(t.time)+'</small>'
     +(age?'<small class="orderAge" data-order-placed="'+placed+'">'+age.label+'</small>':'')
-    +customerOrderName(t)+(showAge?'<small class="orderBrief">'+(t.delivery?.type==='delivery'?'Domicilio':'Mostrador')+' · '+orderSummary(t)+'</small>':'')
+    +customerOrderName(t)+(showAge?'<small class="orderBrief">'+(t.delivery?.type==='delivery'?'Domicilio'+(t.delivery.colonia?' · '+htmlText(t.delivery.colonia):''):'Mostrador')+' · '+orderSummary(t)+'</small>':'')
     +deliveryCashBadge(t)+orderStatus(t)+'</span><strong>'+money(t.total)+' ›</strong></button>';
 }
 function deliveryCashBadge(t){
@@ -94,15 +94,71 @@ function refreshOrderAges(now=Date.now()){
     node.closest('.orderTicket').classList.toggle('orderDelayed',age.late);
   }
 }
-function orderRow(t,now){
+function orderRow(t,now,searching=false){
   const stage=Model.stage(t);
   const waiting=missingAddress(t);
   const address=waiting?'<button type="button" class="secondary pendingAddress" data-add-address="'+t.id+'">Agregar dirección</button>':'';
-  const quick=stage==='active'?['ready',waiting?'Listo en cocina':'Listo','listo']:stage==='ready'&&!waiting?['delivered','Entregado','entregado']:null;
+  // Al buscar, un cambio de etapa no retira la fila. Evitar que dos toques
+  // seguidos puedan marcar listo y entregado en el mismo lugar.
+  const quick=searching?null:stage==='active'?['ready',waiting?'Listo en cocina':'Listo','listo']:stage==='ready'&&!waiting?['delivered','Entregado','entregado']:null;
   const pay=isUnpaidOrder(t)?'<button class="secondary" data-quick-pay="'+t.id+'">Cobrar '+money(t.total)+'</button>':'';
   return '<div class="orderActionRow">'+orderButton(t,true,now)+'<div class="orderShortcuts">'+(quick
     ?'<button type="button" class="secondary quickOrder" data-quick-kind="'+quick[0]+'" data-quick-id="'+t.id+'" aria-label="Marcar folio '+folio(t)+' como '+quick[2]+'">'+quick[1]+'</button>'
     :'')+address+pay+'</div></div>';
+}
+let orderIndex=[];
+function indexOrders(all,today){
+  const clients=new Map(clientRows.map(c=>[c.id,c]));
+  const rows=[];
+  for(const t of all){
+    const closedToday=['delivered','void'].includes(Model.stage(t))&&Model.closedDay(t)===today;
+    if(!closedToday&&!requiresOrderAttention(t))continue;
+    const c=clients.get(t.customerId);
+    rows.push({t,closedToday,words:searchKey([c?.name,t.delivery?.colonia||t.delivery?.zone].filter(Boolean).join(' ')),
+      phones:[t.deliveryPhone,c?.phone].filter(Boolean).map(s=>String(s).replace(/\D/g,''))});
+  }
+  return rows;
+}
+function matchingOrders(query){
+  const text=searchKey(query),tokens=text.split(/\s+/);
+  const number=text.match(/^(?:folio\s*|#\s*)?(\d+)$/)?.[1];
+  const digits=/^[+\d\s().-]+$/.test(text)?text.replace(/\D/g,'').replace(/^52(?=\d{10}$)/,''):'';
+  const result=[];
+  for(const {t,words,phones} of orderIndex){
+    const exact=number&&Number(number)===t.id;
+    const phone=digits.length>=4&&phones.some(p=>p.includes(digits));
+    if(exact||phone||tokens.every(part=>words.includes(part)))result.push({t,exact:!!exact});
+  }
+  return result.sort((a,b)=>Number(b.exact)-Number(a.exact)||
+    Number(requiresOrderAttention(b.t))-Number(requiresOrderAttention(a.t))||b.t.id-a.t.id).map(r=>r.t);
+}
+function renderOrderList(){
+  const query=$('#orderSearch').value.trim();
+  $('#clearOrders').hidden=!$('#orderSearch').value;
+  if(query){
+    const results=matchingOrders(query),now=Date.now();
+    $('#ordersBody').innerHTML='<p class="orderMatch" role="status">'+(results.length?
+      results.length+(results.length===1?' resultado':' resultados'):'Sin coincidencias')+' · Pendientes de cualquier día y cerrados de hoy</p>'
+      +(results.length?'<section class="panel">'+results.map(t=>orderRow(t,now,true)).join('')+'</section>':
+        '<p class="hint">Prueba con el folio completo o los últimos 4 dígitos del teléfono.</p>');
+    return;
+  }
+  // Entregados y anulados solo se listan el día en que se cerraron; los de
+  // días anteriores quedan en Historial y no deben confundir en Pedidos.
+  const now=Date.now();
+  const matches=({t,closedToday},k)=>{
+    if(k==='address')return missingAddress(t);
+    if(k==='ready'&&missingAddress(t))return false;
+    if(k==='unpaid')return isUnpaidOrder(t);
+    if(Model.stage(t)!==k)return false;
+    return ['delivered','void'].includes(k)?closedToday:true;
+  };
+  const next=orderIndex.filter(row=>matches(row,ordersFilter)).map(row=>row.t).sort((a,b)=>['active','unpaid','address'].includes(ordersFilter)?a.time.localeCompare(b.time):b.time.localeCompare(a.time));
+  const tabLabels=orderIndex.some(({t})=>missingAddress(t))||ordersFilter==='address'?{active:labels.active,address:'Sin dirección',...labels}:labels;
+  const tabs=Object.entries(tabLabels).map(([k,v])=>'<button class="tab '+(k===ordersFilter?'active':'')+'" data-order-filter="'+k+'" aria-pressed="'+(k===ordersFilter)+'">'+v+' · '+orderIndex.filter(row=>matches(row,k)).length+'</button>').join('');
+  $('#ordersBody').innerHTML='<div class="tabs" aria-label="Estado de pedidos">'+tabs+'</div><section class="panel">'
+    +(ordersFilter==='unpaid'&&next.length?'<p class="hint">Total pendiente: '+money(next.reduce((a,t)=>a+t.total,0))+'</p>':'')
+    +(next.map(t=>orderRow(t,now)).join('')||'<p class="empty">'+(ordersFilter==='unpaid'?'No hay cobros pendientes.':'No hay pedidos en esta etapa.')+'</p>')+'</section>';
 }
 async function orders({keepScroll=false}={}){
   const position=window.scrollY;
@@ -112,24 +168,16 @@ async function orders({keepScroll=false}={}){
     const all=await Storage.range();
     if(request!==sequence||view!=='pedidos')return;
     setPendingOrders(all);
-    // Entregados y anulados solo se listan el día en que se cerraron; los de
-    // días anteriores quedan en Historial y no deben confundir en Pedidos.
-    const now=Date.now(),today=Model.businessDay(new Date(now));
-    const matches=(t,k)=>{
-      if(k==='address')return missingAddress(t);
-      if(k==='ready'&&missingAddress(t))return false;
-      if(k==='unpaid')return isUnpaidOrder(t);
-      if(Model.stage(t)!==k)return false;
-      return ['delivered','void'].includes(k)?Model.closedDay(t)===today:true;
-    };
-    const next=all.filter(t=>matches(t,ordersFilter)).sort((a,b)=>['active','unpaid','address'].includes(ordersFilter)?a.time.localeCompare(b.time):b.time.localeCompare(a.time));
+    const query=$('#orderSearch')?.value||'';
     ordersRows=all;
-    const tabLabels=all.some(missingAddress)||ordersFilter==='address'?{active:labels.active,address:'Sin dirección',...labels}:labels;
-    const tabs=Object.entries(tabLabels).map(([k,v])=>'<button class="tab '+(k===ordersFilter?'active':'')+'" data-order-filter="'+k+'" aria-pressed="'+(k===ordersFilter)+'">'+v+' · '+all.filter(t=>matches(t,k)).length+'</button>').join('');
-    main.innerHTML='<section class="history"><h1>Pedidos</h1>'
-      +'<div class="tabs" aria-label="Estado de pedidos">'+tabs+'</div><section class="panel">'
-      +(ordersFilter==='unpaid'&&next.length?'<p class="hint">Total pendiente: '+money(next.reduce((a,t)=>a+t.total,0))+'</p>':'')
-      +(next.map(t=>orderRow(t,now)).join('')||'<p class="empty">'+(ordersFilter==='unpaid'?'No hay cobros pendientes.':'No hay pedidos en esta etapa.')+'</p>')+'</section></section>';
+    orderIndex=indexOrders(all,Model.businessDay(new Date()));
+    main.innerHTML=`<section class="history"><div class="orderHeading"><h1>Pedidos</h1>
+      <div class="orderSearch"><input type="search" id="orderSearch" autocomplete="off" maxlength="100"
+        placeholder="Folio, nombre, teléfono o colonia" aria-label="Buscar pedido por folio, nombre, teléfono o colonia" aria-controls="ordersBody">
+        <button type="button" id="clearOrders" class="quiet" hidden>Limpiar</button></div></div>
+      <div id="ordersBody"></div></section>`;
+    $('#orderSearch').value=query;
+    renderOrderList();
     if(keepScroll)window.scrollTo(0,position);
   }catch{notice('No se pudieron leer los pedidos.');}
 }

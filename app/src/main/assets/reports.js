@@ -58,6 +58,54 @@ const Reports = (() => {
     const guides=[0,ceiling/2,ceiling].map(n=>`<line x1="${left}" x2="${W-right}" y1="${y(n)}" y2="${y(n)}"/><text x="${left-8}" y="${y(n)+4}" text-anchor="end">${formatMoney(n)}</text>`).join('');
     return `<svg class="salesChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Ingresos registrados en pesos mexicanos"><g class="guides">${guides}${ticks}</g><polyline points="${line}"/>${visible.map(p=>`<circle cx="${x(p.i)}" cy="${y(p.total)}" r="3.5"><title>${p.label} · ${formatMoney(p.total)}</title></circle>`).join('')}</svg>`;
   }
+  // Avance contra los mismos días del periodo anterior. Al cierre de un
+  // periodo se comparan ambos completos, incluso si un mes es más corto.
+  function comparison(range,today){
+    const previous=period(adjacent(range,-1),range.mode);
+    if(today>range.last)return previous;
+    const day=utc(today),start=utc(previous.first);
+    if(range.mode==='week')previous.last=iso(new Date(day.getTime()-7*dayMs));
+    else{
+      const year=start.getUTCFullYear(),month=range.mode==='year'?day.getUTCMonth():start.getUTCMonth();
+      const lastDay=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+      previous.last=iso(new Date(Date.UTC(year,month,Math.min(lastDay,day.getUTCDate()))));
+    }
+    return previous;
+  }
+  const meridaHour=new Intl.DateTimeFormat('en-US',{timeZone:'America/Merida',hour:'2-digit',hourCycle:'h23'});
+  function insights(range,orders,today,model){
+    const previous=comparison(range,today),current=[],before=[],days=new Map(),hours=Array(24).fill(0);
+    for(const t of orders){
+      // La carga de trabajo se mide al tomar el pedido, aunque se cobre después.
+      if(t.day>=range.first&&t.day<=range.last&&t.day<=today&&model.stage(t)!=='void'){
+        const time=Date.parse(t.time);
+        if(Number.isFinite(time))hours[Number(meridaHour.format(time))]++;
+      }
+      if(!model.reportable(t))continue;
+      const day=model.saleDay(t);
+      if(day>=range.first&&day<=range.last&&day<=today){
+        current.push(t);
+        if(day<today)days.set(day,(days.get(day)||0)+t.total);
+      }else if(day>=previous.first&&day<=previous.last)before.push(t);
+    }
+    const now=model.summarize(current),then=model.summarize(before);
+    const products=new Map();
+    for(const [report,key] of [[now,'qty'],[then,'before']]){
+      for(const group of report.productGroups)for(const p of group.items){
+        const id=group.group+'|'+p.name;
+        const product=products.get(id)||{name:p.name,qty:0,before:0};
+        product[key]=p.qty;
+        products.set(id,product);
+      }
+    }
+    const ranked=[...products.values()].sort((a,b)=>b.qty-a.qty||b.before-a.before||a.name.localeCompare(b.name,'es'));
+    const dates=[...days].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+    const peak=Math.max(...hours);
+    return {count:current.length,average:current.length?Math.round(now.total/current.length):0,
+      previous,totalBefore:then.total,delta:then.total?100*(now.total-then.total)/then.total:null,
+      products:ranked,peak,hour:hours.indexOf(peak),
+      high:dates[0],low:dates.length>1?dates[dates.length-1]:null};
+  }
   function cashCut(cashSales,opening=0,withdrawals=0,counted=null){
     const amount=n=>Number.isSafeInteger(n)&&n>=0;
     if(![cashSales,opening,withdrawals].every(amount)||(counted!==null&&!amount(counted)))return null;
@@ -65,6 +113,6 @@ const Reports = (() => {
     if(!Number.isSafeInteger(expected)||expected<0)return null;
     return {expected,difference:counted===null?null:counted-expected};
   }
-  return {period,adjacent,series,heading,chart,cashCut};
+  return {period,adjacent,series,heading,chart,cashCut,insights,comparison};
 })();
 if(typeof module!=='undefined')module.exports=Reports;

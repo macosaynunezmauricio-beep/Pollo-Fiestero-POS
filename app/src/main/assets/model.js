@@ -332,8 +332,9 @@ const Model = (() => {
       .map(acc=>({...acc,items:[...acc.items.values()].sort((a,b)=>catalogOrder(a.name)-catalogOrder(b.name))}));
     return result;
   }
+  const localDate=new Intl.DateTimeFormat('en-US',{timeZone:'America/Merida',year:'numeric',month:'2-digit',day:'2-digit'});
   function businessDay(date) {
-    const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Merida',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+    const parts=localDate.formatToParts(date);
     const value=t=>parts.find(p=>p.type===t).value;
     return [value('year'),value('month'),value('day')].join('-');
   }

@@ -289,3 +289,33 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
   .checkoutScroll:has(#editProductFields){padding-inline:10px}
   .editQuantity{grid-template-columns:44px 44px 44px;gap:3px}
 }
+
+/* Buscar entre estados sin desmontar el teclado ni los controles de caja. */
+.orderHeading,.orderSearch,.insightDays{display:flex;align-items:center;gap:10px}
+.orderHeading{justify-content:space-between;margin-bottom:14px}
+.orderHeading h1{margin:0}
+.orderSearch{flex:1;min-width:0;max-width:425px}
+.orderSearch input{flex:1;min-width:0;width:100%;font-size:16px;min-height:46px;padding:10px 12px;background:white;border:1px solid #ad9e8b;border-radius:10px}
+.orderSearch input::-webkit-search-cancel-button{display:none}
+.orderSearch #clearOrders{min-height:44px;padding:4px}
+.orderSearch #clearOrders[hidden]{display:none}
+.orderMatch,.insightNote,.insightDay span,.insightGrid span{color:var(--muted);font-size:14px;line-height:1.4}
+.insights h3{font-size:17px;margin:22px 0 8px}
+.insightGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:16px}
+.insightGrid b,.insightDay b{display:block;font-size:clamp(17px,3vw,22px);margin:4px 0;overflow-wrap:anywhere}
+.insightNote{margin:6px 0}
+.insightDays{align-items:stretch}
+.insightDay{flex:1;min-width:0;padding:12px 8px;text-align:left;overflow-wrap:anywhere}
+.insightDay b{color:var(--accent);font-size:16px}
+.comparison{line-height:1.5;background:var(--paper);padding:10px 12px;border-radius:10px;margin:12px 0}
+.productRank{display:grid;grid-template-columns:minmax(0,1fr) 45px 58px;text-align:right;gap:8px;align-items:center;min-height:38px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.productRank span:first-child{text-align:left;overflow-wrap:anywhere}
+.insights .rise{color:#245f3a}
+.insights .fall{color:var(--accent)}
+.insights summary{cursor:pointer;padding:12px 0;color:var(--accent);font-weight:650}
+@media(max-width:590px){
+  .orderHeading{align-items:stretch;flex-direction:column}
+  .orderSearch{max-width:none}
+  .orderSearch input{font-size:16px;padding-inline:7px}
+  .insightGrid span{display:flex;align-items:flex-end;min-height:40px}
+}
