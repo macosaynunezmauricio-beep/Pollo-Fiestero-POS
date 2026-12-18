@@ -121,4 +121,50 @@ with sync_playwright() as p:
     expect(q('#finish')).to_be_enabled()
     assert not errors, errors
     print('OK: agotado y faltante pasan a revisión. El efectivo y el borrador siguen intactos.')
+    page.close()
+
+    for width in (390, 1024):
+        page = browser.new_page(viewport={'width':width,'height':750},locale='es-MX')
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(URL)
+        q=page.locator
+        q('[data-product=medio]').click()
+        q('[data-pay]:visible').click()
+        q('[data-hold]').click()
+        q('[data-last-checkout]').click()
+        q('[data-order-action=edit]').click()
+        save=q('[data-commit-order=edit]')
+        if width==390:
+            q('[data-edit-step="-1"]').click()
+            expect(save).to_be_disabled()
+            expect(q('#editPaymentHint')).to_contain_text('reemplazo')
+            expect(q('#modalBody')).not_to_contain_text('Anular')
+        else:
+            q('[data-replace-line]').click()
+            expect(save).to_be_disabled()
+            q('[data-cancel-replace]').click()
+            expect(q('[data-edit-qty]')).to_have_value('1')
+            q('[data-replace-line]').click()
+        q('#editProduct').select_option('entero')
+        expect(q('#editTotal')).to_have_text('$185')
+        expect(save).to_be_enabled()
+        assert page.evaluate("async()=>(await Storage.range())[0].total===12000")
+        save.click()
+        expect(q('#modalTitle')).to_contain_text('Folio 0001')
+        expect(q('.badge.unpaid')).to_be_visible()
+        assert page.evaluate("""async()=>{
+            const all=await Storage.range(), [s]=all, audit=s.audit;
+            const stock=DailyInventory.rows([],all,s.day).find(r=>r.id==='chicken');
+            return all.length===1 && s.id===1 && s.total===18500 && !Model.paid(s)
+              && s.items.length===1 && s.items[0].id==='entero' && stock.recorded===4
+              && audit.length===2 && audit[1].kind==='edit' && audit[1].before.total===12000
+              && Model.summarize(all.filter(Model.reportable)).total===0;
+        }""")
+        q('[data-order-action=pay]').click()
+        q('[data-commit-order=pay]').click()
+        expect(q('.badge.paid')).to_be_visible()
+        assert page.evaluate("async()=>Model.summarize(await Storage.range()).payments.Efectivo===18500")
+        page.close()
+    assert not errors,errors
+    print('OK: medio por entero en el mismo folio, pendiente hasta cobrar, inventario y bitácora.')
     browser.close()

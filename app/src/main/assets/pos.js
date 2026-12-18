@@ -242,8 +242,13 @@ function deliveryContact(value='',share=true){
   </div>`;
 }
 function readDeliveryPhone(){
-  const number=$('#deliveryPhone')?.value.trim();
-  if(!$('#shareDeliveryPhone')?.checked||!number)return '';
+  const field=$('#deliveryPhone');
+  if(!$('#shareDeliveryPhone')?.checked)return '';
+  // Si el cliente se vinculó después de abrir Cobrar, usar su ficha solo
+  // cuando Caja no ha borrado ni cambiado el número para esta entrega.
+  const number=field?.value.trim()||
+    (dialog==='payment'&&order.deliveryPhoneDraft==null?customerById(order.customerId)?.phone:'');
+  if(!number)return '';
   const normalized=mexicoPhone(number);
   if(!normalized){
     notice('Revisa los 10 dígitos o desmarca Compartir para continuar.');
@@ -478,6 +483,8 @@ async function finish(payNow,exactTotal=null){
   const sale={orderId:order.id,items:JSON.parse(JSON.stringify(order.items)),time:date.toISOString(),day:Model.businessDay(date),total:orderTotal(),method:payNow?method:null};
   if(order.delivery)sale.delivery=Model.deliveryWithAddress({...order.delivery},order.delivery.address,order.delivery.reference);
   if(phone)sale.deliveryPhone=phone;
+  else if(checkoutType()==='delivery'&&(order.shareDeliveryPhone===false||
+    ($('#deliveryPhone')&&!$('#shareDeliveryPhone').checked)||order.deliveryPhoneDraft===''))sale.withholdDeliveryPhone=true;
   if(planned?.expected!=null)sale.expectedCash=planned.expected;
   if(customerById(order.customerId))sale.customerId=order.customerId;
   const note=Model.kitchenNote(order.kitchenNote);
@@ -695,6 +702,8 @@ document.addEventListener('click',e=>{
   else if(d.quickKind)quickOrder(b);
   else if(d.cashAmount!==undefined)chooseCashAmount(d.cashAmount);
   else if(d.orderMethod){method=d.orderMethod;orderPayDialog(openedOrder,$('#orderPaidDay')?.value);}
+  else if(d.replaceLine!==undefined&&dialog==='orderedit')chooseReplacement(b);
+  else if(d.cancelReplace!==undefined&&dialog==='orderedit')chooseReplacement(null);
   else if(d.editAdd!==undefined&&dialog==='orderedit')addOrderEditProduct();
   else if(d.editStep&&dialog==='orderedit'){
     const q=b.closest('.editQuantity').querySelector('input');
@@ -775,7 +784,7 @@ document.addEventListener('input',e=>{
     else if(dialog==='orderpay')refreshOrderPayment();
   }
 });
-document.addEventListener('change',e=>{if(dialog==='orderedit'&&['editProduct','editMethod'].includes(e.target.id))refreshOrderEdit(e.target.id==='editMethod');if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;trendAnchor=selectedDay;history();}});
+document.addEventListener('change',e=>{if(dialog==='orderedit'&&e.target.id==='editProduct')orderProductSelected();if(dialog==='orderedit'&&e.target.id==='editMethod')refreshOrderEdit(true);if(e.target.id==='day'&&e.target.value){selectedDay=e.target.value;trendAnchor=selectedDay;history();}});
 function catalogScrollPosition(){
   return $('.catalogContent')?.scrollTop||window.scrollY;
 }

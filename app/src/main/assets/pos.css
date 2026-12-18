@@ -276,3 +276,8 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
   .catalogScreen header{padding-block:6px}
   .catalogContent{padding-top:8px}
 }
+
+.editLine [data-replace-line]{display:block;color:var(--accent);padding:0 4px;min-height:44px}
+#editProductFields:disabled [data-replace-line]{display:none}
+.editLine>span{min-width:0;overflow-wrap:anywhere}
+#editProductFields select{max-width:100%}

@@ -15,8 +15,8 @@ android {
         minSdk 26
         targetSdk 36
         buildConfigField 'boolean', 'REPARTO_OPERATIVO', operativo.toString()
-        versionCode(rehearsal ? 29 : (operativo ? 32 : 28))
-        versionName(rehearsal ? '1.4.22-ensayo-reparto' : (operativo ? '1.4.25-reparto-operativo' : '1.4.21'))
+        versionCode(rehearsal ? 29 : (operativo ? 33 : 28))
+        versionName(rehearsal ? '1.4.22-ensayo-reparto' : (operativo ? '1.4.26-reparto-operativo' : '1.4.21'))
     }
 }
 

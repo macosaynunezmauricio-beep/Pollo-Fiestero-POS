@@ -160,7 +160,7 @@ const Model = (() => {
   }
   function orderEditChanges(s,action){
     const items=editOrderItems(s,action.lines), totalAmount=totalSale(items,s.delivery);
-    if(!items.length)throw new Error('Para quitar todo el pedido, usa Anular.');
+    if(!items.length)throw new Error('Elige el producto de reemplazo para conservar este folio.');
     if(!Number.isSafeInteger(totalAmount))throw new Error('Revisa el importe del pedido.');
     const changed=items.length!==s.items.length||items.some((p,i)=>p.id!==s.items[i]?.id||p.price!==s.items[i]?.price||p.qty!==s.items[i]?.qty);
     return {items,total:totalAmount,changed};
@@ -197,9 +197,16 @@ const Model = (() => {
         throw new Error('Escribe la dirección corregida antes de guardar.');
       if(!hasAddress(next.delivery))next.delivery.address='';
       if(action.phone&&!/^[0-9]{10}$/.test(action.phone))throw new Error('Revisa el teléfono de entrega.');
-      if(action.phone)next.deliveryPhone=action.phone;else delete next.deliveryPhone;
+      if(action.phone){
+        next.deliveryPhone=action.phone;
+        delete next.withholdDeliveryPhone;
+      }else{
+        delete next.deliveryPhone;
+        if(action.withholdPhone)next.withholdDeliveryPhone=true;
+      }
       if(next.delivery.address===(s.delivery.address||'')&&next.delivery.reference===(s.delivery.reference||'')&&
-        next.deliveryPhone===s.deliveryPhone&&!action.enroll)throw new Error('No hay cambios para guardar.');
+        next.deliveryPhone===s.deliveryPhone&&next.withholdDeliveryPhone===s.withholdDeliveryPhone&&
+        !action.enroll&&!(action.resendPhone&&next.deliveryPhone))throw new Error('No hay cambios para guardar.');
     }
     else if(kind==='delivery-cash'&&canPlanDeliveryCash(s)){
       if(action.expectedCash==null)delete next.expectedCash;

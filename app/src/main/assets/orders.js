@@ -215,7 +215,9 @@ function editDeliveryAddress(t){
     `<b>${htmlText(d.colonia||d.zone||'Otra colonia')} · ${money(d.fee)}</b>
     <label class="field">Domicilio de este pedido<textarea id="editAddress" maxlength="300" rows="2" placeholder="Calle, número y cruces">${htmlText(d.address||'')}</textarea></label>
     <label class="field">Referencias (opcional)<input id="editReference" maxlength="200" value="${htmlText(d.reference||'')}"></label>
-    ${deliveryContact(t.deliveryPhone||'')}
+    ${deliveryContact(t.deliveryPhone||customerById(t.customerId)?.phone||'',
+        !t.withholdDeliveryPhone&&(!t.reparto||!!t.deliveryPhone))}
+    ${t.reparto&&!t.deliveryPhone&&customerById(t.customerId)?.phone?'<small>Activa Compartir para enviar el número de la ficha a este pedido.</small>':''}
     <p class="hint">${!t.reparto?'Este pedido se enviará al repartidor asignado. ':''}${waiting&&t.stage==='ready'?'Al completar la dirección se avisará que está listo para recoger. ':''}Se conservan el folio, el cobro y la ficha del cliente.</p>
     <div class="fileActions"><button class="primary" data-commit-order="delivery-address">${t.reparto?'Actualizar entrega':'Guardar y enviar a reparto'}</button>
     <button type="button" class="secondary" data-order-action="detail">Volver al pedido</button></div>`);
@@ -227,10 +229,13 @@ function orderDetail(t){
   const btn=(action,label,style='secondary')=>'<button class="'+style+'" data-order-action="'+action+'">'+label+'</button>';
   modalView('order','Pedido · Folio '+folio(t),orderStatus(t)+'<p class="hint">Levantado: '+htmlText(Receipts.dateTime(t))
     +(paid?' · '+t.method:t.preferredMethod?' · Pago previsto: '+t.preferredMethod:'')+'</p>'+(orderDatesText(t)?'<p class="hint orderEventDates">'+htmlText(orderDatesText(t))+'</p>':'')+customerOrderDetails(t)+orderDeliveryAddress(t.delivery)+deliveryCashDetail(t)
+    +(canDispatch(t)?'<p class="hint">'+(t.deliveryPhone?'Teléfono para reparto · '+htmlText(displayPhone(t.deliveryPhone)):'Sin teléfono para reparto')+'</p>':'')
     +(Model.kitchenNote(t.kitchenNote)?'<div class="clientSummary checkoutKitchenNote"><b>Nota de cocina</b><small>'+htmlText(Model.kitchenNote(t.kitchenNote))+'</small></div>':'')
     +'<div class="receipt">'+orderItems(t)+'</div>'+orderIncluded(t)+deliveryLine(t.delivery)+'<div class="sum"><span>Importe del pedido</span><b>'+money(t.total)+'</b></div>'
     +(live?'<div class="fileActions">'
       +(canDispatch(t)?btn('delivery-address',missingAddress(t)?'Agregar dirección':'Editar dirección y teléfono',missingAddress(t)?'primary':'secondary'):'')
+      +(canDispatch(t)&&t.reparto&&!t.deliveryPhone&&!t.withholdDeliveryPhone&&customerById(t.customerId)?.phone
+          ?btn('send-contact','Compartir teléfono de la ficha'):'')
       +(stage==='active'?btn('ready',missingAddress(t)?'Listo en cocina':'Marcar como listo',missingAddress(t)?'secondary':'primary'):stage==='ready'&&!missingAddress(t)?btn('delivered','Marcar como entregado','primary'):'')
       +(stage==='active'&&Model.canDeliverPickup(t)?btn('pickup-delivered','Marcar entregado (mostrador)'):'')
       +'<button class="secondary" data-comanda>Descargar comanda PDF</button>'
@@ -243,7 +248,8 @@ function orderDetail(t){
 }
 function editableLine(p,index){
   const label=htmlText(p.name+(Model.isBulk(p.id)?' · '+p.grams+' g':''));
-  return '<div class="row editLine"><span><b>'+label+'</b><small>'+money(p.price)+' c/u</small></span>'+
+  return '<div class="row editLine"><span><b>'+label+'</b><small>'+money(p.price)+' c/u</small>'+
+    '<button type="button" data-replace-line class="quiet" aria-label="Cambiar '+label+'">Cambiar</button></span>'+
     '<div class="editQuantity"><button type="button" class="secondary" data-edit-step="-1" aria-label="Quitar uno de '+label+'">−</button>'+
     '<input type="number" data-edit-qty '+(index==null?'data-edit-id="'+htmlText(p.id)+'"':'data-edit-index="'+index+'"')+
     ' min="0" max="999" step="1" value="'+p.qty+'" aria-label="Cantidad de '+label+'">'+
@@ -263,14 +269,14 @@ function editOrderDialog(t,lockedProducts){
   const paid=Model.paid(t),selected=paid?t.method:t.preferredMethod||'';
   const option=(id,label)=>'<option value="'+id+'">'+label+'</option>';
   modalView('orderedit','Modificar pedido · Folio '+folio(t),
-    '<p class="hint">'+(paid?'Ya cobrado. La app corrige el registro; no cobra, devuelve ni mueve dinero.':'Este pedido seguirá por cobrar. Pon la cantidad en 0 para quitar un producto.')+'</p>'+
+    '<p class="hint">'+(paid?'Ya cobrado. La app corrige el registro; no cobra, devuelve ni mueve dinero.':'Seguirá por cobrar. Usa Cambiar para sustituir un producto o 0 para quitarlo.')+'</p>'+
     (lockedProducts?'<p class="hint">Las cantidades ya están en un corte guardado. Solo se puede modificar la forma de pago.</p>':'')+
     '<fieldset id="editProductFields"'+(lockedProducts?' disabled':'')+'><legend>Productos</legend>'+
     '<div id="editLines">'+t.items.map(editableLine).join('')+'</div>'+
-    (lockedProducts?'':'<label class="field">Agregar un producto<select id="editProduct">'+option('','Selecciona del menú')+
+    (lockedProducts?'':'<label class="field"><span id="editPickerLabel">Agregar un producto</span><select id="editProduct">'+option('','Selecciona del menú')+
     Model.groups.map((g,i)=>'<optgroup label="'+g+'">'+Stock.forGroup(i).filter(p=>!Stock.isOut(p.id)).map(p=>option(p.id,htmlText(p.name))).join('')+'</optgroup>').join('')+'</select></label>'+
     '<label class="field" id="editBulkField" hidden>Importe a granel (por pieza)<input id="editBulk" inputmode="decimal" maxlength="8"></label>'+
-    '<button type="button" class="secondary" data-edit-add>Agregar al pedido</button>')+'</fieldset>'+
+    '<button type="button" class="secondary" data-edit-add>Agregar al pedido</button><button type="button" class="quiet" data-cancel-replace hidden>Cancelar cambio</button>')+'</fieldset>'+
     '<label class="field">'+(paid?'Forma de pago real':'Forma de pago prevista')+'<select id="editMethod">'+
     (paid?'':option('','Sin definir'))+Model.methods.map(m=>option(m,m)).join('')+'</select></label>'+
     '<p class="hint" id="editPaymentHint" aria-live="polite"></p>'+
@@ -288,11 +294,33 @@ function orderEditAction(){
     settled:$('#editSettled').checked,reason:$('#auditReason').value,
     lines:[...body.querySelectorAll('[data-edit-qty]')].map(n=>({index:n.dataset.editIndex==null?null:Number(n.dataset.editIndex),id:n.dataset.editId,qty:n.valueAsNumber}))};
 }
+function chooseReplacement(button){
+  const picker=$('#editProduct');
+  if(!picker||picker.disabled||$('#editProductFields').disabled)return;
+  picker.replaceQty=button?.closest('.editLine').querySelector('[data-edit-qty]')||null;
+  picker.value='';$('#editBulk').value='';
+  refreshOrderEdit(true);
+  if(button){picker.focus();picker.scrollIntoView({block:'center'});}
+}
+function orderProductSelected(){
+  const picker=$('#editProduct');
+  if(picker.value&&!['granel','granelt'].includes(picker.value)&&
+     (picker.replaceQty||orderEditAction().lines.every(l=>l.qty===0)))addOrderEditProduct();
+  else refreshOrderEdit();
+}
 function refreshOrderEdit(reset=false){
   const t=openedOrder,action=orderEditAction(),bulk=$('#editProduct')?.value;
   if($('#editBulkField')){
     $('#editBulkField').hidden=!['granel','granelt'].includes(bulk);
     $('#editBulkField').style.display=$('#editBulkField').hidden?'none':'';
+  }
+  const empty=action.lines.every(l=>l.qty===0);
+  const replacement=$('#editProduct')?.replaceQty;
+  if($('#editPickerLabel')){
+    $('#editPickerLabel').textContent=replacement?'Cambiar '+(replacement.valueAsNumber||1)+' × '+
+      replacement.closest('.editLine').querySelector('b').textContent+' por':empty?'Elige el reemplazo':'Agregar un producto';
+    $('[data-cancel-replace]').hidden=!replacement;
+    $('[data-edit-add]').textContent=replacement?'Aplicar cambio':'Agregar al pedido';
   }
   let edited;
   try{edited=Model.orderEditChanges(t,action);}catch(e){
@@ -307,6 +335,8 @@ function refreshOrderEdit(reset=false){
       ?(diff>0?'Diferencia por cobrar: '+money(diff)+'.':diff<0?'Diferencia por devolver: '+money(-diff)+'.':action.method!==t.method?'Corrige la forma en que recibiste el pago.':'')
       :(cleared?'Se quitará el cambio previsto para reparto; revísalo antes de salir.':''))+resetReady;
   }
+  $('[data-commit-order="edit"]').disabled=!edited||!!replacement||!!bulk;
+  if(!edited&&empty)$('#editPaymentHint').textContent='Elige un reemplazo. Tu pedido original sigue guardado.';
   const settlement=Model.paid(t)&&!!edited&&(edited.total!==t.total||action.method!==t.method);
   for(const [id,visible] of [['editSettledField',settlement],['editReceivedField',settlement&&action.method==='Efectivo']]){
     $( '#'+id).hidden=!visible;$( '#'+id).style.display=visible?'':'none';
@@ -321,8 +351,19 @@ function addOrderEditProduct(){
   if(!p){notice(id==='granel'?'Escribe un importe de $100 a $360.':'Escribe un importe de $5 a $120.');return;}
   const ns=[...body.querySelectorAll('[data-edit-qty]')];
   const old=ns.find(n=>n.dataset.editId===p.id||openedOrder.items[Number(n.dataset.editIndex)]?.id===p.id);
-  if(old){old.value=Math.min(999,(old.valueAsNumber||0)+1);}
-  else $('#editLines').insertAdjacentHTML('beforeend',editableLine({...p,qty:1},null));
+  const replace=$('#editProduct').replaceQty;
+  const empty=ns.every(n=>n.valueAsNumber===0);
+  const qty=replace?.valueAsNumber||1;
+  if(replace&&!replace.validity.valid){notice('Revisa la cantidad que vas a cambiar.');return;}
+  if(old===replace&&old){notice('Elige otro producto.');return;}
+  const newQty=(old?.valueAsNumber||0)+qty;
+  if(newQty>999){notice('La cantidad máxima es 999.');return;}
+  if(replace)replace.value=0;
+  if(old)old.value=newQty;
+  else $('#editLines').insertAdjacentHTML('beforeend',editableLine({...p,qty},null));
+  if((replace||empty)&&!Model.paid(openedOrder)&&!$('#auditReason').value.trim())
+    $('#auditReason').value='Cambio de producto';
+  $('#editProduct').replaceQty=null;
   $('#editProduct').value='';$('#editBulk').value='';
   refreshOrderEdit(true);notice('');
 }
@@ -415,11 +456,18 @@ async function updateOrder(kind){
   }else if(kind==='payment-date'){
     action.paymentDay=$('#orderPaidDay').value;
     action.reason=$('#auditReason').value;
+  }else if(kind==='send-contact'){
+    if(dialog!=='order'||!canDispatch(t)||!t.reparto||t.deliveryPhone||t.withholdDeliveryPhone)return;
+    const phone=mexicoPhone(customerById(t.customerId)?.phone||'');
+    if(!phone)return;
+    Object.assign(action,{kind:'delivery-address',address:t.delivery.address,reference:t.delivery.reference,phone});
   }else if(kind==='delivery-address'){
     if(dialog!=='deliveryAddress'||!canDispatch(t))return;
     const phone=readDeliveryPhone();
     if(phone===null)return;
-    Object.assign(action,{address:$('#editAddress').value,reference:$('#editReference').value,phone,enroll:!t.reparto});
+    Object.assign(action,{address:$('#editAddress').value,reference:$('#editReference').value,phone,enroll:!t.reparto,
+      withholdPhone:!$('#shareDeliveryPhone').checked||(!phone&&!!customerById(t.customerId)?.phone),
+      resendPhone:!!phone&&phone===t.deliveryPhone});
   }else if(kind==='delivery-cash'){
     const plan=refreshDeliveryCash(t.total);
     if(!plan.valid)return;
@@ -446,6 +494,7 @@ async function updateOrder(kind){
     }
     orderDetail(updated);
     if(kind==='edit')notice('Cambios guardados en el mismo folio.',true);
+    if(kind==='send-contact')notice('Teléfono agregado al envío de este folio.',true);
   }catch(e){notice(e.message||'No se pudo modificar el pedido.');}
   finally{saving=false;}
 }

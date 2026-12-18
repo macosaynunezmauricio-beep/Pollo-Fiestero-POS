@@ -166,3 +166,62 @@ with sync_playwright() as p:
     assert event['cobrarCentavos']==0 and '9990000012' not in str(event)
     assert not errors,errors
     print('Reparto operativo simulado · cocina primero, dirección primero, mismo folio, contacto, privacidad y reconexión.')
+
+    # Elegir cliente de cartera con un pedido nuevo. El cambio actualiza el mismo envío.
+    loc('#navCaja').click()
+    loc('[data-product=medio]').click()
+    loc('.mobileCheckout [data-fast-delivery]').click()
+    loc('[data-pick-customer]').click()
+    loc('[data-select-customer="1"]').click()
+    expect(loc('#deliveryPhone')).to_have_value('9990000001')
+    loc('#orderAddress').fill('Calle de ejemplo 12')
+    loc('[data-hold]').click()
+    wait_local('sent.length===6')
+    assert page.evaluate("sent[5].direccion.endsWith('9990000001')")
+    loc('[data-last-checkout]').click()
+    loc('[data-order-action=edit]').click()
+    loc('[data-replace-line]').click()
+    loc('#editProduct').select_option('entero')
+    expect(loc('#editTotal')).to_have_text('$200')
+    loc('[data-commit-order=edit]').click()
+    wait_local('sent.length===7')
+    assert page.evaluate("sent[6].id===sent[5].id && sent[6].cobrarCentavos===20000 && sent[6].direccion===sent[5].direccion")
+    loc('[data-order-action=delivery-address]').click()
+    loc('#shareDeliveryPhone').uncheck()
+    loc('[data-commit-order=delivery-address]').click()
+    wait_local('sent.length===8')
+    assert page.evaluate("sent[7].direccion==='Calle de ejemplo 12'")
+    loc('[data-last-checkout]').click()
+    expect(loc('[data-order-action=send-contact]')).to_have_count(0)
+    loc('[data-order-action=delivery-address]').click()
+    expect(loc('#shareDeliveryPhone')).not_to_be_checked()
+    loc('#shareDeliveryPhone').check()
+    loc('[data-commit-order=delivery-address]').click()
+    wait_local('sent.length===9')
+    assert page.evaluate("sent[8].direccion===sent[5].direccion")
+    loc('[data-last-checkout]').click()
+    loc('[data-order-action=delivery-address]').click()
+    loc('[data-commit-order=delivery-address]').click()
+    wait_local('sent.length===10')
+    assert page.evaluate("sent[9].revision===sent[8].revision+1 && sent[9].id===sent[8].id")
+    assert not errors,errors
+    print('Reparto · cliente guardado, reemplazo, exclusión de teléfono persistente y reenvío.')
+
+    # Un folio antiguo vinculado a un cliente, sin contacto ni exclusión explícita.
+    awaitable="""async()=>{
+      const now=new Date(), sale={orderId:'folio-anterior-1234',customerId:1,day:Model.businessDay(now),
+        time:now.toISOString(),items:[{...Model.products[0],qty:1}],total:20000,method:null,
+        delivery:{type:'delivery',colonia:'Esperanza',fee:1500,address:'Calle de prueba'}};
+      const saved=await Storage.checkout(Model.initial(sale,now));
+      lastCheckout={saved};catalog();Pilot.pump();
+    }"""
+    page.evaluate(awaitable)
+    wait_local('sent.length===11')
+    assert page.evaluate("!sent[10].direccion.includes('9990000001')")
+    loc('[data-last-checkout]').click()
+    loc('[data-order-action=send-contact]').click()
+    wait_local('sent.length===12')
+    assert page.evaluate("sent[11].id===sent[10].id && sent[11].direccion.endsWith('9990000001')")
+    expect(loc('[data-order-action=send-contact]')).to_have_count(0)
+    assert not errors,errors
+    print('Reparto · un folio anterior permite compartir el teléfono de su ficha sin duplicarlo.')
