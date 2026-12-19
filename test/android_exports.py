@@ -385,3 +385,12 @@ with TemporaryDirectory() as out:
       && lastCheckout.saved.received===2850 && lastCheckout.saved.change===0
       && Model.stage(lastCheckout.saved)==='active'""")
     print('APK: cobro de mostrador exacto con centavos y entrega pendiente.')
+    page.click('[data-open-counter]')
+    page.wait("document.querySelector('.counterActions')?.textContent.includes('Pagado · $28.50')")
+    page.click('[data-part="all"]')
+    page.wait("document.querySelector('[data-counter-action=give]')?.disabled===false")
+    page.click('[data-counter-action="give"]')
+    page.wait("document.querySelector('[data-counter-action=undo]')")
+    page.click('[data-counter-action="undo"]')
+    page.wait("lastCheckout.saved.stage==='ready' && lastCheckout.saved.total===2850")
+    print('APK: Mostrador conserva el pago al corregir la entrega.')

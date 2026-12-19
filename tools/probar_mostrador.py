@@ -1,0 +1,94 @@
+"""Genera un ensayo HTML sin red a partir de los recursos reales de Caja."""
+import base64
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+ASSETS = Path(__file__).resolve().parents[1] / 'app/src/main/assets'
+DB = 'pollo-fiestero-ensayo-mostrador-1429'
+
+
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f'Cambió el archivo de Caja. Revisa {old}')
+    return text.replace(old, new)
+
+
+def digest(text):
+    value = hashlib.sha256(text.encode()).digest()
+    return "'sha256-" + base64.b64encode(value).decode() + "'"
+
+
+def package():
+    html = (ASSETS / 'index.html').read_text()
+    css = (ASSETS / 'pos.css').read_text() + """
+#demoBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f6dfad;
+padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
+#demoReset{border:0;color:inherit;background:none;text-decoration:underline;min-height:38px;font-weight:700}
+@media(max-width:360px){#demoBar{font-size:12px;padding:0 7px}}
+@media(max-height:520px){#demoReset{min-height:30px}}
+"""
+    html = replace_once(html, '<link rel="stylesheet" href="pos.css">', '<style>'+css+'</style>')
+    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', 'Prueba de Mostrador · Caja 1.4.29</title>')
+    html = replace_once(html, '<body>', '''<body>
+<div id="demoBar"><span>PRUEBA · Datos ficticios</span><button id="demoReset">Reiniciar prueba</button></div>''')
+    photos = {p.stem: 'data:image/webp;base64,'+base64.b64encode(p.read_bytes()).decode()
+              for p in sorted((ASSETS / 'img').glob('*.webp'))}
+    setup = 'const demoImages='+json.dumps(photos)+';\n'+Path(__file__).with_name('mostrador_demo.js').read_text()
+    setup += """
+document.getElementById('demoReset').addEventListener('click',async()=>{
+  if(saving||!ready||!confirm('¿Volver a los seis pedidos ficticios? Se borrarán los cambios de esta prueba.'))return;
+  saving=true;
+  try{
+    const db=await new Promise((ok,fail)=>{
+      const req=indexedDB.open('"""+DB+"""');
+      req.onsuccess=()=>ok(req.result);
+      req.onerror=()=>fail(req.error);
+    });
+    await new Promise((ok,fail)=>{
+      const tx=db.transaction(['ventas','clientes','caja'],'readwrite');
+      tx.oncomplete=ok;
+      tx.onabort=fail;
+      for(const name of ['ventas','clientes','caja'])tx.objectStore(name).clear();
+    });
+    db.close();
+    sessionStorage.removeItem('ensayo1429.lugares');
+    location.reload();
+  }catch{saving=false;notice('No se pudo reiniciar la prueba.');}
+});
+"""
+    scripts = []
+
+    def inline(match):
+        name = match.group(1)
+        code = (ASSETS / name).read_text()
+        if name == 'storage.js':
+            code = replace_once(code, "pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos'", repr(DB))
+        if name == 'mostrador.js':
+            code = replace_once(code, 'mostrador.lugares', 'ensayo1429.lugares')
+        if name == 'pos.js':
+            code = replace_once(code, 'img/${p.image}.webp', '${demoImages[p.image]}')
+            code = replace_once(code, 'await Storage.open();', 'await Storage.open();await demoMostrador();')
+            code = replace_once(code, 'ready=true;catalog();Pilot.mount();', 'ready=true;catalog();Mostrador.open(46);')
+            code = setup + '\n' + code
+        if '</script' in code.lower():
+            raise ValueError(f'El contenido de {name} no se puede insertar.')
+        scripts.append(digest(code))
+        return '<script>'+code+'</script>'
+
+    html = re.sub(r'<script src="([a-z]+\.js)"></script>', inline, html)
+    html = replace_once(html, "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self';",
+                        "default-src 'none'; img-src data:; style-src "+digest(css)+"; script-src "+' '.join(scripts)+';')
+    if '<script src=' in html or "'pollo-fiestero-pos'" in html or 'Pilot.mount();' in html:
+        raise ValueError('La prueba debe estar aislada de la caja y funcionar sin red.')
+    return html
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2 or Path(sys.argv[1]).suffix != '.html':
+        raise SystemExit('Indica la ruta de salida con extensión .html')
+    output = package()
+    with Path(sys.argv[1]).open('x', encoding='utf-8') as f:
+        f.write(output)

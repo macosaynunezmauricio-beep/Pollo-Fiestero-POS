@@ -27,6 +27,7 @@ const Receipts=((model)=>{
     for(const p of t.items){
       const weight=model.isBulk(p.id)&&Number.isFinite(p.grams)?` · ${p.grams} g por porción`:'';
       rows.push([`${p.qty} × ${p.name}${weight}`,'','bold']);
+      if(model.inHand(p))rows.push([model.inHand(p)+' en mano · no volver a surtir','','small']);
     }
     const note=model.kitchenNote(t.kitchenNote);
     if(note)rows.push(['','','rule'],['Nota de cocina','','bold'],[note,'','small']);

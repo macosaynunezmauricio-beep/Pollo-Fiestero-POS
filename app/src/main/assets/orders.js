@@ -2,6 +2,7 @@
 const htmlText=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const folio=t=>String(t.id).padStart(4,'0');
 const eventNames={created:'Pedido registrado','created-paid':'Pedido registrado y cobrado',
+  'pickup-prep':'Preparación en mostrador','pickup-extras':'Extras en mano','pickup-reopen':'Entrega corregida',
   'delivery-address':'Datos de entrega actualizados',ready:'Marcado como listo',delivered:'Entregado',pay:'Cobro registrado','payment-date':'Fecha de cobro corregida',correct:'Cantidades corregidas','delivery-cash':'Cambio para reparto actualizado',edit:'Pedido modificado',void:'Pedido anulado'};
 const labels={active:'En preparación',ready:'Listos',unpaid:'Por cobrar',delivered:'Entregados',void:'Anulados'};
 let ordersFilter='active',ordersRows=[],openedOrder;
@@ -24,6 +25,7 @@ function renderPendingOrders(now=Date.now()){
   }
 }
 function setPendingOrders(rows){
+  Mostrador.sync(rows);
   pendingFolios.clear();fulfillmentTimes.clear();oldestFulfillment=Infinity;
   for(const row of rows)cachePendingOrder(row);
   renderPendingOrders();
@@ -43,6 +45,7 @@ function cachePendingOrder(row){
   }
 }
 function trackPendingOrder(row){
+  Mostrador.track(row);
   cachePendingOrder(row);
   renderPendingOrders();
 }
@@ -50,7 +53,7 @@ const canDispatch=t=>fulfillable(t)&&t.delivery?.type==='delivery'&&Pilot.isReal
 const missingAddress=t=>canDispatch(t)&&!Model.hasAddress(t.delivery);
 function orderStatus(t){
   const waiting=missingAddress(t);
-  return '<div class="orderBadges"><span class="badge '+Model.stage(t)+'">'+(waiting&&t.stage==='ready'?'Listo en cocina':Model.orderStages[Model.stage(t)])
+  return '<div class="orderBadges"><span class="badge '+Model.stage(t)+'">'+(t.stage==='active'&&t.readyPart?Mostrador.status(t):waiting&&t.stage==='ready'?'Listo en cocina':Model.orderStages[Model.stage(t)])
     +'</span>'+(waiting?'<span class="badge pendingAddress">Dirección pendiente</span>':'')+'<span class="badge '+(Model.paid(t)?'paid':'unpaid')+'">'
     +(Model.stage(t)==='void'?(Model.paid(t)?'Devolución registrada':'Sin cobro'):Model.paid(t)?'Pagado':'Por cobrar')+'</span></div>';
 }
@@ -87,11 +90,11 @@ function deliveryCashDetail(t){
 }
 function refreshOrderAges(now=Date.now()){
   renderPendingOrders(now);
-  if(view!=='pedidos')return;
+  if(view!=='pedidos'&&view!=='mostrador')return;
   for(const node of main.querySelectorAll('[data-order-placed]')){
     const age=fulfillmentAge(Number(node.dataset.orderPlaced),now);
     if(node.textContent!==age.label)node.textContent=age.label;
-    node.closest('.orderTicket').classList.toggle('orderDelayed',age.late);
+    node.closest('.orderTicket,.counterCard').classList.toggle('orderDelayed',age.late);
   }
 }
 function orderRow(t,now,searching=false){
@@ -100,11 +103,12 @@ function orderRow(t,now,searching=false){
   const address=waiting?'<button type="button" class="secondary pendingAddress" data-add-address="'+t.id+'">Agregar dirección</button>':'';
   // Al buscar, un cambio de etapa no retira la fila. Evitar que dos toques
   // seguidos puedan marcar listo y entregado en el mismo lugar.
-  const quick=searching?null:stage==='active'?['ready',waiting?'Listo en cocina':'Listo','listo']:stage==='ready'&&!waiting?['delivered','Entregado','entregado']:null;
+  const mixed=stage==='active'&&Model.mixedPickup(t);
+  const quick=searching||mixed?null:stage==='active'?['ready',waiting?'Listo en cocina':'Listo','listo']:stage==='ready'&&!waiting?['delivered','Entregado','entregado']:null;
   const pay=isUnpaidOrder(t)?'<button class="secondary" data-quick-pay="'+t.id+'">Cobrar '+money(t.total)+'</button>':'';
   return '<div class="orderActionRow">'+orderButton(t,true,now)+'<div class="orderShortcuts">'+(quick
     ?'<button type="button" class="secondary quickOrder" data-quick-kind="'+quick[0]+'" data-quick-id="'+t.id+'" aria-label="Marcar folio '+folio(t)+' como '+quick[2]+'">'+quick[1]+'</button>'
-    :'')+address+pay+'</div></div>';
+    :mixed?'<button class="secondary" data-open-counter="'+t.id+'">Ver en mostrador</button>':'')+address+pay+'</div></div>';
 }
 let orderIndex=[];
 function indexOrders(all,today){
@@ -171,7 +175,7 @@ async function orders({keepScroll=false}={}){
     const query=$('#orderSearch')?.value||'';
     ordersRows=all;
     orderIndex=indexOrders(all,Model.businessDay(new Date()));
-    main.innerHTML=`<section class="history"><div class="orderHeading"><h1>Pedidos</h1>
+    main.innerHTML=`<section class="history"><div class="orderHeading"><div class="ordersTitle"><h1>Pedidos</h1>${Mostrador.shortcut()}</div>
       <div class="orderSearch"><input type="search" id="orderSearch" autocomplete="off" maxlength="100"
         placeholder="Folio, nombre, teléfono o colonia" aria-label="Buscar pedido por folio, nombre, teléfono o colonia" aria-controls="ordersBody">
         <button type="button" id="clearOrders" class="quiet" hidden>Limpiar</button></div></div>
@@ -208,12 +212,12 @@ async function quickOrder(button){
 }
 function orderItems(t){
   return t.items.map(p=>'<div class="row"><div><b>'+htmlText(p.name)+'</b><small>'+p.qty+' × '+money(p.price)
-    +(Model.isBulk(p.id)?' · '+p.grams+' g c/u':'')+'</small></div><b>'+money(p.qty*p.price)+'</b></div>').join('');
+    +(Model.isBulk(p.id)?' · '+p.grams+' g c/u':'')+(Model.inHand(p)?' · '+Model.inHand(p)+' en mano':'')+'</small></div><b>'+money(p.qty*p.price)+'</b></div>').join('');
 }
 function describeSnapshot(s){
   if(!s)return '—';
   return Model.orderStages[s.stage]+' · '+(s.method||(s.preferredMethod?s.preferredMethod+' previsto (sin cobro)':'Sin cobro'))+' · '+money(s.total)+' · '
-    +s.items.map(p=>p.qty+' × '+p.name+(Model.isBulk(p.id)?' ('+p.grams+' g c/u)':'')).join(', ')
+    +s.items.map(p=>p.qty+' × '+p.name+(Model.isBulk(p.id)?' ('+p.grams+' g c/u)':'')+(p.inHand?' ('+p.inHand+' en mano)':'')).join(', ')
     +(s.expectedCash!=null?' · Efectivo previsto '+money(s.expectedCash):'')
     +(s.delivery&&s.delivery.type==='delivery'&&s.delivery.fee?' · Envío a domicilio — '+(s.delivery.colonia||'Otra colonia')+': '+money(s.delivery.fee):'');
 }
@@ -224,7 +228,7 @@ function orderAudit(t){
   return '<details class="audit" '+(Model.stage(t)==='void'?'open':'')+'><summary>Bitácora · '+events.length+'</summary>'
     +previous+legacy+events.slice().reverse().map(e=>'<article><b>'+eventNames[e.kind]+'</b><small>'+htmlText(Receipts.dateTime({time:e.time}))+'</small>'
       +(e.reason?'<p><b>Motivo:</b> '+htmlText(e.reason)+'</p>':'')
-      +(['correct','void','delivery-cash','edit'].includes(e.kind)?'<p><b>Antes:</b> '+htmlText(describeSnapshot(e.before))+'</p><p><b>Después:</b> '+htmlText(describeSnapshot(e.after))+'</p>':'')
+      +(['correct','void','delivery-cash','edit','pickup-extras'].includes(e.kind)?'<p><b>Antes:</b> '+htmlText(describeSnapshot(e.before))+'</p><p><b>Después:</b> '+htmlText(describeSnapshot(e.after))+'</p>':'')
       +(e.kind==='pay'?'<p>'+htmlText(e.after.method)+' · '+money(e.after.total)+(e.after.paidDay?' · Fecha del cobro: '+htmlText(e.after.paidDay):'')+'</p>':'')
       +(e.kind==='payment-date'?'<p>Fecha anterior: '+htmlText(e.before.paidDay)+' · Fecha corregida: '+htmlText(e.after.paidDay)+'</p>':'')
       +'</article>').join('')+'</details>';
@@ -284,8 +288,9 @@ function orderDetail(t){
       +(canDispatch(t)?btn('delivery-address',missingAddress(t)?'Agregar dirección':'Editar dirección y teléfono',missingAddress(t)?'primary':'secondary'):'')
       +(canDispatch(t)&&t.reparto&&!t.deliveryPhone&&!t.withholdDeliveryPhone&&customerById(t.customerId)?.phone
           ?btn('send-contact','Compartir teléfono de la ficha'):'')
-      +(stage==='active'?btn('ready',missingAddress(t)?'Listo en cocina':'Marcar como listo',missingAddress(t)?'secondary':'primary'):stage==='ready'&&!missingAddress(t)?btn('delivered','Marcar como entregado','primary'):'')
-      +(stage==='active'&&Model.canDeliverPickup(t)?btn('pickup-delivered','Marcar entregado (mostrador)'):'')
+      +(view==='mostrador'?'':stage==='active'&&Model.mixedPickup(t)?'<button class="primary" data-open-counter="'+t.id+'">Ver preparación en mostrador</button>':
+        stage==='active'?btn('ready',missingAddress(t)?'Listo en cocina':'Marcar como listo',missingAddress(t)?'secondary':'primary'):stage==='ready'&&!missingAddress(t)?btn('delivered','Marcar como entregado','primary'):'')
+      +(view!=='mostrador'&&stage==='active'&&Model.canDeliverPickup(t)?btn('pickup-delivered','Marcar entregado (mostrador)'):'')
       +'<button class="secondary" data-comanda>Descargar comanda PDF</button>'
       +(!paid?btn('pay','Registrar cobro'):'')
       +(Model.canPlanDeliveryCash(t)?btn('delivery-cash',Model.deliveryCashPlan(t)?'Editar cambio para reparto':'Anotar cambio para reparto'):'')
@@ -382,7 +387,7 @@ function refreshOrderEdit(reset=false){
   if(edited){
     $('#editTotal').textContent=money(edited.total);
     const diff=edited.total-t.total;
-    const resetReady=edited.changed&&Model.stage(t)==='ready'?' Volverá a En preparación.':'';
+    const resetReady=edited.changed&&Model.stage(t)==='ready'&&(!Model.openPickup(t)||Model.mainsChanged(t.items,edited.items))?' Volverá a En preparación.':'';
     const cleared=Model.deliveryCashPlan(t)&&(edited.total>t.expectedCash||(action.method&&action.method!=='Efectivo'));
     $('#editPaymentHint').textContent=(Model.paid(t)
       ?(diff>0?'Diferencia por cobrar: '+money(diff)+'.':diff<0?'Diferencia por devolver: '+money(-diff)+'.':action.method!==t.method?'Corrige la forma en que recibiste el pago.':'')
@@ -467,15 +472,16 @@ function paymentDateDialog(t){
 function orderPayDialog(t,chosen){
   const today=Model.businessDay(new Date());
   const day=chosen??today;
-
-  modalView('orderpay','Registrar cobro','<p><b>Folio '+folio(t)+'</b>'+customerOrderName(t)+'</p>'+orderItems(t)+deliveryLine(t.delivery)
+  const counter=view==='mostrador',confirm='<button class="primary" id="finish" data-commit-order="pay">Confirmar cobro</button>';
+  const content='<p><b>Folio '+folio(t)+'</b>'+customerOrderName(t)+'</p>'+orderItems(t)+deliveryLine(t.delivery)
     +'<div class="sum"><span>Total</span><b>'+money(t.total)+'</b></div><h3>Forma de pago</h3><div class="methods">'
     +Model.methods.map(m=>'<button data-order-method="'+m+'" aria-pressed="'+(m===method)+'" class="method '+(m===method?'active':'')+'">'+m+'</button>').join('')+'</div>'
     +(method==='Efectivo'?cashControls(!requiresActualCash(t)):'')
     +(requiresActualCash(t)?'<p class="hint">Confirma cuánto recibiste de verdad o toca Exacto. El monto previsto no se registra como recibido.</p>':'')
     +'<details class="audit" '+(day!==today?'open':'')+'><summary>¿Se pagó otro día?</summary>'+
-    paymentDayInput(t,day)+'<p class="hint" id="paymentDateHint"></p></details>'
-    +'<button class="primary" id="finish" data-commit-order="pay">Confirmar cobro</button>');
+    paymentDayInput(t,day)+'<p class="hint" id="paymentDateHint"></p></details>';
+  modalView('orderpay','Registrar cobro',counter?'<div class="counterPayment">'+content+'</div>':content+confirm,
+    counter?'<p id="counterChange" role="status"></p>'+confirm:'');
   refreshOrderPayment();
 }
 function refreshOrderPayment(){
@@ -484,9 +490,13 @@ function refreshOrderPayment(){
   const today=Model.businessDay(new Date()),day=$('#orderPaidDay')?.value;
   const validDay=Model.allowedPaymentDay(openedOrder,day,today);
   $('#finish').disabled=!cash.valid||waiting||!validDay;
+  if(view==='mostrador')$('#finish').textContent=method==='Efectivo'&&cash.received===openedOrder.total?
+    'Efectivo exacto · '+money(openedOrder.total):'Cobrar '+money(openedOrder.total)+' · '+method;
   $('#paymentDateHint').textContent=validDay?(day===today?'El cobro cuenta para hoy.':'El cobro contará para '+day+', no para hoy.')
     :'Elige una fecha válida entre el día del pedido y hoy.';
   refreshCashPreview(cash);
+  if($('#counterChange'))$('#counterChange').textContent='#'+openedOrder.id+' · '+
+    (method==='Efectivo'?$('#change').textContent:money(openedOrder.total));
   if(waiting)refreshCashWaiting();
 }
 async function commitOrderChange(t,action){
@@ -539,7 +549,16 @@ async function updateOrder(kind){
           !ordersRows.some(row=>row.id!==updated.id&&missingAddress(row)))ordersFilter=updated.stage;
       await orders({keepScroll:kind==='delivery-address'});
     }
-    if(lastCheckout?.saved.id===updated.id&&view==='caja')catalog();
+    if(view==='caja'&&(lastCheckout?.saved.id===updated.id||Model.openPickup(t)))catalog();
+    if(view==='mostrador'){
+      Mostrador.render();
+      if(['pay','void','edit'].includes(kind)){
+        modal.close();dialog='';
+        const change=kind==='pay'&&updated.change?' · Cambio '+money(updated.change):'';
+        notice('Folio #'+t.id+(kind==='pay'?' pagado':kind==='edit'?' actualizado':' anulado')+change,true);
+        return;
+      }
+    }
     if(kind==='delivery-address'){
       modal.close();dialog='';
       notice('Folio '+folio(updated)+(missingAddress(updated)?' · Sigue pendiente la dirección.':updated.stage==='ready'?' · Listo para recoger.':' · Entrega actualizada.'),true);

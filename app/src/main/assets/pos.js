@@ -31,6 +31,7 @@ modal.addEventListener('close',()=>{if(!modal.open)dialog='';});
 function switchView(label){
   view=label;
   document.body.classList.toggle('catalogScreen',label==='caja');
+  document.body.classList.toggle('counterScreen',label==='mostrador');
   for(const [sel,value] of [['#navCaja','caja'],['#navHist','historial'],['#navOrders','pedidos'],['#navCustomers','clientes']]){
     const btn=$(sel);
     if(label===value)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
@@ -174,6 +175,12 @@ async function deliverLastPickup(){
     notice(e.message||'No se pudo marcar entregado. Revisa el pedido.');
   }finally{saving=false;if(button)button.disabled=false;}
 }
+main.addEventListener('error',e=>{
+  if(e.target.matches?.('.product img')){
+    e.target.closest('.product').classList.add('noimg');
+    e.target.remove();
+  }
+},true);
 let stockRenderDay=null;
 function catalog(){
   stockRenderDay=Model.businessDay(new Date());
@@ -183,11 +190,12 @@ function catalog(){
   if(group===2)cards.push({id:'granelt',name:'Tortillas a granel',image:'granelt',priceNote:money(Model.tortillaRate())+' el kilo'});
   main.innerHTML=`<div class="catalogContent"><div class="layout"><section>
     <div class="catalogHead"><div><div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1></div>
+      ${Mostrador.shortcut()}
       <button class="secondary recentButton" type="button" data-recent>Últimos folios</button>
       <button class="quiet" data-price-settings>Ajuste de precios</button>${shiftButton(stockRenderDay)}</div>
     ${parkedPanel()}${checkoutFeedback()}<div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid${group===2?' compactSides':''}">${cards.map(p=>{
     const q=cardQuantity(p.id), out=Stock.isOut(p.id);
-    return `<button class="product${p.image?'':' noimg'}" data-product="${p.id}" ${out?'disabled':''}>${p.image?`<img alt="" src="img/${p.image}.webp" onerror="this.closest('.product').classList.add('noimg');this.remove()">`:''}${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${htmlText(p.name)}</strong>${out?'<small class="stockBadge">Agotado por hoy</small>':''}<span class="price">${p.price?money(p.price):(p.priceNote||'')}</span></span></button>`;
+    return `<button class="product${p.image?'':' noimg'}" data-product="${p.id}" ${out?'disabled':''}>${p.image?`<img alt="" src="img/${p.image}.webp">`:''}${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${htmlText(p.name)}</strong>${out?'<small class="stockBadge">Agotado por hoy</small>':''}<span class="price">${p.price?money(p.price):(p.priceNote||'')}</span></span></button>`;
   }).join('')}</div></section><aside class="bag"><div id="bag">${bag()}</div></aside></div></div><div class="mobileCheckout"><div class="mobileFeedback"></div><button class="mobileBag" data-pay><span id="mobileCount"></span><span id="mobileTotal"></span></button>${fastDeliveryButton()}</div>`;
   refreshMobileBag();
 }
@@ -765,6 +773,7 @@ document.addEventListener('click',e=>{
   const d=b.dataset;
   if(d.pickCustomer!==undefined||d.saveCustomerCheckout!==undefined)rememberCheckoutOptions();
   if(handlePriceSettings(b)||handleCashClose(b)||handleInventory(b)||handleStock(b)||handleBackup(b)||handleCustomerClick(b))return;
+  if(Mostrador.click(b))return;
   if(b.id==='navCaja')catalog();
   else if(b.id==='navOrders')orders();
   else if(b.id==='navHist'){historyTab='cut';selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}

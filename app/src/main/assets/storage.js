@@ -171,11 +171,13 @@ const Storage = (() => {
     return orderLocks(t,daily,legacy);
   }
   function updateOrder(id,revision,action) {
-    return run(pilotStores(action.kind==='edit'?['ventas','caja']:['ventas']),'readwrite',(tx,done)=>{
+    const extras=action.kind==='pickup-extras',editing=extras||action.kind==='edit';
+    return run(pilotStores(editing?['ventas','caja']:['ventas']),'readwrite',(tx,done)=>{
       const store=tx.objectStore('ventas'), query=store.get(id);
-      const editing=action.kind==='edit', box=editing?tx.objectStore('caja'):null;
+      const box=editing?tx.objectStore('caja'):null;
       const daily=box?.get('cashDaily'),oldCuts=box?.get('cashCloses'),rules=box?.get('inventoryRules'),stock=box?.get('stockDay');
-      (stock||query).onsuccess=()=>{
+      const inventory=extras?box.get('inventoryDaily'):null;
+      (inventory||stock||query).onsuccess=()=>{
         try{
           if(!query.result||(query.result.audit||[]).length!==revision)throw new Error('Este pedido cambió. Ciérralo y vuelve a abrirlo.');
           const before=query.result,now=new Date();
@@ -185,10 +187,16 @@ const Storage = (() => {
           if(enroll&&(!realReparto()||!Pilot.prepareNew()))throw new Error('Comprueba la vinculación de reparto.');
           const updated=Model.transition(before,action,now);
           if(enroll)updated.reparto=true;
+          function save(){
+            store.put(updated);
+            stagePilot(tx,updated,enroll);
+            done({updated});
+          }
           if(editing){
-            const {changed}=Model.orderEditChanges(before,action);
+            const changed=updated.items.length!==before.items.length||updated.items.some((p,i)=>
+              p.id!==before.items[i].id||p.qty!==before.items[i].qty||p.price!==before.items[i].price);
             const locks=orderLocks(before,daily.result,oldCuts.result);
-            if(locks.payment)throw new Error('Este cobro ya está en un corte guardado y no se puede editar.');
+            if(locks.payment&&(!extras||changed))throw new Error('Este cobro ya está en un corte guardado y no se puede editar.');
             if(changed&&locks.products)throw new Error('Las cantidades ya están en un corte guardado y no se pueden editar.');
             if(changed){
               const previous=new Map(),current=new Map();
@@ -203,11 +211,24 @@ const Storage = (() => {
                 &&!historical.some(r=>r.from===Stock.productId(p.id)));
               const added=DailyInventory.rulesFor(newPresentations,configured);
               if(added.length)updated.includedRules=[...historical,...added];
+              // El folio ya descuenta la cantidad original. Comprobar solo
+              // el consumo adicional y guardar en la misma transacción.
+              if(extras&&DailyInventory.stateFor(inventory.result??[],before.day)){
+                const previousUse=DailyInventory.usage(before.items,before.includedRules);
+                const newUse=DailyInventory.usage(updated.items,updated.includedRules);
+                const dayOrders=store.index('fecha').getAll(before.day);
+                dayOrders.onsuccess=()=>{
+                  const rows=DailyInventory.rows(inventory.result,dayOrders.result,before.day);
+                  const low=rows.find(r=>r.expected!==null&&
+                    (newUse.get(r.id)||0)-(previousUse.get(r.id)||0)>Math.max(0,r.expected));
+                  if(low){done({error:'Revisa las existencias de '+DailyInventory.byId.get(low.id).name+'.'});return;}
+                  save();
+                };
+                return;
+              }
             }
           }
-          store.put(updated);
-          stagePilot(tx,updated,enroll);
-          done({updated});
+          save();
         }catch(e){done({error:e.message});}
       };
     }).then(({updated,error})=>{if(error)throw new Error(error);return updated;});

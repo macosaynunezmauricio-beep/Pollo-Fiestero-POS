@@ -11,6 +11,17 @@ Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funci
 
 El borrador y los recibos se guardan en el dispositivo. Cobrar guarda la venta y retira el borrador en una sola transacción. Desinstalar la aplicación o borrar sus datos puede eliminar el historial.
 
+## Mostrador en hora pico · 1.4.29
+
+Desde **Caja** o **Pedidos**, toca **Mostrador** para ver todos los pedidos de mostrador abiertos, incluso los pagados. Los domicilios siguen en **Pedidos**. Un borrador en pausa todavía no tiene folio.
+
+1. Captura la orden y toca **Guardar sin cobrar** o cóbrala. Canta el folio a cocina.
+2. Toca su tarjeta. Para un complemento ya registrado, usa **Extras en mano** y ajusta el contador. Para sumar otro, toca el producto de la lista inferior. Revisa el total y guarda. Una marca en mano no agrega un segundo cobro. Si el folio ya se pagó, un cambio de importe requiere **Modificar pedido**.
+3. Marca la salida de cocina. Los mixtos separan pollo y poc chuc. Toca de nuevo una marca si te equivocaste. El cobro se puede registrar antes de que salga la comida.
+4. En el tablero, **Entregar** se habilita cuando el folio está pagado y completo. Durante 15 segundos, **Deshacer entrega** recupera la última tarjeta y deja el pago intacto. La bitácora conserva ambos movimientos.
+
+Para ensayar sin instalar ni conectar el reparto, ejecuta `python3 tools/probar_mostrador.py /tmp/Mostrador.html` y abre el archivo en Chrome. La prueba usa los archivos de la rama y seis ventas ficticias en una base local separada. **Reiniciar prueba** restablece únicamente ese ensayo.
+
 ## Gráfica, Excel y recibos
 
 En **Historial**, la gráfica muestra ingresos en pesos. La semana va de lunes a domingo, el mes muestra días y el año muestra meses. Usa las flechas para comparar periodos y toca la línea o abre el desglose para leer el importe exacto. Un día transcurrido sin ventas vale cero. Los días futuros quedan pendientes.

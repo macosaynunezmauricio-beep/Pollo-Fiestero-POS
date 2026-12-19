@@ -121,8 +121,61 @@ const Model = (() => {
   const stage=s=>s.stage||'legacy';
   const paid=s=>methods.includes(s.method);
   const kitchenNote=value=>typeof value==='string'?value.trim().slice(0,180):'';
-  const canDeliverPickup=s=>paid(s)&&['active','ready'].includes(stage(s))&&
-    (!s.delivery||s.delivery.type==='pickup');
+  const isPickup=s=>!s.delivery||s.delivery.type==='pickup';
+  const openPickup=s=>isPickup(s)&&['active','ready'].includes(stage(s));
+  const mixedPickup=s=>isPickup(s)&&s.items.some(p=>p.group===0)&&s.items.some(p=>p.group===1);
+  const mainLines=items=>items.filter(p=>p.group!==2).map(p=>[p.id,p.qty]);
+  const mainsChanged=(a,b)=>JSON.stringify(mainLines(a))!==JSON.stringify(mainLines(b));
+  // El atajo existente de Caja sirve cuando todo se entrega junto. Una
+  // salida parcial explícita lo bloquea hasta completar la otra parrilla.
+  const canDeliverPickup=s=>paid(s)&&openPickup(s)&&!s.readyPart;
+  const inHand=p=>p.group===2&&Number.isSafeInteger(p.inHand)&&p.inHand>0?Math.min(p.inHand,p.qty):0;
+  function withQuantity(p,qty,held=inHand(p)){
+    const line={...p,qty};
+    if(held>0)line.inHand=Math.min(qty,held);
+    else delete line.inHand;
+    return line;
+  }
+  function kitchenChange(s,{part,done}){
+    const mixed=mixedPickup(s);
+    if(!openPickup(s)||typeof done!=='boolean'||!(mixed?['chicken','poc']:['all']).includes(part))
+      throw new Error('Revisa los productos del folio.');
+    const complete=stage(s)==='ready';
+    if(done===(complete||s.readyPart===part))throw new Error('La preparación ya cambió.');
+    const next={...s,stage:'active'};
+    delete next.readyPart;
+    if(done&&(!mixed||s.readyPart))next.stage='ready';
+    else if(mixed){
+      if(done)next.readyPart=part;
+      else if(complete)next.readyPart=part==='chicken'?'poc':'chicken';
+    }
+    return next;
+  }
+  // Una marca de entrega nunca agrega un producto por sí misma. Las líneas
+  // existentes conservan su precio. Los extras nuevos usan el catálogo actual.
+  function pickupExtras(s,changes){
+    if(!openPickup(s)||!Array.isArray(changes)||changes.length<1||changes.length>150)
+      throw new Error('Revisa los extras del folio.');
+    const items=s.items.slice(),seen=new Set();
+    for(const {id,qty,held} of changes){
+      const i=s.items.findIndex(p=>p.id===id);
+      const p=i<0?products.find(x=>x.id===id):s.items[i];
+      if(!p||p.group!==2||seen.has(id)||!Number.isSafeInteger(qty)||qty<0||qty>999||
+          !Number.isSafeInteger(held)||held<0||held>qty||i<0&&!qty)
+        throw new Error('Revisa las cantidades de los extras.');
+      seen.add(id);
+      if(paid(s)&&(i<0||qty!==p.qty))throw new Error('Para ajustar un cobro usa Modificar pedido.');
+      if(i<0)items.push(withQuantity(p,qty,held));
+      else items[i]=withQuantity(p,qty,held);
+    }
+    const kept=items.filter(p=>p.qty);
+    if(!kept.length||kept.length>150)throw new Error('El folio debe conservar entre 1 y 150 productos.');
+    if(kept.length===s.items.length&&kept.every((p,i)=>p.id===s.items[i].id&&p.qty===s.items[i].qty&&inHand(p)===inHand(s.items[i])))
+      throw new Error('No hay cambios para guardar.');
+    const amount=totalSale(kept,s.delivery);
+    if(!Number.isSafeInteger(amount)||paid(s)&&amount!==s.total)throw new Error('Revisa el importe.');
+    return {items:kept,total:amount};
+  }
   const saleDay=s=>s.paidDay||s.day;
   function allowedPaymentDay(t,value,today){
     if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<t.day||value>today)return false;
@@ -155,7 +208,7 @@ const Model = (() => {
       const product=index!=null?(Number.isSafeInteger(index)?s.items[index]:null):editProduct(id);
       if(!product||used.has(key))throw new Error('Revisa los productos del pedido.');
       used.add(key);
-      return {...product,qty};
+      return withQuantity(product,qty);
     }).filter(p=>p.qty>0);
   }
   function orderEditChanges(s,action){
@@ -168,7 +221,8 @@ const Model = (() => {
   function snapshot(s){
     return {stage:stage(s),method:s.method||null,total:s.total,received:s.received??null,
       change:s.change??null,paidDay:paid(s)?saleDay(s):null,preferredMethod:s.preferredMethod??null,expectedCash:s.expectedCash??null,delivery:s.delivery?{...s.delivery}:null,
-      items:s.items.map(p=>({id:p.id,name:p.name,qty:p.qty,price:p.price,grams:p.grams}))};
+      ...(s.readyPart?{readyPart:s.readyPart}:{}),
+      items:s.items.map(p=>({id:p.id,name:p.name,qty:p.qty,price:p.price,grams:p.grams,...(inHand(p)?{inHand:inHand(p)}:{})}))};
   }
   function withEvent(next,previous,kind,now,reason=''){
     const event={kind,time:now.toISOString(),reason,before:previous?snapshot(previous):null,after:snapshot(next)};
@@ -185,7 +239,19 @@ const Model = (() => {
     const {kind}=action;
     const reason=String(action.reason||'').trim();
     const next={...s};
-    if(kind==='ready'&&stage(s)==='active')next.stage='ready';
+    if(kind==='pickup-prep'){
+      const prepared=kitchenChange(s,action);
+      const name=action.part==='chicken'?'Pollo':action.part==='poc'?'Poc chuc':'Pedido';
+      return withEvent(prepared,s,kind,now,name+(action.done?' listo':' de nuevo en cocina'));
+    }
+    if(kind==='pickup-extras')return withEvent({...s,...pickupExtras(s,action.changes)},s,kind,now,'Extras de mostrador');
+    if(kind==='pickup-reopen'&&stage(s)==='delivered'&&paid(s)&&isPickup(s)){
+      const last=s.audit?.[s.audit.length-1];
+      if(last?.kind!=='delivered'||last.before?.stage!=='ready'||last.reason!=='Entrega en mostrador'||
+          now-Date.parse(last.time)>30000||now<Date.parse(last.time))throw new Error('Ya no se puede deshacer esta entrega.');
+      return withEvent({...s,stage:'ready'},s,kind,now,'Entrega marcada por error');
+    }
+    if(kind==='ready'&&stage(s)==='active'&&!s.readyPart)next.stage='ready';
     else if(kind==='delivered'&&stage(s)==='ready'){
       if(s.reparto&&s.delivery?.type==='delivery'&&!hasAddress(s.delivery))
         throw new Error('Falta la dirección de entrega.');
@@ -238,7 +304,13 @@ const Model = (() => {
       if(!edited.changed&&selected===(paid(s)?s.method:s.preferredMethod??null))
         throw new Error('No hay cambios para guardar.');
       next.items=edited.items;next.total=edited.total;
-      if(edited.changed&&stage(s)==='ready')next.stage='active';
+      if(edited.changed){
+        const preserve=isPickup(s)&&!mainsChanged(s.items,next.items);
+        if(!preserve){
+          if(stage(s)==='ready')next.stage='active';
+          delete next.readyPart;
+        }
+      }
       if(paid(s)){
         if(!selected)throw new Error('Indica cómo se pagó este folio.');
         if(saleDay(s)!==businessDay(now))throw new Error('Este cobro pertenece a otro día.');
@@ -259,7 +331,8 @@ const Model = (() => {
       if(!Array.isArray(action.quantities)||action.quantities.length!==s.items.length||
         action.quantities.some((q,i)=>!Number.isSafeInteger(q)||q<0||q>s.items[i].qty))
         throw new Error('Revisa las cantidades.');
-      next.items=s.items.map((p,i)=>({...p,qty:action.quantities[i]})).filter(p=>p.qty);
+      next.items=s.items.map((p,i)=>withQuantity(p,action.quantities[i])).filter(p=>p.qty);
+      delete next.readyPart;
       // La corrección solo toca productos: el envío se conserva y el total
       // se recompone como productos + envío.
       next.total=totalSale(next.items,next.delivery);
@@ -347,6 +420,7 @@ const Model = (() => {
   function lastEventDay(t,kinds) {
     const events=Array.isArray(t?.audit)?t.audit:[];
     for(let i=events.length-1;i>=0;i--){
+      if(events[i].kind==='pickup-reopen'&&kinds.includes('delivered'))return null;
       if(kinds.includes(events[i].kind)){
         const day=localDay(events[i].time);
         if(day)return day;
@@ -372,6 +446,6 @@ const Model = (() => {
     }
     return {charged:charged.reverse(),placed:placed.reverse(),other:other.reverse(),lateRecords:lateRecords.reverse()};
   }
-  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,hasAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
+  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,hasAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,openPickup,mixedPickup,mainsChanged,inHand,pickupExtras,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

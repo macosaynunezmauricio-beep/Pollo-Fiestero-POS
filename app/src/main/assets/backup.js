@@ -8,7 +8,8 @@ const Backup=(()=>{
   const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
   const id=(s)=>str(s,120)&&/^[a-zA-Z0-9_-]+$/.test(s);
   const product=p=>obj(p)&&id(p.id)&&str(p.name,200)&&!/[<>]/.test(p.name)&&
-    [0,1,2].includes(p.group)&&number(p.price)&&number(p.qty,1)&&number(p.grams)&&number(p.quarters);
+    [0,1,2].includes(p.group)&&number(p.price)&&number(p.qty,1)&&number(p.grams)&&number(p.quarters)&&
+    (p.inHand===undefined||p.group===2&&number(p.inHand,1)&&p.inHand<=p.qty);
   const items=x=>Array.isArray(x)&&x.length<=3000&&x.every(product);
   function unique(rows,key,optional=false){
     const seen=new Set();
@@ -41,6 +42,8 @@ const Backup=(()=>{
       !data.ventas.every(s=>obj(s)&&number(s.id,1)&&(s.orderId==null||id(s.orderId))&&
         items(s.items)&&(s.includedRules===undefined||typeof DailyInventory!=='undefined'&&DailyInventory.validRules(s.includedRules))&&number(s.total)&&str(s.day,10)&&/^\d{4}-\d\d-\d\d$/.test(s.day)&&
         str(s.time,40)&&Number.isFinite(Date.parse(s.time))&&
+        (s.readyPart===undefined||['chicken','poc'].includes(s.readyPart)&&
+          s.delivery?.type!=='delivery'&&s.items.some(p=>p.group===0)&&s.items.some(p=>p.group===1))&&
         (s.audit==null||Array.isArray(s.audit)))||
       !data.clientes.every(c=>obj(c)&&number(c.id,1)&&str(c.name,300)&&
         typeof c.phone==='string'&&/^\d{10}$/.test(c.phone))||

@@ -145,10 +145,18 @@ const DailyInventory = ((model) => {
     const used=new Map();
     for(const order of orders){
       if(order.day!==day||model.stage(order)==='void')continue;
+      // Lo que el cliente ya tomó se vende una sola vez y dejó el mostrador.
+      const held=new Map();
+      for(const p of order.items??[]){
+        const n=model.inHand(p);
+        if(!n)continue;
+        const [id,amount]=lineQty({...p,qty:n})||[];
+        if(id)held.set(id,(held.get(id)||0)+amount);
+      }
       for(const [id,amount] of usage(order.items??[],order.includedRules)){
         const row=used.get(id)??{recorded:0,pending:0,folios:new Set()};
         row.recorded+=amount;
-        if(['active','ready'].includes(model.stage(order)))row.pending+=amount;
+        if(['active','ready'].includes(model.stage(order)))row.pending+=amount-(held.get(id)||0);
         if(Number.isSafeInteger(order.id)&&order.id>0)row.folios.add(order.id);
         used.set(id,row);
       }
