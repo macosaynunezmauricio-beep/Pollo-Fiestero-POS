@@ -390,7 +390,8 @@ with TemporaryDirectory() as out:
     page.click('[data-part="all"]')
     page.wait("document.querySelector('[data-counter-action=give]')?.disabled===false")
     page.click('[data-counter-action="give"]')
-    page.wait("document.querySelector('[data-counter-action=undo]')")
+    # DevTools devuelve los nodos DOM como {} al pedir valores por copia.
+    page.wait("lastCheckout?.saved?.stage==='delivered' && !!document.querySelector('[data-counter-action=undo]')")
     page.click('[data-counter-action="undo"]')
     page.wait("lastCheckout.saved.stage==='ready' && lastCheckout.saved.total===2850")
     print('APK: Mostrador conserva el pago al corregir la entrega.')
