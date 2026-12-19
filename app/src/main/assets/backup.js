@@ -19,6 +19,23 @@ const Backup=(()=>{
       seen.add(val);return true;
     });
   }
+  function validPaused(rows,data){
+    if(!Array.isArray(rows)||rows.length>2)return false;
+    const ids=new Set(data.ventas.map(v=>v.orderId));
+    if(data.orden)ids.add(data.orden.id);
+    for(const row of rows){
+      if(!obj(row)||!number(row.at,1)||row.at>8640000000000000)return false;
+      const d=row.draft;
+      if(!obj(d)||!id(d.id)||ids.has(d.id)||!items(d.items)||!d.items.length||
+         d.deliveryPhoneDraft!==undefined||d.reparto!==undefined||
+         (d.customerId!=null&&!number(d.customerId,1))||
+         (d.kitchenNote!=null&&!str(d.kitchenNote,180))||
+         (d.delivery!=null&&(!obj(d.delivery)||!['pickup','delivery'].includes(d.delivery.type)||
+          !number(d.delivery.fee)||d.delivery.colonia!=null&&!str(d.delivery.colonia))))return false;
+      ids.add(d.id);
+    }
+    return true;
+  }
   function validate(data) {
     if(!obj(data)||!Array.isArray(data.ventas)||!Array.isArray(data.clientes)||
       !data.ventas.every(s=>obj(s)&&number(s.id,1)&&(s.orderId==null||id(s.orderId))&&
@@ -32,7 +49,8 @@ const Backup=(()=>{
       !(data.orden===null||obj(data.orden)&&id(data.orden.id)&&items(data.orden.items)))
       throw new Error('El respaldo no contiene datos válidos de esta caja.');
     if(data.settings!==undefined&&(!obj(data.settings)||
-      Object.keys(data.settings).some(key=>!['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','productCatalog'].includes(key))||
+      Object.keys(data.settings).some(key=>!['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','productCatalog'].includes(key))||
+      (Object.prototype.hasOwnProperty.call(data.settings,'pausedDrafts')&&!validPaused(data.settings.pausedDrafts,data))||
       (Object.prototype.hasOwnProperty.call(data.settings,'productCatalog')&&
         !(typeof Model==='undefined'?require('./model.js'):Model).validCatalog(data.settings.productCatalog))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashCloses')&&
@@ -95,7 +113,7 @@ function backupDialog(){
   pendingBackup=null;
   backupFile=null;
   modalView('backup','Respaldo de la caja',
-    '<p>Copia cifrada de ventas, pedidos, bitácora, clientes, cortes, disponibilidad, colonias locales y la orden abierta. No se envía a la nube.</p>'+
+    '<p>Copia cifrada de ventas, pedidos, bitácora, clientes, cortes, disponibilidad, colonias locales, la orden abierta y las órdenes en pausa. No se envía a la nube.</p>'+
     '<p class="hint">Guárdala fuera de la app. Sin la contraseña no se puede recuperar. Para proteger tus ventas, solo se restaura en una caja vacía.</p>'+
     '<div class="fileActions"><button class="primary" data-backup-action="create">Crear respaldo</button>'+
     '<button class="secondary" data-backup-action="choose">Restaurar respaldo</button></div>'+
@@ -140,11 +158,13 @@ function handleBackup(button){
   else if(action==='read')withBackup(button,async()=>{
     if(!backupFile)throw new Error('Vuelve a seleccionar el archivo.');
     pendingBackup=await Backup.decrypt(backupFile,$('#backupPassword').value);
-    const {ventas,clientes,orden}=pendingBackup.data;
+    const {ventas,clientes,orden,settings}=pendingBackup.data;
+    const pausedCount=settings?.pausedDrafts?.length||0;
     modalView('backupConfirm','Confirmar restauración',
       '<p>Respaldo del '+htmlText(fmtDate(new Date(pendingBackup.createdAt),{dateStyle:'medium',timeStyle:'short'}))+'.</p>'+
       '<p><b>'+ventas.length+'</b> ventas o pedidos, <b>'+clientes.length+'</b> clientes'+(orden?.items.length?' y un borrador.':'.')+'</p>'+
-      '<p class="hint">Solo se puede restaurar si esta caja no tiene ventas, clientes ni una orden abierta. Los folios y la bitácora se conservan.</p>'+
+      (pausedCount?'<p>En pausa · '+pausedCount+'</p>':'')+
+      '<p class="hint">Solo se puede restaurar si esta caja no tiene ventas, clientes ni una orden abierta o en pausa. Los folios y la bitácora se conservan.</p>'+
       '<button class="primary" data-backup-action="restore">Restaurar en esta caja</button>');
   });
   else if(action==='restore')withBackup(button,async()=>{
@@ -155,6 +175,7 @@ function handleBackup(button){
     if(result.occupied)throw new Error('Esta caja ya tiene datos o ajustes de operación. No se cambió nada. Usa una instalación vacía.');
     pendingBackup=null;backupFile=null;lastCheckout=null;
     order=copy.orden||newOrder();
+    pausedDrafts=copy.settings?.pausedDrafts||[];lastAddition=null;
     setPendingOrders(copy.ventas);
     await loadProductCatalog();
     await Promise.all([loadCustomers(),loadCashCloses(),Stock.load(),Zones.load()]);

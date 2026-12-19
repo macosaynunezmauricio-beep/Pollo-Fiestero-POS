@@ -65,10 +65,10 @@ function fulfillmentAge(placed,now){
 function orderSummary(t){
   return t.items.map(p=>p.qty+' × '+htmlText(p.name)+(Model.isBulk(p.id)?' ('+p.grams+' g)':'')).join(' · ');
 }
-function orderButton(t,showAge=false,now=Date.now()){
+function orderButton(t,showAge=false,now=Date.now(),attribute='data-ticket'){
   const placed=showAge&&fulfillable(t)?Date.parse(t.time):NaN;
   const age=Number.isFinite(placed)?fulfillmentAge(placed,now):null;
-  return '<button class="ticket orderTicket'+(age?.late?' orderDelayed':'')+'" data-ticket="'+t.id+'"><span><b>Folio '+folio(t)
+  return '<button class="ticket orderTicket'+(age?.late?' orderDelayed':'')+'" '+attribute+'="'+t.id+'"><span><b>Folio '+folio(t)
     +'</b><small>'+t.day+' · '+clock(t.time)+'</small>'
     +(age?'<small class="orderAge" data-order-placed="'+placed+'">'+age.label+'</small>':'')
     +customerOrderName(t)+(showAge?'<small class="orderBrief">'+(t.delivery?.type==='delivery'?'Domicilio'+(t.delivery.colonia?' · '+htmlText(t.delivery.colonia):''):'Mostrador')+' · '+orderSummary(t)+'</small>':'')

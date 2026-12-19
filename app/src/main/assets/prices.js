@@ -30,7 +30,7 @@ function newExtraDialog(){
     '<button class="secondary" data-price-return>Volver a los precios</button></div>');
 }
 async function commitPricing(button,extra=false){
-  if(saving||order.items.length)return;
+  if(saving||order.items.length||pausedDrafts.length)return;
   const updates=Object.fromEntries([...body.querySelectorAll('[data-adjust-price]')]
     .map(i=>[i.dataset.adjustPrice,cents(i.value)])
     .filter(([id,value])=>pricingRows().find(p=>p.id===id)?.price!==value));
@@ -49,7 +49,8 @@ async function commitPricing(button,extra=false){
 function handlePriceSettings(b){
   const d=b.dataset;
   if(d.priceSettings!==undefined){
-    if(order.items.length)notice('Termina el pedido en curso antes de ajustar precios.');
+    if(pausedDrafts.length)notice('Termina los pedidos en pausa antes de ajustar precios.');
+    else if(order.items.length)notice('Termina el pedido en curso antes de ajustar precios.');
     else{pricingGroup=group;pricingDialog();}
   }else if(d.priceGroup!==undefined){
     const next=Number(d.priceGroup);

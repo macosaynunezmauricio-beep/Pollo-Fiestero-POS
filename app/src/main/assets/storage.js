@@ -44,6 +44,41 @@ const Storage = (() => {
   function saveDraft(order) {
     return run(['caja'],'readwrite',tx=>tx.objectStore('caja').put(order,'orden'));
   }
+  // El borrador activo y la bandeja se intercambian en una sola transacción.
+  // No se toca ventas, existencias ni la cola de envíos al interrumpir la captura.
+  function switchDraft(current,requestedId,empty){
+    return run(['caja'],'readwrite',(tx,done)=>{
+      const box=tx.objectStore('caja');
+      const saved=box.get('orden'),list=box.get('pausedDrafts');
+      list.onsuccess=()=>{
+        const paused=list.result||[];
+        const index=paused.findIndex(p=>p.draft.id===requestedId);
+        if((saved.result&&saved.result.id!==current.id)||
+           paused.some(p=>p.draft.id===current.id)||
+           (requestedId?index<0:(!current.items.length||paused.length>=2))){
+          tx.abort();return;
+        }
+        const next=requestedId?paused.splice(index,1)[0].draft:empty;
+        if(current.items.length)paused.splice(index<0?paused.length:index,0,{at:Date.now(),draft:current});
+        if(paused.length)box.put(paused,'pausedDrafts');
+        else box.delete('pausedDrafts');
+        box.put(next,'orden');
+        done({next,paused});
+      };
+    });
+  }
+  // Leer solo los cinco últimos folios por orden de registro.
+  function recentOrders(){
+    return run(['ventas'],'readonly',(tx,done)=>{
+      const result=[],read=tx.objectStore('ventas').openCursor(null,'prev');
+      read.onsuccess=()=>{
+        const cursor=read.result;
+        if(cursor)result.push(cursor.value);
+        if(cursor&&result.length<5)cursor.continue();
+        else done(result);
+      };
+    });
+  }
   function pilotStores(names){return pilotOnly()?[...names,'repartoPendiente']:realReparto()&&!names.includes('caja')?[...names,'caja']:names;}
   function stagePilot(tx,sale,fresh=false){
     if(realReparto()){
@@ -227,7 +262,7 @@ const Storage = (() => {
   function deleteCustomer(id) {
     return run(['clientes'],'readwrite',tx=>tx.objectStore('clientes').delete(id));
   }
-  const settingsKeys=['cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules',Model.catalogKey];
+  const settingsKeys=['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules',Model.catalogKey];
   function getSetting(key) {
     if(!settingsKeys.includes(key))return Promise.reject(new Error('Ajuste desconocido.'));
     return run(['caja'],'readonly',(tx,done)=>{
@@ -263,6 +298,13 @@ const Storage = (() => {
       };
     }).then(({error,next})=>{if(error)throw error;return next;});
   }
+  function stripDraftContact(draft){
+    if(!draft)return;
+    // Al restaurar en otro dispositivo, no sustituir un número manual o borrado
+    // con el de la ficha sin que la cajera vuelva a autorizarlo.
+    if(draft.deliveryPhoneDraft!=null)draft.shareDeliveryPhone=false;
+    delete draft.deliveryPhoneDraft;
+  }
   function backup() {
     return run(['ventas','clientes','caja'],'readonly',(tx,done)=>{
       const out={ventas:[],clientes:[],orden:null,settings:{}},box=tx.objectStore('caja');
@@ -274,12 +316,16 @@ const Storage = (() => {
       for(const [key,q] of requests)q.onsuccess=()=>{
         // Una copia restaurada no hereda permisos ni el contacto de una entrega.
         if(key==='ventas')for(const sale of q.result){delete sale.deliveryPhone;delete sale.reparto;}
-        if(key==='orden'&&q.result)delete q.result.deliveryPhoneDraft;
+        if(key==='orden')stripDraftContact(q.result);
         out[key]=q.result??null;done(out);
       };
       for(const key of settingsKeys){
         const q=box.get(key);
-        q.onsuccess=()=>{if(q.result!==undefined)out.settings[key]=q.result;done(out);};
+        q.onsuccess=()=>{
+          if(key==='pausedDrafts')for(const row of q.result||[])stripDraftContact(row.draft);
+          if(q.result!==undefined)out.settings[key]=q.result;
+          done(out);
+        };
       }
     });
   }
@@ -304,5 +350,5 @@ const Storage = (() => {
       };
     });
   }
-  return {open,pilotPending,pilotAck,draft,saveDraft,checkout,getOrder,updateOrder,readOrderLocks,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift};
+  return {open,pilotPending,pilotAck,draft,saveDraft,switchDraft,recentOrders,checkout,getOrder,updateOrder,readOrderLocks,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift};
 })();

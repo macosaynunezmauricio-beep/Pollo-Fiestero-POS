@@ -21,3 +21,15 @@ test('se rechazan formatos, contraseñas cortas y copias con folios duplicados',
   await assert.rejects(Backup.encrypt(copy,'123'),/12/);
   await assert.rejects(Backup.encrypt({...copy,ventas:[copy.ventas[0],copy.ventas[0]]},phrase),/válidos/);
 });
+test('una copia conserva dos pausas y evita recuperar un folio o borrador dos veces',async()=>{
+  const row=id=>({at:Date.parse(time),draft:{id,items,kitchenNote:'Cortar aparte'}});
+  const saved=rows=>({...copy,settings:{pausedDrafts:rows}});
+  const valid=saved([row('pausa-1'),row('pausa-2')]);
+  const bytes=await Backup.encrypt(valid,phrase);
+  assert.deepEqual((await Backup.decrypt(bytes,phrase)).data,valid);
+  for(const invalid of [[row('pausa-1'),row('pausa-2'),row('pausa-3')],
+      [row('borrador-2')],[row('prueba-folio')],[row('misma'),row('misma')],
+      [{at:1,draft:{id:'incompleto',items:[]}}]]){
+    await assert.rejects(Backup.encrypt(saved(invalid),phrase),/ajustes/);
+  }
+});

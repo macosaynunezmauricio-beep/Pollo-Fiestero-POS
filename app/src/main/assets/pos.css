@@ -319,3 +319,51 @@ dialog{width:min(450px,94vw);max-height:90vh;overflow-y:auto;padding:20px;border
   .orderSearch input{font-size:16px;padding-inline:7px}
   .insightGrid span{display:flex;align-items:flex-end;min-height:40px}
 }
+
+/* Captura de mostrador: separar visualmente pausar, crear folio y cobrar. */
+.bagTitle,.mobileDraft,.mobileShortcuts,.parkedList{display:flex;align-items:stretch;gap:7px}
+.bagTitle{justify-content:space-between;align-items:center;margin-bottom:5px}
+.bagTitle h2{margin:0}
+.pauseDraft,.recentButton{color:#70421f;background:#fbf3e5;border-color:#d5bb93;white-space:nowrap;padding:6px 12px;font-size:14px}
+.pauseDraft{min-height:44px}
+.dlgHead .pauseDraft{margin-left:auto;margin-right:8px}
+.quickHold{background:#e8eff7;border-color:#b0c8dd;color:#18476d;font-weight:750;min-height:48px;line-height:1.15}
+.quickHold small{display:block;color:inherit;font-weight:500}
+.quickHold:enabled:active{background:#c5d9eb}
+.parked{margin:0 0 10px}
+.parkedList .resumeDraft{flex:1;min-width:0;text-align:left;padding:8px 10px;border-color:#d7b175;background:#fff4d9;color:#623b10}
+.resumeDraft b,.resumeDraft span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resumeDraft b{font-size:15px}
+.resumeDraft span{font-size:13px;margin-top:4px;font-weight:500}
+.parked .swapHint{display:block;padding:4px 2px 0;font-size:13px}
+.recentList .orderTicket>span{min-width:0;overflow-wrap:anywhere}
+.recentList .orderTicket{gap:8px}
+.recentList .orderTicket>strong{flex:none}
+@media(min-width:721px){
+  .bagActions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bagActions .secondary{padding:6px 8px}
+  .bagActions .primary{grid-column:1/-1}
+}
+@media(max-width:720px){
+  .mobileDraft .lastAddition{flex:1;min-width:0;padding-inline:6px;gap:4px}
+  .mobileDraft .lastAddition button{padding-inline:8px;font-size:14px}
+  .mobileDraft .pauseDraft{padding:4px 10px}
+  .mobileShortcuts{margin-top:5px}
+  .mobileShortcuts .quickHold{flex:1;min-width:0;padding:6px;font-size:15px}
+  .mobileShortcuts .primary.exactCash{margin:0;flex:1.5;flex-direction:column;justify-content:center;gap:2px 6px;padding:4px 7px;line-height:1.15;min-width:0}
+  .mobileShortcuts .exactCash b{font-size:16px;overflow-wrap:anywhere}
+  .mobileShortcuts .exactCash span{font-size:13px}
+  .mobileCheckout .mobileBag{font-size:15px}
+  .checkoutDialog .dlgHead h2{font-size:22px}
+  .checkoutDialog .dlgHead .pauseDraft{padding-inline:8px}
+  .checkoutDialog .dlgHead{padding-inline:10px}
+}
+@media(max-width:410px){
+  .mobileDraft small{font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  .mobileDraft .pauseDraft{font-size:13px;padding-inline:6px}
+  .mobileDraft .lastAddition button{font-size:13px;padding-inline:5px}
+  .mobileDraft .lastAddition b{font-size:13px}
+  .parkedList .resumeDraft{padding-inline:6px}
+  .resumeDraft b{font-size:13px}
+  .resumeDraft span{font-size:12px}
+}
