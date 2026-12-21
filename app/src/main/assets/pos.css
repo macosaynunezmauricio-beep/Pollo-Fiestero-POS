@@ -571,6 +571,11 @@ button.rushReview{background:none;border:none;flex:1;display:flex;align-items:ce
   .rushScreen nav button{flex:1;font-size:13px;padding:8px 4px}
   .rushBar{padding-block:3px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .rushBar h1{font-family:system-ui;font-size:15px;margin:auto}
+  #rush .rushBar button{padding-inline:3px}
+  #rush .rushBar .counterLink{justify-content:center;gap:3px;flex-wrap:wrap;white-space:normal}
+  #rush .counterLink b{font-size:12px;padding:2px 4px;min-width:18px}
+  #rushLedger small{min-width:0}
+  #rushLedger strong{overflow-wrap:anywhere;min-width:0}
   #rushLedger{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:5px 4px;text-align:center}
   #rushLedger strong{font-size:14px}
   #rushLedger small{font-size:11px;overflow-wrap:normal}
@@ -606,6 +611,10 @@ button.rushReview{background:none;border:none;flex:1;display:flex;align-items:ce
 }
 @media(max-width:365px){
   #rush button,.rushHeading h2{font-size:12px}
+  #rush .rushBar button{font-size:11.5px;padding-inline:1px}
+  #rush .rushCharge{grid-template-columns:1fr .95fr 1.2fr}
+  #rush .rushCharge button{font-size:11.5px;padding-inline:3px}
+  #rushLedger>span:nth-child(-n+2) strong{font-size:14px}
   #rush .rushItem strong{font-size:13px}
   .rushHeading h2{letter-spacing:-.6px}
   .rushItem.rushAdded{gap:1px}

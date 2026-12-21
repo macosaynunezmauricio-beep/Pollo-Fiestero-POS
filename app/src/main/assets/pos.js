@@ -227,6 +227,7 @@ function refreshCartSection(region,html){
   }
 }
 function refreshBag(){
+  if(Rush.active())return Rush.cart();
   if(!$('#bag'))return;
   const scroll=$('.bagLines')?.scrollTop||0;
   refreshCartSection($('#bag'),bag());
@@ -234,7 +235,7 @@ function refreshBag(){
   refreshMobileBag();
 }
 function refreshCart(id){
-  if(Rush.active())Rush.cart();else refreshBag();
+  refreshBag();
   // Cambian la bolsa y el distintivo; los nodos del catálogo no se reemplazan.
   const card=[...main.querySelectorAll('[data-product]')].find(b=>b.dataset.product===id);
   if(card){

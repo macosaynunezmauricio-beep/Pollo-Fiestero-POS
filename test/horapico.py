@@ -43,6 +43,17 @@ with sync_playwright() as pw:
     tap('[data-rush=started]')
     tap('[data-rush=apply]')
     expect(q('[data-rush-item]')).to_have_count(16)
+    add('entero')
+    tap('[data-fast-delivery]')
+    expect(q('#zoneSearch')).to_be_visible()
+    tap('[data-close]')
+    expect(q('[data-rush-pay]')).to_have_count(0)
+    tap('.rushReview')
+    if not q('[data-delivery-type=pickup]').is_visible(): tap('#checkoutOptions > summary')
+    tap('[data-delivery-type=pickup]')
+    tap('[data-close]')
+    expect(q('[data-rush-pay]')).to_have_count(3)
+    tap('[data-undo-unit]')
     add('unoMedio')
     expect(q('.rushReview b')).to_have_text('$305')
     tap('[data-undo-unit]')
@@ -103,10 +114,12 @@ with sync_playwright() as pw:
     tap('[data-rush=apply]')
     expect(q('[data-rush-item]')).to_have_count(27)
     expect(q('[data-rush-item=papas]')).to_have_count(0)
+    # La fuente más ancha del emulador no debe sacar el contador de su botón.
+    page.evaluate("document.body.style.fontFamily='DejaVu Sans, sans-serif'")
     for w,h in [(320,640),(390,780),(800,600),(1024,600),(1280,800)]:
         page.set_viewport_size({'width':w,'height':h})
         assert page.evaluate("""() => document.documentElement.scrollWidth<=innerWidth &&
-          [...document.querySelectorAll('.rushList,#rush,.rushCharge')].every(e=>e.scrollWidth<=e.clientWidth+1) &&
+          [...document.querySelectorAll('.rushList,#rush,.rushCharge,.rushBar button')].every(e=>e.scrollWidth<=e.clientWidth+1) &&
           [...document.querySelectorAll('.rushCharge button')].every(b=>b.getBoundingClientRect().bottom<=innerHeight+1)"""),w
     tap('#navHist')
     expect(q('#drawerExpected')).to_have_text('$1,560')
