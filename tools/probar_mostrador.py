@@ -21,7 +21,8 @@ def digest(text):
     return "'sha256-" + base64.b64encode(value).decode() + "'"
 
 
-def package():
+def package(rush=False):
+    database = 'pollo-fiestero-ensayo-hora-pico-1430' if rush else DB
     html = (ASSETS / 'index.html').read_text()
     css = (ASSETS / 'pos.css').read_text() + """
 #demoBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f6dfad;
@@ -30,20 +31,28 @@ padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
 @media(max-width:360px){#demoBar{font-size:12px;padding:0 7px}}
 @media(max-height:520px){#demoReset{min-height:30px}}
 """
+    if rush:
+        css += '''
+@media(min-width:721px) {
+  .rushScreen #demoBar{position:absolute;z-index:2;left:12px;top:3px;gap:10px;border-radius:7px}
+  .rushScreen .brand{visibility:hidden}
+}
+@media(max-width:720px){.rushScreen #demoReset{min-height:30px}}
+'''
     html = replace_once(html, '<link rel="stylesheet" href="pos.css">', '<style>'+css+'</style>')
-    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', 'Prueba de Mostrador · Caja 1.4.29</title>')
+    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Hora pico · Caja 1.4.30' if rush else 'Prueba de Mostrador · Caja 1.4.29') + '</title>')
     html = replace_once(html, '<body>', '''<body>
 <div id="demoBar"><span>PRUEBA · Datos ficticios</span><button id="demoReset">Reiniciar prueba</button></div>''')
     photos = {p.stem: 'data:image/webp;base64,'+base64.b64encode(p.read_bytes()).decode()
               for p in sorted((ASSETS / 'img').glob('*.webp'))}
-    setup = 'const demoImages='+json.dumps(photos)+';\n'+Path(__file__).with_name('mostrador_demo.js').read_text()
+    setup = 'const demoImages='+json.dumps(photos)+';\n'+Path(__file__).with_name('horapico_demo.js' if rush else 'mostrador_demo.js').read_text()
     setup += """
 document.getElementById('demoReset').addEventListener('click',async()=>{
   if(saving||!ready||!confirm('¿Volver a los seis pedidos ficticios? Se borrarán los cambios de esta prueba.'))return;
   saving=true;
   try{
     const db=await new Promise((ok,fail)=>{
-      const req=indexedDB.open('"""+DB+"""');
+      const req=indexedDB.open('"""+database+"""');
       req.onsuccess=()=>ok(req.result);
       req.onerror=()=>fail(req.error);
     });
@@ -59,19 +68,21 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
   }catch{saving=false;notice('No se pudo reiniciar la prueba.');}
 });
 """
+    if rush:
+        setup = setup.replace('los seis pedidos ficticios', 'la hoja inicial').replace('ensayo1429.', 'ensayo1430.')
     scripts = []
 
     def inline(match):
         name = match.group(1)
         code = (ASSETS / name).read_text()
         if name == 'storage.js':
-            code = replace_once(code, "pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos'", repr(DB))
+            code = replace_once(code, "pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos'", repr(database))
         if name == 'mostrador.js':
-            code = replace_once(code, 'mostrador.lugares', 'ensayo1429.lugares')
+            code = replace_once(code, 'mostrador.lugares', 'ensayo1430.lugares' if rush else 'ensayo1429.lugares')
         if name == 'pos.js':
             code = replace_once(code, 'img/${p.image}.webp', '${demoImages[p.image]}')
-            code = replace_once(code, 'await Storage.open();', 'await Storage.open();await demoMostrador();')
-            code = replace_once(code, 'ready=true;catalog();Pilot.mount();', 'ready=true;catalog();Mostrador.open(46);')
+            code = replace_once(code, 'await Storage.open();', 'await Storage.open();await demoHoja();' if rush else 'await Storage.open();await demoMostrador();')
+            code = replace_once(code, 'ready=true;catalog();Pilot.mount();', 'ready=true;catalog();document.querySelector("[data-rush=enter]").click();' if rush else 'ready=true;catalog();Mostrador.open(46);')
             code = setup + '\n' + code
         if '</script' in code.lower():
             raise ValueError(f'El contenido de {name} no se puede insertar.')
@@ -87,8 +98,8 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2 or Path(sys.argv[1]).suffix != '.html':
+    if (len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] == '--hora-pico')) or Path(sys.argv[1]).suffix != '.html':
         raise SystemExit('Indica la ruta de salida con extensión .html')
-    output = package()
+    output = package('--hora-pico' in sys.argv)
     with Path(sys.argv[1]).open('x', encoding='utf-8') as f:
         f.write(output)

@@ -11,6 +11,18 @@ Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funci
 
 El borrador y los recibos se guardan en el dispositivo. Cobrar guarda la venta y retira el borrador en una sola transacción. Desinstalar la aplicación o borrar sus datos puede eliminar el historial.
 
+## Hoja de hora pico · 1.4.30
+
+En **Caja → Hora pico** se mantiene la misma orden y el mismo catálogo. Toca **‹ Caja** para volver a la vista normal. La captura directa es para mostrador. **Revisar / cambio** permite ajustar cantidades, recibir billetes y añadir notas. Al pagar, el folio sigue en Mostrador hasta que se entregue.
+
+1. En **Abrir día** registra únicamente el fondo de la tienda y las existencias iniciales en porciones. El cero agota ese producto y el espacio en blanco deja el conteo sin activar. En **Existencias** puedes sumar entradas durante la jornada.
+2. **Complementos → Elegir** incluye los productos nuevos y las tortillas a granel. De inicio se ven todos. Marca los que quieras o usa **Con existencia inicial**, ajusta y guarda. La selección se conserva en la caja y su respaldo. Ocultar un producto mantiene su disponibilidad en la vista normal.
+3. **Movimientos** registra aportes con nombre libre, devoluciones parciales o completas, compras por el gasto neto y cambios de billete de igual valor. El corte suma el fondo, las ventas en efectivo y los aportes, y resta compras, devoluciones y otros retiros. No dupliques movimientos en otros retiros. Los saldos pendientes por persona se conservan para el día siguiente. Registra los movimientos antes del cierre.
+4. **1 + ½** registra las dos presentaciones a sus precios configurados. **Deshacer** quita la última pulsación. Confirma que ya recibiste el pago antes de tocar **Efectivo exacto**, **Tarjeta** o **Transferencia**. **Guardar sin cobrar** reserva inventario y mantiene el pago pendiente.
+5. **Impresora** es opcional. Vincula en Android una térmica ESC/POS Bluetooth clásico con perfil serie, permite el acceso y elige la impresora. Cada cobro de mostrador enviará un recibo y una comanda de 32 columnas con el mismo folio. La impresión se encola después del cobro. Verifica la salida de papel, en especial en equipos de corte manual. Si falla o falta papel, revisa primero el folio y usa **Tickets → Reimprimir ambas copias**. Las copias se identifican como reimpresión. Para desactivarla usa **Hora pico → Impresora**.
+
+Para practicar sin instalar, genera la hoja aislada con `python3 tools/probar_mostrador.py /tmp/HoraPico.html --hora-pico`. El fondo de $1,455 y el aporte de $300 corresponden únicamente a esa prueba. La aplicación conserva los datos locales de la versión anterior.
+
 ## Mostrador en hora pico · 1.4.29
 
 Desde **Caja** o **Pedidos**, toca **Mostrador** para ver todos los pedidos de mostrador abiertos, incluso los pagados. Los domicilios siguen en **Pedidos**. Un borrador en pausa todavía no tiene folio.

@@ -97,7 +97,7 @@ function invOpening(rows){
   return `${cash}${fields(rows.slice(0,2))}
     <p class="hint">En blanco queda sin control. Registra 0 si empezó vacío.</p>
     ${fields(sides.filter(visible))}
-    ${sides.some(r=>!visible(r))?`<details class="invReview"><summary>${sides.some(visible)?'Otros complementos':'Complementos'} (${sides.filter(r=>!visible(r)).length})</summary>${fields(sides.filter(r=>!visible(r)))}</details>`:''}
+    ${sides.some(r=>!visible(r))?`<details class="invReview" ${Rush.active()?'open':''}><summary>${sides.some(visible)?'Otros complementos':'Complementos'} (${sides.filter(r=>!visible(r)).length})</summary>${fields(sides.filter(r=>!visible(r)))}</details>`:''}
     ${rows.some(r=>r.opening!==null)?invReason('Motivo si corriges una cantidad inicial'):''}`;
 }
 function invReason(label){
@@ -212,6 +212,7 @@ function backToCheckout(){
   return true;
 }
 function refreshShiftUI(){
+  if(Rush.active()&&view==='caja')Rush.reload();
   const {day,data,orders}=inventoryScope;
   if(view==='historial'&&selectedDay===day){
     const p=$('.inventoryPanel');
@@ -311,6 +312,7 @@ async function changeRule(index){
       if(JSON.stringify(current??[])!==JSON.stringify(rules)||!DailyInventory.validRules(next))throw new Error('Las reglas cambiaron. Vuelve a abrir Existencias.');
       return next;
     });
+    if(Rush.active()&&view==='caja')Rush.reload();
     modalInventory();notice(index==null?'Regla guardada para pedidos nuevos.':'Regla retirada para pedidos nuevos.',true);
   }catch(e){notice(e.message||'No se pudo actualizar la regla.');}
   finally{saving=false;}

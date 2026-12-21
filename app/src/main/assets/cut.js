@@ -92,14 +92,68 @@ const CashClose=((inventory)=>{
       r.deliveryCount<=r.orders&&r.deliveryGross>=r.delivery&&r.deliveryGross<=r.gross&&
       (r.deliveryCount>0||r.deliveryGross===0);
   }
-  function validDailyClose(r,index,day,openings){
+  // Un aporte queda a nombre de quien lo dejó. El saldo atraviesa los cortes,
+  // pero el efectivo de cada día parte exclusivamente del fondo contado ese día.
+  const clean=s=>typeof s==='string'?s.trim().replace(/\s+/g,' '):'';
+  const personKey=s=>clean(s).normalize('NFC').toLocaleLowerCase('es-MX');
+  const delta=m=>m.kind==='loan'?m.amount:m.kind==='swap'?0:-m.amount;
+  function ledger(moves=[]){
+    const result={inflow:0,outflow:0,net:0,count:moves.length};
+    for(const m of moves){
+      const n=delta(m);
+      result.net+=n;
+      if(n>0)result.inflow+=n;
+      else result.outflow-=n;
+    }
+    return result;
+  }
+  function balances(daily,day){
+    const people=new Map();
+    for(const row of daily.filter(r=>r.day<=day&&r.moves?.length).sort((a,b)=>a.day.localeCompare(b.day))){
+      for(const m of row.moves){
+        if(m.kind!=='loan'&&m.kind!=='refund')continue;
+        const key=personKey(m.label),prior=people.get(key);
+        const amount=(prior?.amount||0)+delta(m);
+        if(!unsigned(amount))throw new Error('La devolución supera el saldo pendiente de '+m.label+'.');
+        if(amount)people.set(key,{name:prior?.name||m.label,amount});
+        else people.delete(key);
+      }
+    }
+    return [...people.values()];
+  }
+  function validMove(m,day){
+    return !!m&&['loan','refund','buy','swap'].includes(m.kind)&&unsigned(m.amount)&&m.amount>0&&
+      m.amount<=99999999999&&m.label===clean(m.label)&&m.label.length<=80&&
+      (m.kind==='swap'?m.label==='':!!m.label)&&dailyDate(day,m.savedAt)&&local(m.savedAt).day===day;
+  }
+  function appendMove(daily,{day,kind,amount,label,revision},cashSales,now=new Date()){
+    const record=dailyRecord(daily,day),opening=latestOpening(daily,day);
+    if(!opening)throw new Error('Registra primero el fondo de apertura.');
+    if(record.closes.length)throw new Error('La caja de hoy ya tiene un cierre guardado.');
+    const rows=record.moves||[];
+    if(revision!==rows.length)throw new Error('Hubo otro movimiento. Vuelve a abrir Movimientos.');
+    const move={kind,amount,label:kind==='swap'?'':clean(label),savedAt:now.toISOString()};
+    if(!validMove(move,day))throw new Error('Revisa la fecha, el importe y el nombre o concepto.');
+    const moves=[...rows,move];
+    const next=daily.map(r=>r===record?{...r,moves}:r);
+    balances(next,day);
+    const available=opening.amount+cashSales+ledger(rows).net;
+    if(!unsigned(cashSales)||!unsigned(available+delta(move))||kind==='swap'&&amount>available)
+      throw new Error('No hay suficiente efectivo en caja para ese movimiento.');
+    if(!validateDaily(next))throw new Error('No se puede registrar el movimiento. Revisa la fecha y la hora.');
+    return next;
+  }
+  function validDailyClose(r,index,day,openings,moves=[]){
     if(!validDailyVersion(r,index,day)||![r.cashSales,r.gross,r.delivery,r.orders,r.opening,r.withdrawals,r.counted,r.expected].every(unsigned)||
       !Number.isSafeInteger(r.openingRevision)||r.openingRevision<1||!validDeliverySnapshot(r)||
       (r.inventory!==undefined&&!inventory.validateSnapshot(r.inventory,day)))return false;
-    const opening=openings[r.openingRevision-1];
+    const opening=openings[r.openingRevision-1],net=ledger(moves).net;
+    if((moves.length||r.moveCount!==undefined||r.moveNet!==undefined)&&
+      (r.moveCount!==moves.length||r.moveNet!==net))return false;
     return !!opening&&opening.amount===r.opening&&Date.parse(opening.savedAt)<=Date.parse(r.savedAt)&&
+      (!moves.length||Date.parse(moves.at(-1).savedAt)<=Date.parse(r.savedAt))&&
       r.cashSales<=r.gross&&r.delivery<=r.gross&&Number.isSafeInteger(r.cashSales+r.opening)&&
-      r.expected===r.cashSales+r.opening-r.withdrawals&&r.difference===r.counted-r.expected;
+      r.expected===r.cashSales+r.opening+net-r.withdrawals&&r.difference===r.counted-r.expected;
   }
   const chronological=(row,index,list)=>!index||Date.parse(row.savedAt)>=Date.parse(list[index-1].savedAt);
   function validateDaily(value){
@@ -108,10 +162,13 @@ const CashClose=((inventory)=>{
     for(const r of value){
       if(!r||!validDay(r.day)||days.has(r.day)||!Array.isArray(r.openings)||!r.openings.length||!Array.isArray(r.closes)||
         !r.openings.every((q,i,a)=>validDailyVersion(q,i,r.day)&&unsigned(q.amount)&&chronological(q,i,a))||
-        !r.closes.every((q,i,a)=>validDailyClose(q,i,r.day,r.openings)&&chronological(q,i,a)&&
+        (r.moves!==undefined&&(!Array.isArray(r.moves)||r.moves.length>10000||
+          !r.moves.every((m,i,a)=>validMove(m,r.day)&&chronological(m,i,a))))||
+        !r.closes.every((q,i,a)=>validDailyClose(q,i,r.day,r.openings,r.moves)&&chronological(q,i,a)&&
           (!i||q.openingRevision>=a[i-1].openingRevision))) return false;
       days.add(r.day);
     }
+    try{balances(value,'9999-12-31');}catch{return false;}
     return true;
   }
   function appendOpening(daily,fields,now=new Date()){
@@ -126,7 +183,7 @@ const CashClose=((inventory)=>{
     const row={amount,savedAt,revision:prior.length+1,reason};
     if(!validDailyVersion(row,prior.length,day)||prior.length&&Date.parse(savedAt)<Date.parse(prior.at(-1).savedAt))
       throw new Error('Revisa la hora del dispositivo y el motivo de corrección.');
-    const changed={day,openings:[...prior,row],closes:cur?.closes??[]};
+    const changed={...cur,day,openings:[...prior,row],closes:cur?.closes??[]};
     return cur?daily.map(r=>r===cur?changed:r):[...daily,changed];
   }
   function appendDailyClose(daily,fields,now=new Date()){
@@ -144,12 +201,17 @@ const CashClose=((inventory)=>{
       amounts.deliveryGross=fields.deliveryGross;
     }
     if(fields.inventory!==undefined)amounts.inventory=fields.inventory;
+    if(cur.moves?.length||fields.moveCount!==undefined){
+      if(fields.moveCount!==(cur.moves?.length||0)||fields.moveNet!==ledger(cur.moves).net)
+        throw new Error('Los movimientos cambiaron. Reabre el corte y revisa la caja.');
+      amounts.moveCount=fields.moveCount;amounts.moveNet=fields.moveNet;
+    }
     const row={...amounts,savedAt,revision:cur.closes.length+1,reason};
-    if(!validDailyClose(row,cur.closes.length,day,cur.openings)||
+    if(!validDailyClose(row,cur.closes.length,day,cur.openings,cur.moves)||
       cur.closes.length&&Date.parse(savedAt)<Date.parse(cur.closes.at(-1).savedAt))throw new Error('Revisa los importes y la fecha del cierre.');
     return daily.map(r=>r===cur?{...r,closes:[...cur.closes,row]}:r);
   }
-  return {local,validRange,canClose,inRange,same,overlaps,latest,validateStored,append,
+  return {local,validRange,canClose,inRange,same,overlaps,latest,validateStored,append,balances,ledger,delta,appendMove,
     dailyRecord,latestOpening,latestClose,suggestOpening,validateDaily,appendOpening,appendDailyClose};
 })(typeof module==='undefined'?DailyInventory:require('./inventory.js'));
 
@@ -175,6 +237,17 @@ function cutTotals(report){
   </div>`;
 }
 const drawerMoneyInput=n=>(n/100).toFixed(2);
+function cashMovementRows(day,expanded=false){
+  const moves=CashClose.dailyRecord(savedDailyCash,day)?.moves??[];
+  const {net}=CashClose.ledger(moves);
+  const people=CashClose.balances(savedDailyCash,day);
+  if(!moves.length&&!people.length)return '';
+  const labels={loan:'Aporte',refund:'Devolución',buy:'Compra',swap:'Cambio de billete'};
+  return `<details class="panel movementLog" ${expanded?'open':''}><summary>Movimientos · ${moves.length} · Neto ${money(net)}</summary>
+    ${moves.map(m=>`<div class="row"><div>${labels[m.kind]} · ${m.kind==='swap'?money(m.amount):htmlText(m.label)}<small>${clock(m.savedAt)}</small></div><b>${CashClose.delta(m)>0?'+':''}${money(CashClose.delta(m))}</b></div>`).join('')}
+    ${people.map(p=>`<div class="row"><span>Por devolver a ${htmlText(p.name)}</span><b>${money(p.amount)}</b></div>`).join('')}
+  </details>`;
+}
 function drawerPanel(report,sales=[],review=""){
   drawerSales=sales;
   const day=selectedDay, now=CashClose.local(new Date());
@@ -202,7 +275,10 @@ function drawerPanel(report,sales=[],review=""){
       <div class="fileActions">${openingActions}</div>
       <div class="row"><span>Ventas cobradas en efectivo</span><b id="drawerCashSales">${money(cash)}</b></div>
       <p class="hint">No incluye tarjeta ni transferencia. Si ya entregaste efectivo al repartidor, anótalo en retiros. No repitas devoluciones de ventas anuladas que ya quedaron fuera del corte.</p>
-      <div class="drawerInputs">${input('withdrawals','Retiros de efectivo (opcional)','0.00')}${input('counted','Efectivo contado','Por contar')}</div>
+      ${cashMovementRows(day)}
+      ${day===now.day&&opening&&!lastClose?'<button class="secondary" data-movements>Registrar movimiento</button>':''}
+      <p class="hint">Las compras y devoluciones ya registradas se descuentan una sola vez. Anota únicamente otros retiros.</p>
+      <div class="drawerInputs">${input('withdrawals','Otros retiros de efectivo (opcional)','0.00')}${input('counted','Efectivo contado','Por contar')}</div>
       <div class="row"><span>Efectivo esperado</span><b id="drawerExpected">${money(cash)}</b></div>
       <p class="hint" id="drawerResult" role="status">Captura el efectivo contado para ver la diferencia.</p>
       ${review}
@@ -221,8 +297,9 @@ function drawerValues(day,values,sales,openingRecord){
   const cashSales=report.payments.Efectivo||0;
   const parse=(key,empty)=>values[key].trim()?cents(values[key]):empty;
   const opening=openingRecord?.amount??parse('opening',0),withdrawals=parse('withdrawals',0),counted=parse('counted',null);
-  const cut=Reports.cashCut(cashSales,opening,withdrawals,counted);
-  return {cashSales,gross:report.total,delivery:report.deliveries.total,
+  const ledger=CashClose.ledger(CashClose.dailyRecord(savedDailyCash,day)?.moves);
+  const cut=Reports.cashCut(cashSales,opening+ledger.inflow,withdrawals+ledger.outflow,counted);
+  return {cashSales,moveCount:ledger.count,moveNet:ledger.net,gross:report.total,delivery:report.deliveries.total,
     deliveryCount:report.deliveries.count,deliveryGross:report.deliveries.gross,
     orders:subset.length,opening,withdrawals,counted,cut};
 }
@@ -261,6 +338,7 @@ function drawerDetails(r,label,expanded=false,canEdit=false){
     <div class="row"><span>Venta de productos</span><b>${money(r.gross-r.delivery)}</b></div>
     <div class="row"><span>Cobros en efectivo</span><b>${money(r.cashSales)}</b></div>
     <div class="row"><span>Fondo inicial</span><b>${money(r.opening)}</b></div>
+    ${r.moveCount?`<div class="row"><span>Movimientos · ${r.moveCount}</span><b>${money(r.moveNet)}</b></div>`:''}
     <div class="row"><span>Retiros</span><b>${money(r.withdrawals)}</b></div>
     <div class="row"><span>Efectivo esperado</span><b>${money(r.expected)}</b></div>
     <div class="row"><span>Efectivo contado</span><b>${money(r.counted)}</b></div>
@@ -276,7 +354,7 @@ function cashCloseHistory(){
     `<p class="hint">${htmlText(day)} · Hora de Mérida. Los importes muestran lo que quedó guardado.</p>`+
     (closes.length?[...closes].reverse().map((r,i)=>drawerDetails(r,'Cierre del día',i===0,i===0)).join('')
       :'<p class="empty">Aún no hay cierre diario guardado para esta fecha.</p>')+
-    (daily?`<details class="panel"><summary>Historial del fondo de apertura</summary>
+    cashMovementRows(day)+(daily?`<details class="panel"><summary>Historial del fondo de apertura</summary>
       ${[...daily.openings].reverse().map(r=>`<div class="row"><div><b>Apertura · Versión ${r.revision}</b><small>${htmlText(fmtDate(new Date(r.savedAt),{dateStyle:'medium',timeStyle:'short'}))}</small>${r.reason?'<small>Motivo: '+htmlText(r.reason)+'</small>':''}</div><b>${money(r.amount)}</b></div>`).join('')}</details>`:'')+
     (old.length?'<h3>Cortes por turno anteriores (solo lectura)</h3><p class="hint">Se conservan tal como estaban. No se convierten ni recalculan con el cierre diario.</p>'+
       old.map(r=>drawerDetails(r,r.start+' a '+r.end)).join(''):''));

@@ -21,6 +21,7 @@ import java.util.Collections;
 public final class MainActivity extends Activity {
     private WebView caja;
     private ExportFiles exports;
+    private ThermalPrinter printer;
     private PilotBridge repartoBridge;
 
     @Override protected void onCreate(Bundle state) {
@@ -58,6 +59,10 @@ public final class MainActivity extends Activity {
         });
         getWindow().setStatusBarColor(0xff33271e);
         getWindow().setNavigationBarColor(0xff33271e);
+        if ("mx.pollofiestero.pos.caja".equals(getPackageName())) {
+            printer = new ThermalPrinter(this, caja);
+            caja.addJavascriptInterface(printer, "Termica");
+        }
         exports = new ExportFiles(this, state, caja);
         caja.addJavascriptInterface(exports, "Archivos");
         if ("mx.pollofiestero.pos.caja.piloto".equals(getPackageName()))
@@ -82,6 +87,16 @@ public final class MainActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleCajaBack);
         }
         caja.loadUrl("https://caja.invalid/index.html");
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code == ThermalPrinter.ACCESS) caja.evaluateJavascript("Thermal.permission()", null);
+    }
+
+    @Override protected void onDestroy() {
+        if (printer != null) printer.finish();
+        super.onDestroy();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {

@@ -200,6 +200,8 @@ const DailyInventory = ((model) => {
     }
     return true;
   }
-  return {products,byId,sources,syncCatalog,validRules,rulesFor,usage,shortages,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
+  const validHidden=ids=>Array.isArray(ids)&&ids.length<=builtIn.length+100&&new Set(ids).size===ids.length&&
+    ids.every(id=>typeof id==='string'&&(builtIn.slice(2).some(p=>p.id===id)||model.customId(id)));
+  return {products,byId,sources,validHidden,syncCatalog,validRules,rulesFor,usage,shortages,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
 })(typeof module==='undefined'?Model:require('./model.js'));
 if(typeof module!=='undefined')module.exports=DailyInventory;

@@ -52,14 +52,15 @@ const Backup=(()=>{
       !(data.orden===null||obj(data.orden)&&id(data.orden.id)&&items(data.orden.items)))
       throw new Error('El respaldo no contiene datos válidos de esta caja.');
     if(data.settings!==undefined&&(!obj(data.settings)||
-      Object.keys(data.settings).some(key=>!['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','productCatalog'].includes(key))||
+      Object.keys(data.settings).some(key=>!['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','productCatalog','rushHidden'].includes(key))||
+      (Object.hasOwn(data.settings,'rushHidden')&&!(typeof DailyInventory==='undefined'?require('./inventory.js'):DailyInventory).validHidden(data.settings.rushHidden))||
       (Object.prototype.hasOwnProperty.call(data.settings,'pausedDrafts')&&!validPaused(data.settings.pausedDrafts,data))||
       (Object.prototype.hasOwnProperty.call(data.settings,'productCatalog')&&
         !(typeof Model==='undefined'?require('./model.js'):Model).validCatalog(data.settings.productCatalog))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashCloses')&&
         (typeof CashClose==='undefined'||!CashClose.validateStored(data.settings.cashCloses)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashDaily')&&
-        (typeof CashClose==='undefined'||!CashClose.validateDaily(data.settings.cashDaily)))||
+        !(typeof CashClose==='undefined'?require('./cut.js'):CashClose).validateDaily(data.settings.cashDaily))||
       (Object.prototype.hasOwnProperty.call(data.settings,'stockDay')&&
         (typeof Stock==='undefined'||!Stock.validateStored(data.settings.stockDay)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'deliveryZones')&&

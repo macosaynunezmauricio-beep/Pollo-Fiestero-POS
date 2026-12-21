@@ -283,7 +283,23 @@ const Storage = (() => {
   function deleteCustomer(id) {
     return run(['clientes'],'readwrite',tx=>tx.objectStore('clientes').delete(id));
   }
-  const settingsKeys=['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules',Model.catalogKey];
+  const settingsKeys=['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','rushHidden',Model.catalogKey];
+  // Verificar el efectivo y registrar el movimiento en la misma transacción.
+  function recordMove(fields){
+    return run(['ventas','caja'],'readwrite',(tx,done)=>{
+      const box=tx.objectStore('caja'),daily=box.get('cashDaily');
+      const sales=tx.objectStore('ventas').getAll();
+      sales.onsuccess=()=>{
+        try{
+          const paid=sales.result.filter(t=>Model.reportable(t)&&Model.saleDay(t)===fields.day&&t.method==='Efectivo');
+          const cash=paid.reduce((n,t)=>n+t.total,0);
+          const value=CashClose.appendMove(daily.result??[],fields,cash);
+          box.put(value,'cashDaily');
+          done({value});
+        }catch(error){done({error});}
+      };
+    }).then(({value,error})=>{if(error)throw error;return value;});
+  }
   function getSetting(key) {
     if(!settingsKeys.includes(key))return Promise.reject(new Error('Ajuste desconocido.'));
     return run(['caja'],'readonly',(tx,done)=>{
@@ -371,5 +387,5 @@ const Storage = (() => {
       };
     });
   }
-  return {open,pilotPending,pilotAck,draft,saveDraft,switchDraft,recentOrders,checkout,getOrder,updateOrder,readOrderLocks,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift};
+  return {open,pilotPending,pilotAck,draft,saveDraft,switchDraft,recentOrders,checkout,getOrder,updateOrder,readOrderLocks,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift,recordMove};
 })();

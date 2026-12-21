@@ -292,6 +292,7 @@ function orderDetail(t){
         stage==='active'?btn('ready',missingAddress(t)?'Listo en cocina':'Marcar como listo',missingAddress(t)?'secondary':'primary'):stage==='ready'&&!missingAddress(t)?btn('delivered','Marcar como entregado','primary'):'')
       +(view!=='mostrador'&&stage==='active'&&Model.canDeliverPickup(t)?btn('pickup-delivered','Marcar entregado (mostrador)'):'')
       +'<button class="secondary" data-comanda>Descargar comanda PDF</button>'
+      +Thermal.action(t)
       +(!paid?btn('pay','Registrar cobro'):'')
       +(Model.canPlanDeliveryCash(t)?btn('delivery-cash',Model.deliveryCashPlan(t)?'Editar cambio para reparto':'Anotar cambio para reparto'):'')
       +(paid?btn('receipt','Ver recibo')+btn('payment-date','Corregir fecha de cobro'):'')
@@ -501,6 +502,7 @@ function refreshOrderPayment(){
 }
 async function commitOrderChange(t,action){
   const updated=await Storage.updateOrder(t.id,(t.audit||[]).length,action);
+  if(action.kind==='pay'&&!Model.paid(t))Thermal.onPaid(updated);
   if(updated.delivery?.type==='delivery')Pilot.pump();
   trackPendingOrder(updated);
   if(lastCheckout?.saved.id===updated.id)lastCheckout={saved:updated};

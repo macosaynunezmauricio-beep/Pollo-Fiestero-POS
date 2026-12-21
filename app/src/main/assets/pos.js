@@ -30,6 +30,7 @@ modal.addEventListener('cancel',e=>{if(saving||closeCustomerColonies()||backFrom
 modal.addEventListener('close',()=>{if(!modal.open)dialog='';});
 function switchView(label){
   view=label;
+  document.body.classList.toggle('rushScreen',label==='caja'&&Rush.active());
   document.body.classList.toggle('catalogScreen',label==='caja');
   document.body.classList.toggle('counterScreen',label==='mostrador');
   for(const [sel,value] of [['#navCaja','caja'],['#navHist','historial'],['#navOrders','pedidos'],['#navCustomers','clientes']]){
@@ -87,7 +88,7 @@ function parkedPanel(){
   }).join('')}</div><small class="swapHint"></small></section>`;
 }
 async function switchCapture(id=null){
-  if(saving||view!=='caja'||!ready||(modal.open&&dialog!=='payment'))return;
+  if(saving||view!=='caja'||!ready||(modal.open&&dialog!=='payment'&&dialog!=='rushPaused'))return;
   if(id?!pausedDrafts.some(p=>p.draft.id===id):(!count()||pausedDrafts.length>=2))return;
   saving=true;
   const locked=modal.open;
@@ -182,15 +183,16 @@ main.addEventListener('error',e=>{
   }
 },true);
 let stockRenderDay=null;
-function catalog(){
+function catalog(freshSale){
   stockRenderDay=Model.businessDay(new Date());
   switchView('caja');
+  if(Rush.active())return Rush.render(freshSale);
   const cards=Model.products.filter(p=>p.group===group);
   if(group===1)cards.push({id:'granel',name:'Poc-chuc a granel',image:'granel',priceNote:'$100 a $360'});
   if(group===2)cards.push({id:'granelt',name:'Tortillas a granel',image:'granelt',priceNote:money(Model.tortillaRate())+' el kilo'});
   main.innerHTML=`<div class="catalogContent"><div class="layout"><section>
     <div class="catalogHead"><div><div class="date">${fullDate(new Date())}</div><h1>Nueva venta</h1></div>
-      ${Mostrador.shortcut()}
+      <button class="secondary rushLink" data-rush="enter">Hora pico</button>${Mostrador.shortcut()}
       <button class="secondary recentButton" type="button" data-recent>Últimos folios</button>
       <button class="quiet" data-price-settings>Ajuste de precios</button>${shiftButton(stockRenderDay)}</div>
     ${parkedPanel()}${checkoutFeedback()}<div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid${group===2?' compactSides':''}">${cards.map(p=>{
@@ -232,7 +234,7 @@ function refreshBag(){
   refreshMobileBag();
 }
 function refreshCart(id){
-  refreshBag();
+  if(Rush.active())Rush.cart();else refreshBag();
   // Cambian la bolsa y el distintivo; los nodos del catálogo no se reemplazan.
   const card=[...main.querySelectorAll('[data-product]')].find(b=>b.dataset.product===id);
   if(card){
@@ -268,7 +270,8 @@ function change(p,delta,undo=false){
   const row=order.items.find(i=>i.id===p.id);
   if(row)row.qty+=delta;else if(delta>0)order.items.push({...p,qty:1});
   order.items=order.items.filter(i=>i.qty>0);
-  lastAddition=delta>0||undo?{
+  const previous=Rush.active()?lastAddition:null;
+  lastAddition=undo&&Rush.active()?previous?.previous??null:delta>0||undo?{previous,
     orderId:order.id,id:p.id,label:Model.isBulk(p.id)?`${p.name} · ${money(p.price)}`:p.name,undone:undo
   }:null;
   persistDraft();
@@ -276,6 +279,12 @@ function change(p,delta,undo=false){
 }
 function undoLastUnit(){
   if(!lastAddition||lastAddition.orderId!==order.id||lastAddition.undone||view!=='caja'||modal.open)return;
+  if(lastAddition.pair){
+    for(const p of order.items)if(['entero','medio'].includes(p.id))p.qty--;
+    order.items=order.items.filter(i=>i.qty>0);
+    lastAddition=Rush.active()?lastAddition.previous:null;
+    persistDraft();refreshCart('entero');refreshCart('medio');return;
+  }
   const item=order.items.find(p=>p.id===lastAddition.id);
   if(item)change(item,-1,true);
 }
@@ -547,7 +556,7 @@ function cashState(total=orderTotal()){
   const received=input&&input.value.trim()?cents(input.value):total;
   return {received,valid:Number.isSafeInteger(received)&&received>=total,change:received-total};
 }
-async function finish(payNow,exactTotal=null,holdId=null){
+async function finish(payNow,exactTotal=null,holdId=null,directMethod='Efectivo'){
   if(saving||!count())return;
   const directHold=holdId!==null,quick=directHold||exactTotal!==null;
   if(directHold){
@@ -559,7 +568,8 @@ async function finish(payNow,exactTotal=null,holdId=null){
     // Nunca leer el método ni el importe de un diálogo de cobro anterior.
     if(!payNow||!ready||view!=='caja'||modal.open||checkoutType()!=='pickup'||
        !Number.isSafeInteger(exactTotal)||exactTotal<=0||exactTotal!==orderTotal())return;
-    method='Efectivo';
+    if(!Model.methods.includes(directMethod))return;
+    method=directMethod;
   }else if(dialog!=='payment'||checkoutType()==='delivery'&&!orderDelivery())return;
   const cash=!payNow?null:quick?{received:exactTotal,change:0,valid:true}:cashState();
   // El diálogo cerrado puede contener montos y datos de otro cliente.
@@ -583,7 +593,7 @@ async function finish(payNow,exactTotal=null,holdId=null){
     if(phone===null)return;
   }
   saving=true;
-  const buttons=quick?main.querySelectorAll('[data-quick-cash]:enabled, [data-quick-hold]:enabled'):body.querySelectorAll('button:enabled');
+  const buttons=quick?main.querySelectorAll('[data-quick-cash]:enabled, [data-quick-hold]:enabled, [data-rush-pay]:enabled'):body.querySelectorAll('button:enabled');
   buttons.forEach(b=>b.disabled=true);
   const date=new Date();
   const sale={orderId:order.id,items:JSON.parse(JSON.stringify(order.items)),time:date.toISOString(),day:Model.businessDay(date),total:orderTotal(),method:payNow?method:null};
@@ -607,6 +617,7 @@ async function finish(payNow,exactTotal=null,holdId=null){
     return;
   }finally{saving=false;}
   if(!saved){
+    buttons.forEach(b=>b.disabled=false);
     beginCheckout();
     notice(directHold?'Revisa las existencias. El pedido sigue abierto.':'Revisa las existencias. No se registró el cobro.');
     return;
@@ -616,7 +627,8 @@ async function finish(payNow,exactTotal=null,holdId=null){
   if(modal.open)modal.close();
   dialog='';
   trackPendingOrder(saved);
-  catalog();
+  catalog(saved);
+  Thermal.onPaid(saved);
   if(saved.reparto)Pilot.pump();
 }
 let historyTab='cut',periodMode='week',trendAnchor=selectedDay,shownRange,shownPoints=[],receiptSale;
@@ -773,7 +785,7 @@ document.addEventListener('click',e=>{
   const d=b.dataset;
   if(d.pickCustomer!==undefined||d.saveCustomerCheckout!==undefined)rememberCheckoutOptions();
   if(handlePriceSettings(b)||handleCashClose(b)||handleInventory(b)||handleStock(b)||handleBackup(b)||handleCustomerClick(b))return;
-  if(Mostrador.click(b))return;
+  if(Mostrador.click(b)||Rush.click(b)||Thermal.click(b))return;
   if(b.id==='navCaja')catalog();
   else if(b.id==='navOrders')orders();
   else if(b.id==='navHist'){historyTab='cut';selectedDay=Model.businessDay(new Date());trendAnchor=selectedDay;history();}
