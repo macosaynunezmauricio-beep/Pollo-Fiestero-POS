@@ -17,7 +17,7 @@ El borrador y los recibos se guardan en el dispositivo. Cobrar guarda la venta y
 - **¿Qué hace este botón?** permite explorar la pantalla abierta. En las ventanas de cobro y edición, el botón **?** activa la misma consulta. Toca **Mover** para apartar el aviso y **Salir** para volver a operar. Preguntas y Errores permiten buscar por palabra.
 - **Recibir caja** se abre en Caja y en Hora pico. Lee los pendientes de todas las fechas y separa los borradores sin folio. Un mismo folio puede necesitar pago y preparación. Se muestra una sola vez por filtro. La consulta no abre ni cierra turnos. El efectivo esperado utiliza la misma cuenta del día que Hora pico e incluye el efecto de los aportes y devoluciones.
 - **Último cobro** muestra el pago vigente más recientemente registrado hoy, incluso después de guardar otro pedido sin cobrar o reiniciar la aplicación. El corte conserva la fecha contable del folio. Si se anula un cobro se recupera el anterior vigente.
-- Para probar la hoja con datos ficticios, usa `python3 tools/probar_mostrador.py /tmp/HoraPico.html --hora-pico`. Para probar la capacitación y el relevo en el servidor de pruebas local, ejecuta `python3 test/ayuda.py`.
+- Para practicar sin instalar, usa `python3 tools/probar_mostrador.py /tmp/Ayuda.html --ayuda`. Abre Ayuda y deja seis folios ficticios en Caja para ensayar el relevo. Para probar la capacitación y el relevo en el servidor de pruebas local, ejecuta `python3 test/ayuda.py`.
 
 ## Hoja de hora pico · 1.4.30
 

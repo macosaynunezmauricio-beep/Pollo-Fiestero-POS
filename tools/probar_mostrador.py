@@ -21,8 +21,10 @@ def digest(text):
     return "'sha256-" + base64.b64encode(value).decode() + "'"
 
 
-def package(rush=False):
+def package(rush=False, training=False):
     database = 'pollo-fiestero-ensayo-hora-pico-1431' if rush else DB
+    if training:
+        database = 'pollo-fiestero-ensayo-ayuda-1431'
     html = (ASSETS / 'index.html').read_text()
     css = (ASSETS / 'pos.css').read_text() + """
 #demoBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f6dfad;
@@ -33,21 +35,22 @@ padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
 """
     css += (ASSETS / 'learning.css').read_text()
     html = replace_once(html, '<link rel="stylesheet" href="learning.css">', '')
-    if rush:
-        css += '''
-@media(min-width:721px) {
-  .rushScreen #demoBar{position:absolute;z-index:2;left:12px;top:3px;gap:10px;border-radius:7px}
-  .rushScreen .brand{visibility:hidden}
+    css += """
+.rushScreen #demoReset{min-height:30px}
+@media(min-width:1100px) {
+  .rushScreen #demoBar{position:absolute;z-index:2;left:12px;top:5px;gap:5px;border-radius:7px;font-size:12px}
+  .rushScreen .brand{visibility:hidden;min-width:260px}
 }
-@media(max-width:720px){.rushScreen #demoReset{min-height:30px}}
-'''
+"""
     html = replace_once(html, '<link rel="stylesheet" href="pos.css">', '<style>'+css+'</style>')
-    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Hora pico · Caja 1.4.31' if rush else 'Prueba de Mostrador · Caja 1.4.29') + '</title>')
+    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Ayuda y relevo' if training else 'Hora pico' if rush else 'Mostrador') + ' · Caja 1.4.31' + '</title>')
     html = replace_once(html, '<body>', '''<body>
 <div id="demoBar"><span>PRUEBA · Datos ficticios</span><button id="demoReset">Reiniciar prueba</button></div>''')
     photos = {p.stem: 'data:image/webp;base64,'+base64.b64encode(p.read_bytes()).decode()
               for p in sorted((ASSETS / 'img').glob('*.webp'))}
     setup = 'const demoImages='+json.dumps(photos)+';\n'+Path(__file__).with_name('horapico_demo.js' if rush else 'mostrador_demo.js').read_text()
+    if training:
+        setup += '\n'+Path(__file__).with_name('horapico_demo.js').read_text()
     setup += """
 document.getElementById('demoReset').addEventListener('click',async()=>{
   if(saving||!ready||!confirm('¿Volver a los seis pedidos ficticios? Se borrarán los cambios de esta prueba.'))return;
@@ -72,6 +75,8 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
 """
     if rush:
         setup = setup.replace('los seis pedidos ficticios', 'la hoja inicial').replace('ensayo1429.', 'ensayo1431.')
+    if training:
+        setup = setup.replace('ensayo1429.', 'ayuda1431.')
     scripts = []
 
     def inline(match):
@@ -80,11 +85,17 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
         if name == 'storage.js':
             code = replace_once(code, "pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos'", repr(database))
         if name == 'mostrador.js':
-            code = replace_once(code, 'mostrador.lugares', 'ensayo1431.lugares' if rush else 'ensayo1429.lugares')
+            places = 'ayuda1431.lugares' if training else 'ensayo1431.lugares' if rush else 'ensayo1429.lugares'
+            code = replace_once(code, 'mostrador.lugares', places)
         if name == 'pos.js':
             code = replace_once(code, 'img/${p.image}.webp', '${demoImages[p.image]}')
-            code = replace_once(code, 'await Storage.open();', 'await Storage.open();await demoHoja();' if rush else 'await Storage.open();await demoMostrador();')
-            code = replace_once(code, 'ready=true;catalog();Pilot.mount();', 'ready=true;catalog();document.querySelector("[data-rush=enter]").click();' if rush else 'ready=true;catalog();Mostrador.open(46);')
+            seed = 'await demoHoja();' if rush else 'await demoMostrador();'
+            start = 'document.querySelector("[data-rush=enter]").click();' if rush else 'Mostrador.open(46);'
+            if training:
+                seed += 'await demoHoja();'
+                start = 'document.getElementById("navHelp").click();'
+            code = replace_once(code, 'await Storage.open();', 'await Storage.open();'+seed)
+            code = replace_once(code, 'ready=true;catalog();Pilot.mount();', 'ready=true;catalog();'+start)
             code = setup + '\n' + code
         if '</script' in code.lower():
             raise ValueError(f'El contenido de {name} no se puede insertar.')
@@ -100,8 +111,8 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
 
 
 if __name__ == '__main__':
-    if (len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] == '--hora-pico')) or Path(sys.argv[1]).suffix != '.html':
+    if (len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] in ('--hora-pico','--ayuda'))) or Path(sys.argv[1]).suffix != '.html':
         raise SystemExit('Indica la ruta de salida con extensión .html')
-    output = package('--hora-pico' in sys.argv)
+    output = package('--hora-pico' in sys.argv, '--ayuda' in sys.argv)
     with Path(sys.argv[1]).open('x', encoding='utf-8') as f:
         f.write(output)
