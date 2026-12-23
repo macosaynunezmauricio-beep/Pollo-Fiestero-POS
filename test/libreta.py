@@ -54,6 +54,9 @@ with sync_playwright() as pw:
     q('[data-book=save]').evaluate('el=>{el.click();el.click()}')
     expect(q('.summary strong')).to_have_text('$725')
     expect(q('#drawerCashSales')).to_have_text('$525')
+    metrics=q('.inventoryPanel [data-inv-result=chicken] .invMetrics')
+    expect(metrics).to_contain_text('En folios 0.5 pollos')
+    expect(metrics).to_contain_text('En libreta 3.25 pollos')
     assert keep()==before
     assert p.evaluate("""async()=>{const all=await Storage.activity(),day=selectedDay,info=Reports.insights(Reports.period(day,'week'),all,day,Model);
         const row=DailyInventory.rows([],all,day).find(x=>x.id==='chicken');

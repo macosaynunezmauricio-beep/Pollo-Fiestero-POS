@@ -156,6 +156,7 @@ const DailyInventory = ((model) => {
       for(const [id,amount] of usage(order.items??[],order.includedRules)){
         const row=used.get(id)??{recorded:0,pending:0,folios:new Set()};
         row.recorded+=amount;
+        if(order.notebook)row.fromNotebook=(row.fromNotebook||0)+amount;
         if(['active','ready'].includes(model.stage(order)))row.pending+=amount-(held.get(id)||0);
         if(Number.isSafeInteger(order.id)&&order.id>0)row.folios.add(order.id);
         used.set(id,row);
@@ -171,7 +172,7 @@ const DailyInventory = ((model) => {
       const expected=s.opening===null?null:s.opening+s.added-s.other-u.recorded;
       // Un apartado ya no se ofrece, pero sigue físicamente hasta la entrega.
       const physical=expected===null?null:expected+u.pending;
-      return {id:p.id,...s,recorded:u.recorded,pending:u.pending,folios:[...u.folios].sort((a,b)=>a-b),
+      return {id:p.id,...s,recorded:u.recorded,...(u.fromNotebook?{fromNotebook:u.fromNotebook}:{}),pending:u.pending,folios:[...u.folios].sort((a,b)=>a-b),
         expected,physical,difference:physical===null||s.counted===null?null:s.counted-physical};
     });
   }
@@ -188,6 +189,7 @@ const DailyInventory = ((model) => {
       if(!r||!knownId(r.id)||ids.has(r.id)||!relevant(r)||!(r.opening===null||quantity(r.opening))||
         ![r.added,r.other].every(quantity)||!(r.counted===null||quantity(r.counted))||
         ![r.recorded,r.pending].every(x=>Number.isSafeInteger(x)&&x>=0)||r.pending>r.recorded||
+        (r.fromNotebook!==undefined&&(!Number.isSafeInteger(r.fromNotebook)||r.fromNotebook<0||r.fromNotebook>r.recorded-r.pending))||
         !Array.isArray(r.folios)||r.folios.length>10000||!r.folios.every((n,i)=>Number.isSafeInteger(n)&&n>0&&(!i||n>r.folios[i-1])))return false;
       const expected=r.opening===null?null:r.opening+r.added-r.other-r.recorded;
       // Hasta la 1.4.17 el corte comparaba contra el disponible. Preservarlo intacto.

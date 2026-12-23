@@ -60,6 +60,11 @@ test('granel, complementos, tarifas de envío y reglas de existencias en un resu
   assert.equal(report.deliveries.count,0);
   const stock=Inventory.rows([],rows,day);
   assert.equal(stock.find(x=>x.id==='arroz').recorded,2);
+  assert.equal(stock.find(x=>x.id==='arroz').fromNotebook,2);
+  const snapshot={day,rows:stock.filter(Inventory.relevant)};
+  assert.equal(Inventory.validateSnapshot(snapshot,day),true);
+  snapshot.rows[0].fromNotebook++;
+  assert.equal(Inventory.validateSnapshot(snapshot,day),false);
   assert.equal(stock.find(x=>x.id==='granelt').recorded,500);
   assert.equal(stock.find(x=>x.id==='papas').recorded,2);
 });

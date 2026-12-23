@@ -29,7 +29,8 @@ function invRowsMarkup(rows,links=false){
     return `<div class="invResult" data-inv-result="${r.id}"><div class="invResultTitle"><b>${invName(r.id)}</b><small class="${invProblem(r)?'invWarn':''}" data-inv-result-status>${label}</small></div>
       ${r.expected<0?'<small class="invWarn">Los pedidos superan las existencias registradas.</small>':''}
       <div class="invMetrics">${metric('Inicio',r.opening)}${metric('Agregado',r.added)}${metric('Otras salidas',r.other)}
-        ${metric('En folios',r.recorded)}${metric('Entregado',r.recorded-r.pending)}${metric('Apartado',r.pending)}
+        ${metric('En folios',r.recorded-(r.fromNotebook||0))}${r.fromNotebook?metric('En libreta',r.fromNotebook):''}
+        ${metric(r.fromNotebook?'Total entregado':'Entregado',r.recorded-r.pending)}${metric('Apartado',r.pending)}
         ${r.physical===undefined?metric('Esperado al cierre anterior',r.expected):metric('Disponible',r.expected)+metric('Físico esperado',r.physical)}
         ${metric('Conteo físico',r.counted)}</div>
       ${folios?`<details class="invFolios"><summary>Ver folios de este producto</summary><p>${folios}</p></details>`:''}</div>`;
@@ -110,7 +111,7 @@ function invOverview(rows){
       <small>En local ${invQuantity(r.id,r.physical,false)} · Apartado ${invQuantity(r.id,r.pending,false)}</small>`}</div>
     <button class="secondary" data-inv-quick="${r.id}">${r.opening==null?'Iniciar':'+ Agregar'}</button></div>`;
   const sides=rows.slice(2).filter(r=>r.opening!==null);
-  return `<p class="hint">Estimado según folios y entregas marcadas.</p>${rows.slice(0,2).map(render).join('')}
+  return `<p class="hint">${rows.some(r=>r.fromNotebook)?'Incluye los folios y las ventas de libreta ya entregadas.':'Estimado según folios y entregas marcadas.'}</p>${rows.slice(0,2).map(render).join('')}
     <details class="invReview"><summary>Complementos · ${sides.length} en control</summary>${sides.map(render).join('')}
       <button class="quiet" data-inv-mode="opening">Iniciar otros productos</button></details>`;
 }

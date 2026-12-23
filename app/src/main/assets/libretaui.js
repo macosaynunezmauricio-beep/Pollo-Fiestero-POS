@@ -100,7 +100,7 @@ const NotebookUI=(()=>{
   function warning(ctx){
     if(!ctx.real.length)return '';
     const paid=Model.summarize(ctx.paid);
-    return `<div class="bookWarn"><b>La tablet ya tiene ${ctx.real.length} folio(s) relacionados · ${money(paid.total)} cobrados en esta fecha</b>
+    return `<div class="bookWarn"><b>La tablet ya tiene ${ctx.real.length} ${ctx.real.length===1?'folio relacionado':'folios relacionados'} · ${money(paid.total)} cobrados en esta fecha</b>
       <details><summary>Comparar con la tablet</summary>${ctx.real.map(t=>`<p>Folio ${folio(t)} · ${Model.paid(t)?money(t.total)+' · '+Model.saleDay(t):'Sin cobrar'}<br>
       ${t.items.map(p=>p.qty+' × '+htmlText(p.name)).join(', ')}</p>`).join('')}</details>
       Excluye de la hoja los folios de la tablet, incluso los pendientes. Caja no puede distinguir una misma venta en papel y en pantalla.</div>`;
@@ -183,8 +183,10 @@ const NotebookUI=(()=>{
       const prev=onlySheet(state.ctx);
       if(prev&&Notebook.signature(prev)===Notebook.signature(draft))throw new Error('Esta hoja ya está guardada.');
       const gross=Model.summarize(state.ctx.paid).total+total;
-      label.textContent='Cuadra · Día '+money(gross);
-      save.disabled=!!$('#bookReview input[type=checkbox]:not(:checked)')||!!(prev&&!draft.reason);
+      const pending=$('#bookReview input[type=checkbox]:not(:checked)');
+      const reminder=prev&&!draft.reason?'Falta el motivo':pending?.id.startsWith('bookDoubt')?'Revisa las dudas':pending?'Confirma abajo':'';
+      label.textContent='Cuadra · Día '+money(gross)+(reminder?' · '+reminder:'');
+      save.disabled=!!reminder;
     }catch(e){label.textContent=e.message;}
   }
   function fillCash(){
