@@ -25,7 +25,7 @@ with sync_playwright() as pw:
     before=snapshot()
     tap('#navHelp')
     tap('[data-section=news]')
-    expect(q('#learnPage')).to_contain_text('1.4.31')
+    expect(q('#learnPage')).to_contain_text('1.4.32')
     tap('[data-section=faq]')
     q('#learnSearch').fill('turbo')
     expect(q(".learnQA details:visible").first).to_contain_text("¿Qué es Hora pico?")

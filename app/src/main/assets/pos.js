@@ -18,7 +18,7 @@ function modalView(type,title,html,footer=''){
   const heading=`<div class="dlgHead"><h2 id="modalTitle">${title}</h2><button type="button" class="askHere" data-explain aria-label="Qué hace este botón">?</button>${type==='payment'?pauseButton():''}<button class="x" data-close aria-label="Cerrar">×</button></div>`;
   const feedback='<p id="fileFeedback" class="fileFeedback" role="status"></p>';
   body.innerHTML=heading+(footer
-    ?`<div class="checkoutScroll" role="region" aria-label="${type==='inventory'?'Existencias':'Datos del pedido'}" tabindex="0">${html}</div><footer class="checkoutFooter">${feedback}${footer}</footer>`
+    ?`<div class="checkoutScroll" role="region" aria-label="${type==='inventory'?'Existencias':type==='notebook'?'Datos de libreta':'Datos del pedido'}" tabindex="0">${html}</div><footer class="checkoutFooter">${feedback}${footer}</footer>`
     :html+feedback);
   if(footer)$('.checkoutScroll').scrollTop=scroll;
   modal.setAttribute('aria-labelledby','modalTitle');
@@ -652,11 +652,12 @@ function insightsPanel(range,data,today){
     return `<div class="productRank"><span>${htmlText(p.name)}</span><b>${p.qty}</b>
       ${totalBefore?`<span class="${change>0?'rise':change<0?'fall':''}">${change>0?'+':''}${change}</span>`:''}</div>`;
   };
-  const hasSales=count>0&&products.length>0;
+  const hasSales=products.length>0;
   return `<section class="panel insights"><h2>Resumen del periodo</h2>
     <div class="insightGrid"><div><span>Cobros</span><b>${count}</b></div>
       <div><span>Ticket promedio</span><b>${count?money(average):'—'}</b></div>
       <div><span>Hora pico</span><b>${peak?hour+'–'+(hour+1)+' h':'—'}</b></div></div>
+    ${data.hasNotebook?'<p class="insightNote">Las ventas y productos incluyen la libreta. El número de cobros, el promedio y la hora pico usan solo folios.</p>':''}
     ${peak?`<p class="insightNote">${peak} ${peak===1?'pedido recibido':'pedidos recibidos'} en esa franja, incluidos los pendientes.</p>`:''}
     <p class="comparison">${delta===null?'Sin cobros registrados del '+period:`<b class="${delta>0?'rise':delta<0?'fall':''}">${percent}</b> frente al ${period} · ${money(totalBefore)}`}
     ${today<=range.last?' · Hoy sigue en curso.':''}</p>
@@ -706,11 +707,11 @@ function downloadComanda(button,id){
 async function exportExcel(scope){
   const range=scope==='day'?{first:selectedDay,last:selectedDay}:scope==='period'?shownRange:{};
   const within=day=>!range.first||day>=range.first&&day<=range.last;
-  const all=await Storage.range();
+  const all=await Storage.activity();
   const sales=all.filter(t=>Model.reportable(t)&&within(Model.saleDay(t)))
     .map(t=>({...t,day:Model.saleDay(t),time:t.paidAt||t.time}));
   const audit=all.flatMap(t=>(t.audit||[]).filter(e=>within(Model.businessDay(new Date(e.time)))).map(e=>({...e,id:t.id})));
-  const placed=all.filter(t=>within(t.day));
+  const placed=all.filter(t=>!t.notebook&&within(t.day));
   if(!sales.length&&!audit.length&&!placed.length){notice('No hay ventas ni movimientos en el intervalo elegido.');return;}
   const name='Ventas-Pollo-Fiestero-'+(range.first?(range.first===range.last?range.first:range.first+'_'+range.last):'historial');
   await outputFile(await Workbook.create(sales,audit,placed),name+'.xlsx');
@@ -752,8 +753,9 @@ async function history(){
   const request=++sequence;
   try{
     const range=Reports.period(trendAnchor,periodMode);
-    const [all,inventory]=await Promise.all([Storage.range(),readInventory()]);
-    const {charged:list,placed,other,lateRecords}=Model.dayHistory(all,selectedDay);
+    const [all,inventory]=await Promise.all([Storage.activity(),readInventory()]);
+    const {charged,placed,other,lateRecords}=Model.dayHistory(all,selectedDay);
+    const list=charged.filter(t=>!t.notebook),sheet=charged.find(t=>t.notebook);
     if(request!==sequence||view!=='historial')return;
     tickets=all;
     shownRange=range;
@@ -766,7 +768,7 @@ async function history(){
       return;
     }
     shownPoints=[];
-    const report=Model.summarize(list);
+    const report=Model.summarize(charged);
     const kgText=grams=>new Intl.NumberFormat('es-MX',{maximumFractionDigits:3}).format(grams/1000);
     const kg=kgText(report.grams);
     const productGroupHtml=g=>{
@@ -776,7 +778,7 @@ async function history(){
       return `<div class="row"><span><b>${g.name}</b> · ${measure}</span><b>${money(g.total)}</b></div>`
         +g.items.map(v=>`<div class="row subRow"><span>${v.qty} × ${htmlText(v.name)}</span><b>${money(v.total)}</b></div>`).join('');
     };
-    main.innerHTML=`<section class="history">${historyHeader()}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div><div class="summary"><small>Cobros de esta fecha · ventas vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'venta':'ventas'}</small>${cutTotals(report)}</div><p class="hint"><a class="historyOriginLink" href="#ordersByOrigin">Ver pedidos levantados este día (${placed.length})</a></p>${drawerPanel(report,list,inventoryPanel(inventory,all,selectedDay))}${historyControls()}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${list.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel" id="chargedReceipts"><h2>Recibos cobrados este día</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${Model.paymentTimeKnown(t)?clock(t.paidAt||t.time)+' · ':''}${t.method}</small>${t.day!==selectedDay?`<small>Levantado: ${htmlText(t.day)}</small>`:''}</span><strong>${money(t.total)} ›</strong></button>`).join('')||'<p class="empty">Este día aún no tiene ventas registradas.</p>'}</section>${latePaymentPanel(lateRecords)}${historyOriginPanel(placed,selectedDay)}${other.length?`<section class="panel"><h2>Movimientos de pedidos de otros días</h2>${other.map(t=>orderButton(t)).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
+    main.innerHTML=`<section class="history">${historyHeader()}<h2 class="cutTitle">Corte diario</h2><div class="dateRow"><label for="day">Fecha del corte</label><input type="date" class="datePick" id="day" value="${selectedDay}"><button class="secondary" id="today">Hoy</button></div>${NotebookUI.panel(sheet)}<div class="summary"><small>Cobros de esta fecha · ventas vigentes</small><strong>${money(report.total)}</strong><small>${list.length} ${list.length===1?'folio cobrado':'folios cobrados'}${sheet?' + libreta':''}</small>${cutTotals(report)}</div><p class="hint"><a class="historyOriginLink" href="#ordersByOrigin">Ver pedidos levantados este día (${placed.length})</a></p>${drawerPanel(report,charged,inventoryPanel(inventory,all,selectedDay))}${historyControls()}<div class="stats"><section><b>${report.quarters/4}</b><small>Pollos</small></section><section><b>${kg} kg</b><small>Poc-chuc</small></section><section><b>${report.sides}</b><small>Complementos</small></section></div><section class="panel"><h2>Formas de pago</h2>${Model.methods.map(m=>`<div class="row"><span>${m}</span><b>${money(report.payments[m]||0)}</b></div>`).join('')}</section>${charged.length?`<section class="panel"><h2>Por producto</h2>${report.productGroups.map(productGroupHtml).join('')}</section>`:''}<section class="panel" id="chargedReceipts"><h2>Recibos cobrados este día</h2>${list.map(t=>`<button class="ticket" data-ticket="${t.id}"><span>Folio ${String(t.id).padStart(4,'0')}<small>${Model.paymentTimeKnown(t)?clock(t.paidAt||t.time)+' · ':''}${t.method}</small>${t.day!==selectedDay?`<small>Levantado: ${htmlText(t.day)}</small>`:''}</span><strong>${money(t.total)} ›</strong></button>`).join('')||(sheet?'<p class="empty">La libreta no genera recibos individuales.</p>':'<p class="empty">Este día aún no tiene ventas registradas.</p>')}</section>${latePaymentPanel(lateRecords)}${historyOriginPanel(placed,selectedDay)}${other.length?`<section class="panel"><h2>Movimientos de pedidos de otros días</h2>${other.map(t=>orderButton(t)).join('')}</section>`: '' }<p class="hint">Los pedidos anulados no se incluyen en los totales. Consulta su bitácora para ver devoluciones.</p></section>`;
     refreshDrawer();
   }catch{notice('No se pudo leer el historial.');}
 }
@@ -785,7 +787,7 @@ document.addEventListener('click',e=>{
   if(!b||!ready||saving)return;
   const d=b.dataset;
   if(d.pickCustomer!==undefined||d.saveCustomerCheckout!==undefined)rememberCheckoutOptions();
-  if(Learning.click(b)||Shift.click(b))return;
+  if(Learning.click(b)||Shift.click(b)||NotebookUI.click(b))return;
   if(handlePriceSettings(b)||handleCashClose(b)||handleInventory(b)||handleStock(b)||handleBackup(b)||handleCustomerClick(b))return;
   if(Mostrador.click(b)||Rush.click(b)||Thermal.click(b))return;
   if(b.id==='navCaja')catalog();

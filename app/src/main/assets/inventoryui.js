@@ -197,7 +197,7 @@ async function openInventory(day,mode,quick=null){
   const cash=$('#received')?.value??'';
   saving=true;
   try{
-    const [data,orders,rules]=await Promise.all([readInventory(),Storage.byDay(day),readRules()]);
+    const [data,orders,rules]=await Promise.all([readInventory(),Storage.activity(day),readRules()]);
     const started=!!DailyInventory.stateFor(data,day);
     inventoryScope={day,mode:started?(mode||'overview'):'opening',quick:started?quick:null,data,orders,rules,drafts:{},returnPay,cash};
     modalInventory();
@@ -376,7 +376,7 @@ async function checkInventoryAtCheckout(){
   try{
     const [data,rules]=await Promise.all([readInventory(),readRules()]);
     if(!node.isConnected||!DailyInventory.stateFor(data,day))return;
-    const rows=DailyInventory.rows(data,await Storage.byDay(day),day);
+    const rows=DailyInventory.rows(data,await Storage.activity(day),day);
     if(!node.isConnected)return;
     node.stock={rows,rules};
     refreshStockWarning();

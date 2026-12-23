@@ -62,10 +62,10 @@ const Shift=(()=>{
     if(view!=='caja'||modal.open||saving)return;
     saving=true;
     try{
-      const all=await Storage.range(),day=today();
+      const all=await Storage.activity(),day=today();
       sync(all);
-      rows=all.filter(requiresOrderAttention).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time)||a.id-b.id);
-      const cash=all.reduce((n,t)=>n+(Model.reportable(t)&&Model.saleDay(t)===day&&t.method==='Efectivo'?t.total:0),0);
+      rows=all.filter(t=>!t.notebook&&requiresOrderAttention(t)).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time)||a.id-b.id);
+      const cash=all.reduce((n,t)=>n+(Model.reportable(t)&&Model.saleDay(t)===day?Model.paidBy(t,'Efectivo'):0),0);
       const {fund,expected,owed,closed,net}=amounts(day,cash);
       const due=rows.filter(isUnpaidOrder).reduce((n,t)=>n+t.total,0);
       const drafts=[order,...pausedDrafts.map(p=>p.draft)].filter(d=>d.items.length);

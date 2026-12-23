@@ -19,6 +19,7 @@ const CashClose=((inventory)=>{
   function inRange(sales,range){
     if(!validRange(range))return [];
     return sales.filter(s=>{
+      if(s.notebook)return s.day===range.day&&range.start==='00:00'&&range.end==='23:59';
       const at=local(s.paidAt||s.time);
       if(!at||(s.paidDay||at.day)!==range.day)return false;
       // Un día corregido no implica conocer la hora física del cobro.
@@ -87,6 +88,7 @@ const CashClose=((inventory)=>{
   // El desglose no existía en los cierres anteriores; no se reconstruye
   // desde ventas que pueden haberse corregido después de guardar el corte.
   function validDeliverySnapshot(r){
+    if(r.notebookFees!==undefined&&(!unsigned(r.notebookFees)||r.notebookFees+r.delivery>r.gross))return false;
     if(r.deliveryCount===undefined&&r.deliveryGross===undefined)return true;
     return unsigned(r.deliveryCount)&&unsigned(r.deliveryGross)&&
       r.deliveryCount<=r.orders&&r.deliveryGross>=r.delivery&&r.deliveryGross<=r.gross&&
@@ -200,6 +202,7 @@ const CashClose=((inventory)=>{
       amounts.deliveryCount=fields.deliveryCount;
       amounts.deliveryGross=fields.deliveryGross;
     }
+    if(fields.notebookFees)amounts.notebookFees=fields.notebookFees;
     if(fields.inventory!==undefined)amounts.inventory=fields.inventory;
     if(cur.moves?.length||fields.moveCount!==undefined){
       if(fields.moveCount!==(cur.moves?.length||0)||fields.moveNet!==ledger(cur.moves).net)
@@ -231,9 +234,9 @@ async function loadCashCloses(){
 const deliveryCountLabel=n=>`${n} ${n===1?'pedido cobrado':'pedidos cobrados'}`;
 function cutTotals(report){
   return `<div class="cutBreakdown">
-    <div class="cutDomicile"><span>Total cobrado a domicilio (incluye envío)</span><b data-cut="delivery-gross">${money(report.deliveries.gross)}</b><small data-cut="delivery-count">${deliveryCountLabel(report.deliveries.count)}</small></div>
-    <div><span>Solo tarifas de envío · para el repartidor</span><b data-cut="delivery">${money(report.deliveries.total)}</b></div>
-    <div><span>Venta de productos</span><b data-cut="products">${money(report.total-report.deliveries.total)}</b></div>
+    <div class="cutDomicile"><span>Total de folios a domicilio (incluye envío)</span><b data-cut="delivery-gross">${money(report.deliveries.gross)}</b><small data-cut="delivery-count">${deliveryCountLabel(report.deliveries.count)}</small></div>
+    <div><span>Solo tarifas de envío · para el repartidor</span><b data-cut="delivery">${money(report.deliveries.total+(report.notebookFees||0))}</b></div>
+    <div><span>Venta de productos</span><b data-cut="products">${money(report.total-report.deliveries.total-(report.notebookFees||0))}</b></div>
   </div>`;
 }
 const drawerMoneyInput=n=>(n/100).toFixed(2);
@@ -301,7 +304,7 @@ function drawerValues(day,values,sales,openingRecord){
   const cut=Reports.cashCut(cashSales,opening+ledger.inflow,withdrawals+ledger.outflow,counted);
   return {cashSales,moveCount:ledger.count,moveNet:ledger.net,gross:report.total,delivery:report.deliveries.total,
     deliveryCount:report.deliveries.count,deliveryGross:report.deliveries.gross,
-    orders:subset.length,opening,withdrawals,counted,cut};
+    notebookFees:report.notebookFees||0,orders:subset.filter(t=>!t.notebook).length,opening,withdrawals,counted,cut};
 }
 function refreshDrawer(){
   const panel=$('[data-drawer-day]');
@@ -333,9 +336,9 @@ function drawerDetails(r,label,expanded=false,canEdit=false){
     <p class="hint">Guardado: ${htmlText(fmtDate(new Date(r.savedAt),{dateStyle:'medium',timeStyle:'short'}))}</p>
     ${r.reason?'<p><b>Motivo:</b> '+htmlText(r.reason)+'</p>':''}
     <div class="row"><span>Total cobrado</span><b>${money(r.gross)}</b></div>
-    ${r.deliveryGross===undefined?'':`<div class="row"><span>Total cobrado a domicilio (incluye envío)<small>${deliveryCountLabel(r.deliveryCount)}</small></span><b data-saved-delivery-gross>${money(r.deliveryGross)}</b></div>`}
-    <div class="row"><span>Solo tarifas de envío · para el repartidor</span><b>${money(r.delivery)}</b></div>
-    <div class="row"><span>Venta de productos</span><b>${money(r.gross-r.delivery)}</b></div>
+    ${r.deliveryGross===undefined?'':`<div class="row"><span>Total de folios a domicilio (incluye envío)<small>${deliveryCountLabel(r.deliveryCount)}</small></span><b data-saved-delivery-gross>${money(r.deliveryGross)}</b></div>`}
+    <div class="row"><span>Solo tarifas de envío · para el repartidor</span><b>${money(r.delivery+(r.notebookFees||0))}</b></div>
+    <div class="row"><span>Venta de productos</span><b>${money(r.gross-r.delivery-(r.notebookFees||0))}</b></div>
     <div class="row"><span>Cobros en efectivo</span><b>${money(r.cashSales)}</b></div>
     <div class="row"><span>Fondo inicial</span><b>${money(r.opening)}</b></div>
     ${r.moveCount?`<div class="row"><span>Movimientos · ${r.moveCount}</span><b>${money(r.moveNet)}</b></div>`:''}
@@ -403,10 +406,10 @@ async function saveDrawer(button){
   if(!previous.cut||previous.cut.difference===null)return;
   saving=true;button.disabled=true;
   try{
-    const [orders,inventory]=await Promise.all([Storage.range(),readInventory()]);
+    const [orders,inventory]=await Promise.all([Storage.activity(),readInventory()]);
     const sales=orders.filter(Model.reportable);
     const next=drawerValues(day,values,sales,opening);
-    if(['cashSales','gross','delivery','deliveryCount','deliveryGross','orders'].some(k=>next[k]!==previous[k])){
+    if(['cashSales','gross','delivery','deliveryCount','deliveryGross','notebookFees','orders'].some(k=>next[k]!==previous[k])){
       drawerSales=sales;notice('Cambiaron las ventas de este día. Revisa los importes antes de guardar.');return;
     }
     const {cut,...amounts}=next;

@@ -9,7 +9,7 @@ const Workbook=(()=>{
   const localTime=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Merida',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'});
   const clockNumber=time=>localTime.format(new Date(time)).split(':').map(Number).reduce((a,v)=>a*60+v,0)/86400;
   const amounts=['Pollos (equivalentes)','Pollo (MXN)','Poc-chuc (kg)','Poc-chuc (MXN)','Complementos (unidades)','Complementos (MXN)'];
-  const sheets=[
+  const baseSheets=[
     {name:'Resumen diario',columns:['Fecha','Ventas',...amounts,'Efectivo (MXN)','Tarjeta (MXN)','Transferencia (MXN)','Total (MXN)','Envíos (pedidos)','Envíos (MXN)']},
     {name:'Ventas',columns:['Fecha','Hora','Folio','Forma de pago',...amounts,'Total (MXN)','Envío (MXN)']},
     {name:'Detalle por producto',columns:['Fecha','Hora','Folio','Forma de pago','Categoría','Producto','Cantidad vendida','Pollos (equivalentes)','Poc-chuc (kg)','Complementos (unidades)','Precio unitario (MXN)','Importe (MXN)','Tortillas (kg)']},
@@ -20,7 +20,7 @@ const Workbook=(()=>{
     const days=new Map(),tickets=[],detail=[];
     for(const sale of sales){
       const date=dayNumber(sale.day),time=Model.paymentTimeKnown(sale)?clockNumber(sale.time):'';
-      const key=[date,time,sale.id,sale.method];
+      const key=sale.notebook?[date,'','','Libreta']:[date,time,sale.id,sale.method];
       const values=[0,0,0,0,0,0];
       for(const item of sale.items){
         const amount=item.price*item.qty;
@@ -33,12 +33,13 @@ const Workbook=(()=>{
       // El envío va en su propia columna: entra en el total cobrado pero no
       // se mezcla con el detalle por producto; es lo del repartidor.
       const fee=Model.feeOf(sale.delivery);
-      tickets.push([...key,...convert(values),sale.total/100,fee/100]);
+      if(!sale.notebook)tickets.push([...key,...convert(values),sale.total/100,fee/100]);
       if(!days.has(date))days.set(date,{count:0,values:[0,0,0,0,0,0],payments:[0,0,0],total:0,deliveryCount:0,deliveryTotal:0});
       const day=days.get(date);
-      day.count++;
+      if(!sale.notebook)day.count++;
       values.forEach((v,i)=>{day.values[i]+=v;});
-      day.payments[Model.methods.indexOf(sale.method)]+=sale.total;
+      Model.methods.forEach((m,i)=>{day.payments[i]+=Model.paidBy(sale,m);});
+      if(sale.notebook)day.deliveryTotal+=sale.fees;
       day.total+=sale.total;
       if(fee){day.deliveryCount++;day.deliveryTotal+=fee;}
     }
@@ -63,7 +64,7 @@ const Workbook=(()=>{
     return `<styleSheet xmlns="${ns}"><numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/><numFmt numFmtId="166" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF82361F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>${[164,165,166].map(n=>`<xf numFmtId="${n}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   }
   async function create(sales,audit=[],placed=[]){
-    const zip=new JSZip(),rows=sheetRows(sales);
+    const zip=new JSZip(),rows=sheetRows(sales),sheets=baseSheets.slice();
     rows.push(audit.slice().sort((a,b)=>a.time.localeCompare(b.time)).map(e=>[
       dayNumber(Model.businessDay(new Date(e.time))),clockNumber(e.time),e.id,eventNames[e.kind],e.reason,
       describeSnapshot(e.before)+(e.before?.paidDay?' · Fecha de cobro '+e.before.paidDay:''),describeSnapshot(e.after)+(e.after?.paidDay?' · Fecha de cobro '+e.after.paidDay:''),
@@ -76,6 +77,12 @@ const Workbook=(()=>{
       return [dateCell(d.placed),clockNumber(t.time),t.id,Model.orderStages[Model.stage(t)],payment,t.total/100,
         dateCell(d.paid),dateCell(d.delivered),dateCell(d.voided)];
     }));
+    const books=sales.filter(t=>t.notebook);
+    if(books.length){
+      sheets[0]={...sheets[0],columns:sheets[0].columns.map((v,i)=>i===1?'Folios cobrados':i===12?'Envíos con folio':v)};
+      sheets.push({name:'Libreta',columns:['Fecha','Versión','Efectivo (MXN)','Tarjeta (MXN)','Transferencia (MXN)','Envíos (MXN)','Total (MXN)']});
+      rows.push(books.map(t=>[dayNumber(t.day),t.revision,...Model.methods.map(m=>t.split[m]/100),t.fees/100,t.total/100]));
+    }
     const rel=(id,type,target)=>`<Relationship Id="rId${id}" Type="${office}/${type}" Target="${target}"/>`;
     const relationships=items=>`<Relationships xmlns="${pkg}">${items}</Relationships>`;
     zip.file('_rels/.rels',relationships(rel(1,'officeDocument','xl/workbook.xml')));

@@ -11,6 +11,32 @@ Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funci
 
 El borrador y los recibos se guardan en el dispositivo. Cobrar guarda la venta y retira el borrador en una sola transacción. Desinstalar la aplicación o borrar sus datos puede eliminar el historial.
 
+## Libreta · Caja operativa 1.4.32
+
+1. Fotografía la hoja con todas las rayas y la fecha. Tapa datos de clientes. En el chat pide convertirla al formato **PF-LIBRETA-1**. Si hay varias fotos del día, pide un solo archivo con los totales de las ventas cobradas que faltan en la tablet. En **Historial → Importar libreta → Indicaciones para otro chat** puedes copiar las instrucciones y el catálogo de la caja.
+2. En **Historial → Importar libreta** elige el archivo o pega el texto. Para capturar sin foto, selecciona la fecha del corte y usa **Capturar a mano**. Revisa cantidades, precios, tarifas de envío y pagos. La fecha de un archivo sale de la hoja aunque se cargue otro día. El fondo inicial, aportes personales, gastos y porciones iniciales se registran aparte.
+3. Si ya hay folios, comprueba cuáles se anotaron en ambos lugares. Excluye los folios ya registrados, incluso los pendientes de pago. El resumen de rayas por sí solo no identifica qué clientes coinciden. Confirma los importes y guarda antes del cierre.
+4. **Ver libreta** permite corregir o retirar la hoja con motivo. Solo la última versión vigente de cada fecha suma al efectivo, al corte, al consumo de existencias, a Hora pico, a las tendencias y a Excel. El registro de versiones se conserva en el respaldo cifrado. La importación no genera folios, horas, recibos, repartos, comisiones ni avisos. Las métricas por pedido usan solo folios reales. El archivo Excel separa la libreta y la incluye en Resumen diario y Detalle por producto.
+
+Ejemplo ficticio del archivo JSON, en UTF-8 y hasta 128 KB.
+
+```json
+{
+  "formato": "PF-LIBRETA-1",
+  "fecha": "2026-01-02",
+  "productos": [{"id":"dos","cantidad":1},{"id":"entero","cantidad":1},{"id":"cuarto","cantidad":1}],
+  "pagos": {"efectivo":405,"tarjeta":0,"transferencia":200},
+  "envios": 0,
+  "total": 605,
+  "dudas": []
+}
+```
+
+- Precio en pesos por presentación. Omite `precio` para usar el catálogo de la tablet. La promoción `dos` es una sola raya de dos pollos. Usa `tres` para tres cuartos. Una fila por producto con cantidad entera. Para `granel` y `granelt` indica `precio` por porción de poc-chuc o tortillas respectivamente, agrupando por importe. La app calcula el peso según sus tarifas.
+- Usa pesos con hasta dos decimales para los pagos. Deja los importes desconocidos en `null`. Caja exige confirmarlos. En `envios` indica solo la suma de tarifas cobradas, separada del precio de productos. Omite `total` si se desconoce. Si aparece, debe coincidir con productos más envíos y con los pagos.
+- `dudas` acepta observaciones breves que se deben revisar antes de guardar. Nunca adivines rayas borrosas ni conviertas una transferencia, aporte o cantidad entre paréntesis en una venta adicional.
+- Para practicar sin instalar usa `python3 tools/probar_mostrador.py /tmp/Libreta.html --libreta`. La hoja ficticia se abre en una base independiente.
+
 ## Ayuda y relevo · Caja operativa 1.4.31
 
 - **Ayuda → Paso a paso** ofrece nueve lecciones cortas con precios de ejemplo. Se puede repetir una lección sin pistas o ensayar una venta libre en **Practicar** con los precios actuales del menú. Las órdenes de práctica viven en memoria, sin acceso de escritura a ventas, clientes, inventario, impresora ni reparto. Solo se recuerda en este equipo el avance, el tamaño de letra y si se consultaron las novedades.

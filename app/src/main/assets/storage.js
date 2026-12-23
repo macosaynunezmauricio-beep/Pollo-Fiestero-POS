@@ -135,7 +135,7 @@ const Storage = (() => {
           if(!quick){save();return;}
           // Revisar dentro de la misma transacción. Si hay faltantes, conservar
           // la orden y devolverla al cobro normal sin generar folio ni pago.
-          const stock=box.get('stockDay'),inventory=box.get('inventoryDaily');
+          const stock=box.get('stockDay'),book=box.get('libretas'),inventory=box.get('inventoryDaily');
           inventory.onsuccess=()=>{
             const out=Stock.idsFor(stock.result,sale.day);
             if(sale.items.some(p=>out.includes(Stock.productId(p.id)))){done(null);return;}
@@ -144,7 +144,7 @@ const Storage = (() => {
             if(!DailyInventory.stateFor(data,sale.day)){save();return;}
             const today=sales.index('fecha').getAll(sale.day);
             today.onsuccess=()=>{
-              const rows=DailyInventory.rows(data,today.result,sale.day);
+              const rows=DailyInventory.rows(data,today.result.concat(Notebook.active(book.result,sale.day)),sale.day);
               if(DailyInventory.shortages(rows,sale.items,rules).short.length)done(null);
               else save();
             };
@@ -176,6 +176,7 @@ const Storage = (() => {
       const store=tx.objectStore('ventas'), query=store.get(id);
       const box=editing?tx.objectStore('caja'):null;
       const daily=box?.get('cashDaily'),oldCuts=box?.get('cashCloses'),rules=box?.get('inventoryRules'),stock=box?.get('stockDay');
+      const book=extras?box.get('libretas'):null;
       const inventory=extras?box.get('inventoryDaily'):null;
       (inventory||stock||query).onsuccess=()=>{
         try{
@@ -218,7 +219,7 @@ const Storage = (() => {
                 const newUse=DailyInventory.usage(updated.items,updated.includedRules);
                 const dayOrders=store.index('fecha').getAll(before.day);
                 dayOrders.onsuccess=()=>{
-                  const rows=DailyInventory.rows(inventory.result,dayOrders.result,before.day);
+                  const rows=DailyInventory.rows(inventory.result,dayOrders.result.concat(Notebook.active(book.result,before.day)),before.day);
                   const low=rows.find(r=>r.expected!==null&&
                     (newUse.get(r.id)||0)-(previousUse.get(r.id)||0)>Math.max(0,r.expected));
                   if(low){done({error:'Revisa las existencias de '+DailyInventory.byId.get(low.id).name+'.'});return;}
@@ -246,6 +247,38 @@ const Storage = (() => {
       const query=index.getAll(key);
       query.onsuccess=()=>done(query.result);
     });
+  }
+  // Una lectura consistente para corte, existencias y reportes. Pedidos, reparto
+  // y reimpresiones siguen consultando exclusivamente ventas con folio.
+  function activity(day){
+    return run(['ventas','caja'],'readonly',(tx,done)=>{
+      const book=tx.objectStore('caja').get('libretas');
+      const index=tx.objectStore('ventas').index('fecha');
+      const sales=day?index.getAll(day):index.getAll();
+      sales.onsuccess=()=>done(sales.result.concat(Notebook.active(book.result,day)));
+    });
+  }
+  function notebookDay(day,draft){
+    return run(['ventas','caja'],draft?'readwrite':'readonly',(tx,done)=>{
+      const box=tx.objectStore('caja'),book=box.get('libretas'),daily=box.get('cashDaily');
+      const legacy=box.get('cashCloses'),rules=box.get('inventoryRules');
+      const sales=tx.objectStore('ventas').getAll();
+      sales.onsuccess=()=>{
+        try{
+          const rows=book.result??[],orders=sales.result;
+          const closed=!!CashClose.latestClose(daily.result??[],day)||(legacy.result??[]).some(c=>c.day===day);
+          if(!draft){
+            done({value:{...Notebook.context(rows,orders,day),closed,log:rows.filter(r=>r.day===day)}});
+            return;
+          }
+          if(closed)throw new Error('Ese día ya tiene cierre. No se modificó la caja.');
+          if(day!==draft.day)throw new Error('Cambió la fecha. Reabre la libreta.');
+          const result=Notebook.append(rows,orders,rules.result??[],draft);
+          box.put(result,'libretas');
+          done({value:result.at(-1)});
+        }catch(error){done({error});}
+      };
+    }).then(({value,error})=>{if(error)throw error;return value;});
   }
   function customers() {
     return run(['clientes'],'readonly',(tx,done)=>{
@@ -283,16 +316,16 @@ const Storage = (() => {
   function deleteCustomer(id) {
     return run(['clientes'],'readwrite',tx=>tx.objectStore('clientes').delete(id));
   }
-  const settingsKeys=['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','rushHidden',Model.catalogKey];
+  const settingsKeys=['libretas','pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','rushHidden',Model.catalogKey];
   // Verificar el efectivo y registrar el movimiento en la misma transacción.
   function recordMove(fields){
     return run(['ventas','caja'],'readwrite',(tx,done)=>{
-      const box=tx.objectStore('caja'),daily=box.get('cashDaily');
+      const box=tx.objectStore('caja'),daily=box.get('cashDaily'),book=box.get('libretas');
       const sales=tx.objectStore('ventas').getAll();
       sales.onsuccess=()=>{
         try{
-          const paid=sales.result.filter(t=>Model.reportable(t)&&Model.saleDay(t)===fields.day&&t.method==='Efectivo');
-          const cash=paid.reduce((n,t)=>n+t.total,0);
+          const paid=sales.result.filter(t=>Model.reportable(t)&&Model.saleDay(t)===fields.day);
+          const cash=paid.concat(Notebook.active(book.result,fields.day)).reduce((n,t)=>n+Model.paidBy(t,'Efectivo'),0);
           const value=CashClose.appendMove(daily.result??[],fields,cash);
           box.put(value,'cashDaily');
           done({value});
@@ -387,5 +420,5 @@ const Storage = (() => {
       };
     });
   }
-  return {open,pilotPending,pilotAck,draft,saveDraft,switchDraft,recentOrders,checkout,getOrder,updateOrder,readOrderLocks,byDay,range,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift,recordMove};
+  return {open,pilotPending,pilotAck,draft,saveDraft,switchDraft,recentOrders,checkout,getOrder,updateOrder,readOrderLocks,byDay,range,activity,notebookDay,customers,saveCustomer,saveDraftCustomer,deleteCustomer,backup,restore,getSetting,updateSetting,saveShift,recordMove};
 })();

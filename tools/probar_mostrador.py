@@ -21,10 +21,12 @@ def digest(text):
     return "'sha256-" + base64.b64encode(value).decode() + "'"
 
 
-def package(rush=False, training=False):
+def package(rush=False, training=False, notebook=False):
     database = 'pollo-fiestero-ensayo-hora-pico-1431' if rush else DB
     if training:
         database = 'pollo-fiestero-ensayo-ayuda-1431'
+    if notebook:
+        database = 'pollo-fiestero-ensayo-libreta-1432'
     html = (ASSETS / 'index.html').read_text()
     css = (ASSETS / 'pos.css').read_text() + """
 #demoBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f6dfad;
@@ -43,7 +45,7 @@ padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
 }
 """
     html = replace_once(html, '<link rel="stylesheet" href="pos.css">', '<style>'+css+'</style>')
-    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Ayuda y relevo' if training else 'Hora pico' if rush else 'Mostrador') + ' · Caja 1.4.31' + '</title>')
+    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Libreta' if notebook else 'Ayuda y relevo' if training else 'Hora pico' if rush else 'Mostrador') + ' · Caja 1.4.32' + '</title>')
     html = replace_once(html, '<body>', '''<body>
 <div id="demoBar"><span>PRUEBA · Datos ficticios</span><button id="demoReset">Reiniciar prueba</button></div>''')
     photos = {p.stem: 'data:image/webp;base64,'+base64.b64encode(p.read_bytes()).decode()
@@ -77,6 +79,8 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
         setup = setup.replace('los seis pedidos ficticios', 'la hoja inicial').replace('ensayo1429.', 'ensayo1431.')
     if training:
         setup = setup.replace('ensayo1429.', 'ayuda1431.')
+    if notebook:
+        setup = setup.replace("los seis pedidos ficticios", "la libreta de ejemplo").replace("ensayo1429.", "libreta1432.")
     scripts = []
 
     def inline(match):
@@ -85,8 +89,10 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
         if name == 'storage.js':
             code = replace_once(code, "pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos'", repr(database))
         if name == 'mostrador.js':
-            places = 'ayuda1431.lugares' if training else 'ensayo1431.lugares' if rush else 'ensayo1429.lugares'
+            places = 'libreta1432.lugares' if notebook else 'ayuda1431.lugares' if training else 'ensayo1431.lugares' if rush else 'ensayo1429.lugares'
             code = replace_once(code, 'mostrador.lugares', places)
+        if notebook and name == 'libretaui.js':
+            code = replace_once(code, "modalView('notebook','Revisar libreta'", "modalView('notebook','Prueba · Revisar libreta'")
         if name == 'pos.js':
             code = replace_once(code, 'img/${p.image}.webp', '${demoImages[p.image]}')
             seed = 'await demoHoja();' if rush else 'await demoMostrador();'
@@ -94,6 +100,17 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
             if training:
                 seed += 'await demoHoja();'
                 start = 'document.getElementById("navHelp").click();'
+            if notebook:
+                seed = ''
+                start = """
+    await history();
+    if(!Notebook.active(await Storage.getSetting('libretas'),selectedDay).length){
+      document.querySelector('[data-book=open]').click();
+      document.querySelector('#bookText').value=JSON.stringify({formato:Notebook.format,fecha:selectedDay,
+        productos:[{id:'dos',cantidad:1},{id:'entero',cantidad:1},{id:'cuarto',cantidad:1}],
+        pagos:{efectivo:405,tarjeta:0,transferencia:200}});
+      document.querySelector('[data-book=paste]').click();
+    }"""
             code = replace_once(code, 'await Storage.open();', 'await Storage.open();'+seed)
             code = replace_once(code, 'ready=true;catalog();Pilot.mount();', 'ready=true;catalog();'+start)
             code = setup + '\n' + code
@@ -111,8 +128,8 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
 
 
 if __name__ == '__main__':
-    if (len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] in ('--hora-pico','--ayuda'))) or Path(sys.argv[1]).suffix != '.html':
+    if (len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] in ('--hora-pico','--ayuda','--libreta'))) or Path(sys.argv[1]).suffix != '.html':
         raise SystemExit('Indica la ruta de salida con extensión .html')
-    output = package('--hora-pico' in sys.argv, '--ayuda' in sys.argv)
+    output = package('--hora-pico' in sys.argv, '--ayuda' in sys.argv, '--libreta' in sys.argv)
     with Path(sys.argv[1]).open('x', encoding='utf-8') as f:
         f.write(output)

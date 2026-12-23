@@ -25,12 +25,13 @@ jobs:
           python test/mostrador.py
           python test/horapico.py
           python test/ayuda.py
+          python test/libreta.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - name: Probar permisos operativos en un Firestore local
-        if: github.ref == 'refs/heads/feature/caja-reparto-operativo' || github.ref == 'refs/heads/feature/direccion-pendiente-telefono' || github.ref == 'refs/heads/feature/cobro-rapido-mostrador' || github.ref == 'refs/heads/feature/cambio-producto-contacto' || github.ref == 'refs/heads/feature/caja-pendientes-tendencias' || github.ref == 'refs/heads/feature/caja-pausa-guardado-directo' || github.ref == 'refs/heads/feature/caja-panel-mostrador' || github.ref == 'refs/heads/feature/caja-hoja-hora-pico' || github.ref == 'refs/heads/feature/caja-ayuda-relevo'
+        if: github.ref == 'refs/heads/feature/caja-reparto-operativo' || github.ref == 'refs/heads/feature/direccion-pendiente-telefono' || github.ref == 'refs/heads/feature/cobro-rapido-mostrador' || github.ref == 'refs/heads/feature/cambio-producto-contacto' || github.ref == 'refs/heads/feature/caja-pendientes-tendencias' || github.ref == 'refs/heads/feature/caja-pausa-guardado-directo' || github.ref == 'refs/heads/feature/caja-panel-mostrador' || github.ref == 'refs/heads/feature/caja-hoja-hora-pico' || github.ref == 'refs/heads/feature/caja-ayuda-relevo' || github.ref == 'refs/heads/feature/caja-importar-libreta'
         run: |
           npm ci --prefix firebase-operativa/pruebas --ignore-scripts
           cd firebase-operativa
@@ -117,17 +118,17 @@ jobs:
           path: ensayo-privado/
           if-no-files-found: error
       - name: Compilar Caja operativa sin configuración
-        if: github.ref == 'refs/heads/feature/caja-reparto-operativo' || github.ref == 'refs/heads/feature/direccion-pendiente-telefono' || github.ref == 'refs/heads/feature/cobro-rapido-mostrador' || github.ref == 'refs/heads/feature/cambio-producto-contacto' || github.ref == 'refs/heads/feature/caja-pendientes-tendencias' || github.ref == 'refs/heads/feature/caja-pausa-guardado-directo' || github.ref == 'refs/heads/feature/caja-panel-mostrador' || github.ref == 'refs/heads/feature/caja-hoja-hora-pico' || github.ref == 'refs/heads/feature/caja-ayuda-relevo'
+        if: github.ref == 'refs/heads/feature/caja-reparto-operativo' || github.ref == 'refs/heads/feature/direccion-pendiente-telefono' || github.ref == 'refs/heads/feature/cobro-rapido-mostrador' || github.ref == 'refs/heads/feature/cambio-producto-contacto' || github.ref == 'refs/heads/feature/caja-pendientes-tendencias' || github.ref == 'refs/heads/feature/caja-pausa-guardado-directo' || github.ref == 'refs/heads/feature/caja-panel-mostrador' || github.ref == 'refs/heads/feature/caja-hoja-hora-pico' || github.ref == 'refs/heads/feature/caja-ayuda-relevo' || github.ref == 'refs/heads/feature/caja-importar-libreta'
         run: |
           gradle --no-daemon -PrepartoOperativo=true :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Pollo-Fiestero-Caja-1.4.31-Operativa.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Pollo-Fiestero-Caja-1.4.31-Operativa.apk | grep -E "package: name='mx.pollofiestero.pos.caja' versionCode='38'"
-          cmp <("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Pollo-Fiestero-POS.apk |grep 'Signer #1 certificate SHA-256 digest:') <("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Pollo-Fiestero-Caja-1.4.31-Operativa.apk |grep 'Signer #1 certificate SHA-256 digest:')
+          cp app/build/outputs/apk/debug/app-debug.apk Pollo-Fiestero-Caja-1.4.32-Operativa.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Pollo-Fiestero-Caja-1.4.32-Operativa.apk | grep -E "package: name='mx.pollofiestero.pos.caja' versionCode='39'"
+          cmp <("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Pollo-Fiestero-POS.apk |grep 'Signer #1 certificate SHA-256 digest:') <("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Pollo-Fiestero-Caja-1.4.32-Operativa.apk |grep 'Signer #1 certificate SHA-256 digest:')
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/feature/caja-reparto-operativo' || github.ref == 'refs/heads/feature/direccion-pendiente-telefono' || github.ref == 'refs/heads/feature/cobro-rapido-mostrador' || github.ref == 'refs/heads/feature/cambio-producto-contacto' || github.ref == 'refs/heads/feature/caja-pendientes-tendencias' || github.ref == 'refs/heads/feature/caja-pausa-guardado-directo' || github.ref == 'refs/heads/feature/caja-panel-mostrador' || github.ref == 'refs/heads/feature/caja-hoja-hora-pico' || github.ref == 'refs/heads/feature/caja-ayuda-relevo'
+        if: github.ref == 'refs/heads/feature/caja-reparto-operativo' || github.ref == 'refs/heads/feature/direccion-pendiente-telefono' || github.ref == 'refs/heads/feature/cobro-rapido-mostrador' || github.ref == 'refs/heads/feature/cambio-producto-contacto' || github.ref == 'refs/heads/feature/caja-pendientes-tendencias' || github.ref == 'refs/heads/feature/caja-pausa-guardado-directo' || github.ref == 'refs/heads/feature/caja-panel-mostrador' || github.ref == 'refs/heads/feature/caja-hoja-hora-pico' || github.ref == 'refs/heads/feature/caja-ayuda-relevo' || github.ref == 'refs/heads/feature/caja-importar-libreta'
         with:
           name: Caja-Operativa-Firmada
-          path: Pollo-Fiestero-Caja-1.4.31-Operativa.apk
+          path: Pollo-Fiestero-Caja-1.4.32-Operativa.apk
           if-no-files-found: error
   publicar:
     needs: android

@@ -1,10 +1,12 @@
 'use strict';
 const Learning=(()=>{
   const hub=document.getElementById('learn');
-  const version='1.4.31';
+  const version='1.4.32';
   const sizes=['Normal','Grande','Muy grande'];
   const sections={guide:'Paso a paso',test:'Practicar',faq:'Preguntas',errors:'Errores',news:'Novedades'};
   const faq=[
+    ['¿Cómo paso las rayas de la libreta?','Manda una foto completa al chat y pide el archivo PF-LIBRETA-1. Indica la fecha, los pagos y si hay ventas repetidas en la tablet. En Historial, toca Importar libreta y elige el archivo. Revisa los productos y confirma los cobros. También puedes pegar el texto o capturar los totales a mano.'],
+    ['¿Qué se registra de la hoja?','Solo ventas cobradas y sus tarifas de envío. Las porciones entre paréntesis son existencias. Registra por separado la apertura y los movimientos. La libreta se suma al corte y a Excel sin crear folios ni avisar al repartidor.'],
     ['¿Cómo registro la primera venta?','Toca los productos en Caja. Revisa la orden, recibe el dinero y elige el método. Si te dan el importe justo, Efectivo exacto cobra en un toque. El folio identifica el pedido hasta la entrega.',0],
     ['¿Qué es Hora pico?','Es la cuadrícula de Caja para vender en mostrador. Cada toque suma una presentación. Deshacer retira el último toque. Puedes volver a Caja con la misma orden.',1],
     ['¿Cómo doy cambio?','En Hora pico toca Revisar y dar cambio. En Caja usa Revisar y cobrar. Marca el billete o escribe la cantidad recibida, verifica el cambio y confirma una sola vez.',0],
@@ -22,6 +24,7 @@ const Learning=(()=>{
     ['¿Cómo uso la impresora?','Vincula la térmica compatible en Android y selecciónala en Hora pico, Impresora. Al cobrar en mostrador se envían dos copias. En Tickets puedes revisarlas y reimprimirlas.']
   ];
   const errors=[
+    ['La libreta no cuadra o la cargué dos veces','Comprueba la promoción de dos pollos, los pagos y las tarifas de envío. Solo se guarda una hoja por fecha. En Historial, abre Ver libreta y corrige o retira la hoja antes de cerrar el día. Los folios de la tablet se conservan.'],
     ['No sé si ya cobré','Revisa Último cobro, compara folio, importe y método. Confirma el estado del folio en Pedidos o Historial antes de volver a cobrar. Guardar sin cobrar deja el pago pendiente.'],
     ['El pedido pagado sigue en Mostrador','Todavía falta entregarlo. Marca lo que salió de cocina y, cuando el cliente tenga todo, toca Entregar. En los mixtos revisa las dos parrillas.',8],
     ['Marqué una entrega por accidente','En Mostrador tienes 15 segundos para Deshacer entrega. El cobro se conserva. Si ya pasó ese tiempo revisa el folio en Pedidos y avisa al encargado antes de hacer otro movimiento.'],
@@ -34,6 +37,8 @@ const Learning=(()=>{
     ['El efectivo no cuadra','Compara el fondo, las ventas en efectivo, las devoluciones, compras y retiros. Los aportes personales se registran por separado. Evita descontar una compra otra vez en otros retiros.',6]
   ];
   const changes=[
+    ['Importar libreta','Pasa las ventas en papel desde Historial. Revisa importes, corrige rayas y guarda el resumen del día. El respaldo cifrado incluye las libretas y sus correcciones.'],
+    ['Desde Caja 1.4.31','Siguen disponibles la práctica, la ayuda y el relevo.'],
     ['Recibir caja','Revisa pagos pendientes, preparación, entregas, borradores y efectivo esperado en una sola consulta.'],
     ['Último cobro','El pago más reciente de hoy sigue visible aunque guardes otro pedido sin cobrar.'],
     ['Letras y contador','El número de Pedidos tiene su propio espacio. Elige arriba el tamaño de letra que te resulte más cómodo.'],
@@ -113,6 +118,7 @@ const Learning=(()=>{
     ['[data-rush=choose]','Controla qué complementos quedan a la vista en Hora pico. Los ocultos siguen en Caja.'],
     ['#navOrders,[data-order-filter]','Consulta los folios por estado. Los pendientes de pago o entrega se cuentan una vez.'],
     ['#navCustomers,[data-pick-customer]','Busca o registra una ficha para reutilizar su dirección, teléfono y colonia.'],
+    ['[data-book]','Revisa la hoja del día. Cuenta solo ventas cobradas que todavía faltan en la tablet.'],
     ['#navHist,[data-history-tab]','Consulta cortes, ventas por producto y método de pago, recibos y evolución de ventas.'],
     ['[data-fast-delivery],[data-delivery-type=delivery]','Cambia a domicilio. Elige la colonia para sumar el envío y revisa los datos del cliente.'],
     ['#expectedCash','Anota con cuánto pagará el cliente para preparar el cambio del repartidor. El pedido sigue sin cobrar.'],

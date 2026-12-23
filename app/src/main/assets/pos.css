@@ -646,3 +646,47 @@ button.rushReview{background:none;border:none;flex:1;display:flex;align-items:ce
   #rush .rushRecent button{min-height:38px}
   .rushScreen>header{padding-block:0}
 }
+
+/* Revisión de la libreta diaria */
+.bookPanel,.bookDate,.bookActions,.bookAdd,.bookFees,.bookBreak>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bookPanel{padding:12px 15px;margin:12px 0;background:var(--card);border:1px solid var(--line);border-radius:14px;flex-wrap:wrap}
+.bookPanel small,.bookLine small,.bookActions small{display:block;margin-top:3px;color:var(--muted)}
+.bookActions,.bookDate,.bookFees{flex-wrap:wrap}
+.bookActions>div{flex:1 1 180px}
+.bookActions button,.bookPanel button{width:auto;margin:0}
+.bookStart,.bookWrap,.bookActions{overflow-wrap:anywhere;line-height:1.35}
+.bookStart button{width:100%}
+.bookWrap{padding:14px 18px}
+.bookWrap h3{margin:14px 0 5px}
+.bookWrap .hint{margin:4px 0 10px}
+.bookWrap summary,.bookStart summary{cursor:pointer;color:var(--accent);font-weight:700;padding:12px 0}
+.bookStart textarea,.bookWrap input:not([type=checkbox]),.bookAdd select{display:block;width:100%;min-width:0;font:inherit;color:var(--ink);background:var(--card);border:1px solid #b7a997;border-radius:9px;padding:7px 8px;min-height:44px}
+.bookStart textarea{resize:vertical}
+.bookStart details{margin:12px 0;border-block:1px solid var(--line)}
+.bookWarn{border-left:4px solid #c78619;background:#fff0d0;border-radius:6px;padding:12px;margin:8px 0}
+.bookLine{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 6.2em 7.5em 44px;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.bookLine label,.bookPayments label,.bookFees{font-size:.91rem;font-weight:650;min-width:0}
+.bookLine input,.bookPayments input,.bookFees input{font-variant-numeric:tabular-nums}
+.bookLine button{font-size:1.4rem;color:var(--accent);background:none;border:0;min-height:44px;align-self:end}
+.bookAdd{margin:12px 0}
+.bookAdd button{margin:0;width:auto;flex:none}
+.summary .cutBreakdown span,.summary .cutBreakdown small{color:#f5e5cc}
+.bookStart textarea{font-size:.91rem}
+.bookStart .hint{line-height:1.4}
+.bookWrap .bookFees input:not([type=checkbox]){width:8em}
+.bookPayments{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.bookCheck{display:flex;gap:10px;align-items:center;min-height:46px;font-weight:600;cursor:pointer;margin-top:5px}
+.bookCheck input{width:23px;height:23px;margin:0;flex:none;accent-color:var(--accent)}
+.bookBreak>div{padding:7px 0;border-bottom:1px solid var(--line)}
+.bookBreak p{font-weight:650}
+#bookTotal{font-size:1.1rem}
+#bookBalance{font-weight:600}
+@media(max-width:570px){
+  .bookWrap{padding:10px 12px}
+  .bookLine{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}
+  .bookLine>div{grid-column:1/-1}
+  .bookLine small{display:inline;margin-left:8px}
+  .bookActions{gap:4px}
+  .bookActions button{flex:1 1 auto}
+  .bookPanel button{width:100%}
+}

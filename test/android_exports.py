@@ -227,6 +227,19 @@ with TemporaryDirectory() as out:
     assert page.evaluate("document.querySelectorAll('#ordersByOrigin [data-origin-order]').length") == 3
     assert page.evaluate("document.querySelector('#ordersByOrigin [data-origin-order=\"3\"] .badge.void').textContent") == 'Anulada'
     print('APK: cobro directo, vuelta a caja, venta de mostrador entregada y pedido pendiente anulado con bitácora.')
+    page.click('[data-book=open]')
+    page.evaluate("""document.querySelector('#bookText').value=JSON.stringify({
+        formato:'PF-LIBRETA-1',fecha:'2025-01-05',productos:[{id:'dos',cantidad:1},{id:'medio',cantidad:1}],
+        pagos:{efectivo:350,tarjeta:120,transferencia:0}})""")
+    page.click('[data-book=paste]')
+    page.click('#bookConfirm')
+    page.click('[data-book=save]')
+    page.wait("document.querySelector('.summary strong')?.textContent==='$470'")
+    page.wait("document.querySelector('#drawerCashSales')?.textContent==='$350'")
+    assert page.evaluate("document.querySelectorAll('#chargedReceipts [data-ticket]').length")==0
+    page.click('#today')
+    page.wait("document.querySelector('.summary strong')?.textContent==='$370'")
+    print('APK: libreta en otra fecha, con pagos por separado y sin crear folios.')
     # Verify the customer workflow in the packaged assets, not only browser files.
     page.click('#navCustomers')
     page.click('[data-new-customer]')

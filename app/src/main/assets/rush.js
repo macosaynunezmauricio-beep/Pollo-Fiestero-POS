@@ -74,7 +74,7 @@ const Rush=(()=>{
     const stat=(name,value)=>`<span><small>${name}</small><strong>${value}</strong></span>`;
     $('#rushLedger').innerHTML=stat('Ventas de hoy',money(totals.total))+
       stat(fund?'Caja esperada':'Sin apertura',fund?money(expected):'—')+
-      Model.methods.map(k=>stat(k+' · '+paid.filter(t=>t.method===k).length,money(totals.payments[k]||0))).join('')+
+      Model.methods.map(k=>stat(k+(paid.some(t=>t.notebook&&t.split[k])?' · con libreta':' · '+paid.filter(t=>t.method===k).length),money(totals.payments[k]||0))).join('')+
       (owed.length?`<button class="quiet rushOwed" data-movements>Por devolver · ${owed.length===1?htmlText(owed[0].name):owed.length+' personas'} ${money(owed.reduce((v,p)=>v+p.amount,0))}</button>`:'');
     $('#rushStock').textContent=fund?'Existencias':'Abrir día';
     $('#rushStock').dataset.inventoryMode=fund?'overview':'opening';
@@ -87,7 +87,7 @@ const Rush=(()=>{
   async function reload(){
     const token=++version,day=today();
     try{
-      const [sales,data,rules,hidden]=await Promise.all([Storage.range(),readInventory(),readRules(),Storage.getSetting('rushHidden')]);
+      const [sales,data,rules,hidden]=await Promise.all([Storage.activity(),readInventory(),readRules(),Storage.getSetting('rushHidden')]);
       if(token!==version||!enabled||view!=='caja'||day!==today())return;
       if(!DailyInventory.validHidden(hidden??[]))throw new Error('Revisa los complementos visibles.');
       session={day,sales:sales.filter(t=>t.day===day||Model.saleDay(t)===day),data,rules,hidden:hidden??[]};

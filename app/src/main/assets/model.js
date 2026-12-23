@@ -183,7 +183,8 @@ const Model = (() => {
     return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;
   }
   const paymentTimeKnown=t=>saleDay(t)===localDay(t.paidAt||t.time);
-  const reportable=s=>paid(s)&&stage(s)!=='void';
+  const reportable=s=>s.notebook===true||paid(s)&&stage(s)!=='void';
+  const paidBy=(s,method)=>s.notebook?s.split[method]:s.method===method?s.total:0;
   function canPlanDeliveryCash(s){
     return s.delivery?.type==='delivery'&&!paid(s)&&['active','ready'].includes(stage(s));
   }
@@ -380,7 +381,10 @@ const Model = (() => {
     };
     for (const sale of sales) {
       result.total += sale.total;
-      result.payments[sale.method]=(result.payments[sale.method]||0)+sale.total;
+      if(sale.notebook){
+        for(const m of methods)result.payments[m]=(result.payments[m]||0)+sale.split[m];
+        if(sale.fees)result.notebookFees=(result.notebookFees||0)+sale.fees;
+      }else result.payments[sale.method]=(result.payments[sale.method]||0)+sale.total;
       if (sale.delivery?.type==='delivery') {
         result.deliveries.total+=feeOf(sale.delivery);
         result.deliveries.count++;
@@ -441,11 +445,12 @@ const Model = (() => {
         else if((t.audit||[]).some(e=>['pay','payment-date'].includes(e.kind)&&localDay(e.time)===day))
           lateRecords.push(t);
       }
+      if(t.notebook)continue;
       if(t.day===day)placed.push(t);
       else if(!reportable(t)&&(saleDay(t)===day||(t.audit||[]).some(e=>localDay(e.time)===day)))other.push(t);
     }
     return {charged:charged.reverse(),placed:placed.reverse(),other:other.reverse(),lateRecords:lateRecords.reverse()};
   }
-  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,hasAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,openPickup,mixedPickup,mainsChanged,inHand,pickupExtras,saleDay,reportable,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
+  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,hasAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,openPickup,mixedPickup,mainsChanged,inHand,pickupExtras,saleDay,reportable,paidBy,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;
