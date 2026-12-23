@@ -22,7 +22,7 @@ def digest(text):
 
 
 def package(rush=False):
-    database = 'pollo-fiestero-ensayo-hora-pico-1430' if rush else DB
+    database = 'pollo-fiestero-ensayo-hora-pico-1431' if rush else DB
     html = (ASSETS / 'index.html').read_text()
     css = (ASSETS / 'pos.css').read_text() + """
 #demoBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f6dfad;
@@ -31,6 +31,8 @@ padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
 @media(max-width:360px){#demoBar{font-size:12px;padding:0 7px}}
 @media(max-height:520px){#demoReset{min-height:30px}}
 """
+    css += (ASSETS / 'learning.css').read_text()
+    html = replace_once(html, '<link rel="stylesheet" href="learning.css">', '')
     if rush:
         css += '''
 @media(min-width:721px) {
@@ -40,7 +42,7 @@ padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
 @media(max-width:720px){.rushScreen #demoReset{min-height:30px}}
 '''
     html = replace_once(html, '<link rel="stylesheet" href="pos.css">', '<style>'+css+'</style>')
-    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Hora pico · Caja 1.4.30' if rush else 'Prueba de Mostrador · Caja 1.4.29') + '</title>')
+    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Hora pico · Caja 1.4.31' if rush else 'Prueba de Mostrador · Caja 1.4.29') + '</title>')
     html = replace_once(html, '<body>', '''<body>
 <div id="demoBar"><span>PRUEBA · Datos ficticios</span><button id="demoReset">Reiniciar prueba</button></div>''')
     photos = {p.stem: 'data:image/webp;base64,'+base64.b64encode(p.read_bytes()).decode()
@@ -69,7 +71,7 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
 });
 """
     if rush:
-        setup = setup.replace('los seis pedidos ficticios', 'la hoja inicial').replace('ensayo1429.', 'ensayo1430.')
+        setup = setup.replace('los seis pedidos ficticios', 'la hoja inicial').replace('ensayo1429.', 'ensayo1431.')
     scripts = []
 
     def inline(match):
@@ -78,7 +80,7 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
         if name == 'storage.js':
             code = replace_once(code, "pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos'", repr(database))
         if name == 'mostrador.js':
-            code = replace_once(code, 'mostrador.lugares', 'ensayo1430.lugares' if rush else 'ensayo1429.lugares')
+            code = replace_once(code, 'mostrador.lugares', 'ensayo1431.lugares' if rush else 'ensayo1429.lugares')
         if name == 'pos.js':
             code = replace_once(code, 'img/${p.image}.webp', '${demoImages[p.image]}')
             code = replace_once(code, 'await Storage.open();', 'await Storage.open();await demoHoja();' if rush else 'await Storage.open();await demoMostrador();')

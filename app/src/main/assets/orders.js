@@ -17,7 +17,15 @@ function renderPendingOrders(now=Date.now()){
   const nav=$('#navOrders');
   const total=pendingFolios.size, late=delayedSince(oldestFulfillment,now);
   const label=total?'Pedidos · '+total:'Pedidos';
-  if(nav.textContent!==label)nav.textContent=label;
+  if(nav.textContent!==label){
+    nav.textContent='Pedidos';
+    if(total){
+      const badge=document.createElement('b');
+      badge.className='orderCount';
+      badge.innerHTML='<span> · </span>'+total;
+      nav.append(badge);
+    }
+  }
   nav.classList.toggle('navDelayed',late);
   const description=total?label+(total===1?' pendiente':' pendientes')+(late?'. Hay pedidos con '+orderDelayMinutes+' minutos o más.':''):null;
   if(nav.getAttribute('aria-label')!==description){
@@ -26,6 +34,7 @@ function renderPendingOrders(now=Date.now()){
 }
 function setPendingOrders(rows){
   Mostrador.sync(rows);
+  Shift.sync(rows);
   pendingFolios.clear();fulfillmentTimes.clear();oldestFulfillment=Infinity;
   for(const row of rows)cachePendingOrder(row);
   renderPendingOrders();
@@ -46,6 +55,7 @@ function cachePendingOrder(row){
 }
 function trackPendingOrder(row){
   Mostrador.track(row);
+  Shift.track(row);
   cachePendingOrder(row);
   renderPendingOrders();
 }
@@ -551,7 +561,7 @@ async function updateOrder(kind){
           !ordersRows.some(row=>row.id!==updated.id&&missingAddress(row)))ordersFilter=updated.stage;
       await orders({keepScroll:kind==='delivery-address'});
     }
-    if(view==='caja'&&(lastCheckout?.saved.id===updated.id||Model.openPickup(t)))catalog();
+    if(view==='caja')catalog();
     if(view==='mostrador'){
       Mostrador.render();
       if(['pay','void','edit'].includes(kind)){

@@ -48,10 +48,11 @@ const Rush=(()=>{
       </div>
       <div id="rushDock">
         <div class="rushRecent">
-          ${lastCheckout?`<button class="quiet" data-last-checkout>Folio ${folio(lastCheckout.saved)} · ${Model.stage(lastCheckout.saved)==='void'?'Anulado':Model.paid(lastCheckout.saved)?'Pagado':'Por cobrar'} · ${money(lastCheckout.saved.total)}${lastCheckout.saved.change?' · Cambio '+money(lastCheckout.saved.change):''}</button>
+          ${Shift.lastButton()}
+          ${lastCheckout?`<button class="quiet" data-last-checkout>${Shift.isLatest(lastCheckout.saved)?'Último cobro · #'+folio(lastCheckout.saved)+' · '+lastCheckout.saved.method:'Folio '+folio(lastCheckout.saved)+' · '+(Model.stage(lastCheckout.saved)==='void'?'Anulado':Model.paid(lastCheckout.saved)?'Pagado':'Por cobrar')} · ${money(lastCheckout.saved.total)}${lastCheckout.saved.change?' · Cambio '+money(lastCheckout.saved.change):''}</button>
           ${Model.canDeliverPickup(lastCheckout.saved)?'<button class="secondary" data-last-deliver>Entregar</button>':''}
           ${Thermal.action(lastCheckout.saved)}`:'<button class="quiet" data-recent>Últimos folios</button>'}
-          <span id="printState" role="status"></span>
+          ${Shift.button()}<span id="printState" role="status"></span>
           ${pausedDrafts.length?`<button class="secondary" data-rush="paused">En pausa · ${pausedDrafts.length}</button>`:''}
         </div>
         <div id="rushCart"></div>
@@ -69,12 +70,7 @@ const Rush=(()=>{
       const id=Stock.productId(p.id);
       session.sold.set(id,(session.sold.get(id)||0)+p.qty);
     }
-    const daily=CashClose.dailyRecord(savedDailyCash,day);
-    const fund=CashClose.latestOpening(savedDailyCash,day);
-    const closed=CashClose.latestClose(savedDailyCash,day);
-    const net=CashClose.ledger(daily?.moves).net;
-    const expected=(fund?.amount||0)+(totals.payments.Efectivo||0)+net-(closed?.withdrawals||0);
-    const owed=CashClose.balances(savedDailyCash,day);
+    const {fund,expected,owed}=Shift.amounts(day,totals.payments.Efectivo||0);
     const stat=(name,value)=>`<span><small>${name}</small><strong>${value}</strong></span>`;
     $('#rushLedger').innerHTML=stat('Ventas de hoy',money(totals.total))+
       stat(fund?'Caja esperada':'Sin apertura',fund?money(expected):'—')+
@@ -151,8 +147,8 @@ const Rush=(()=>{
         ${pauseButton()}
       </div>
       <div class="rushCharge">
-        ${delivery?'':Model.methods.map((k,i)=>`<button class="${i?'secondary':'primary'}" data-rush-pay="${i}" data-rush-draft="${draft}" data-total="${orderTotal()}" ${disabled}>${i?k:'Efectivo exacto'}</button>`).join('')}
-        <button class="${delivery?'primary':'secondary'}" data-pay ${disabled}>${delivery?'Revisar domicilio':'Revisar / cambio'}</button>
+        ${delivery?'':Model.methods.map((k,i)=>`<button class="${i?'secondary':'primary'}" data-rush-pay="${i}" data-rush-draft="${draft}" data-total="${orderTotal()}" ${disabled}>${i?k:'Efectivo exacto'+(count()?'<b>Cobrar '+money(orderTotal())+'</b>':'')}</button>`).join('')}
+        <button class="${delivery?'primary':'secondary'}" data-pay ${disabled}>${delivery?'Revisar domicilio':'Revisar y dar cambio'}</button>
         ${holdButton()}
         ${delivery?'':`<button class="secondary" data-fast-delivery ${disabled}>Domicilio</button>`}
       </div>`;

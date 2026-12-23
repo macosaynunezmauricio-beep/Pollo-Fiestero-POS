@@ -98,6 +98,7 @@ const Pilot = (() => {
     });
     document.querySelector('header nav').append(button);
     if(!isReal()){
+      document.querySelector('header .brand small').dataset.pilot='true';
       document.querySelector('header .brand small').textContent='ENSAYO DE CAJA · SOLO PEDIDOS FICTICIOS';
       document.title='El Pollo Fiestero · Ensayo de reparto';
     }

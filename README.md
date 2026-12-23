@@ -11,9 +11,17 @@ Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funci
 
 El borrador y los recibos se guardan en el dispositivo. Cobrar guarda la venta y retira el borrador en una sola transacción. Desinstalar la aplicación o borrar sus datos puede eliminar el historial.
 
+## Ayuda y relevo · Caja operativa 1.4.31
+
+- **Ayuda → Paso a paso** ofrece nueve lecciones cortas con precios de ejemplo. Se puede repetir una lección sin pistas o ensayar una venta libre en **Practicar** con los precios actuales del menú. Las órdenes de práctica viven en memoria, sin acceso de escritura a ventas, clientes, inventario, impresora ni reparto. Solo se recuerda en este equipo el avance, el tamaño de letra y si se consultaron las novedades.
+- **¿Qué hace este botón?** permite explorar la pantalla abierta. En las ventanas de cobro y edición, el botón **?** activa la misma consulta. Toca **Mover** para apartar el aviso y **Salir** para volver a operar. Preguntas y Errores permiten buscar por palabra.
+- **Recibir caja** se abre en Caja y en Hora pico. Lee los pendientes de todas las fechas y separa los borradores sin folio. Un mismo folio puede necesitar pago y preparación. Se muestra una sola vez por filtro. La consulta no abre ni cierra turnos. El efectivo esperado utiliza la misma cuenta del día que Hora pico e incluye el efecto de los aportes y devoluciones.
+- **Último cobro** muestra el pago vigente más recientemente registrado hoy, incluso después de guardar otro pedido sin cobrar o reiniciar la aplicación. El corte conserva la fecha contable del folio. Si se anula un cobro se recupera el anterior vigente.
+- Para probar la hoja con datos ficticios, usa `python3 tools/probar_mostrador.py /tmp/HoraPico.html --hora-pico`. Para probar la capacitación y el relevo en el servidor de pruebas local, ejecuta `python3 test/ayuda.py`.
+
 ## Hoja de hora pico · 1.4.30
 
-En **Caja → Hora pico** se mantiene la misma orden y el mismo catálogo. Toca **‹ Caja** para volver a la vista normal. La captura directa es para mostrador. **Revisar / cambio** permite ajustar cantidades, recibir billetes y añadir notas. Al pagar, el folio sigue en Mostrador hasta que se entregue.
+En **Caja → Hora pico** se mantiene la misma orden y el mismo catálogo. Toca **‹ Caja** para volver a la vista normal. La captura directa es para mostrador. **Revisar y dar cambio** permite ajustar cantidades, recibir billetes y añadir notas. Al pagar, el folio sigue en Mostrador hasta que se entregue.
 
 1. En **Abrir día** registra únicamente el fondo de la tienda y las existencias iniciales en porciones. El cero agota ese producto y el espacio en blanco deja el conteo sin activar. En **Existencias** puedes sumar entradas durante la jornada.
 2. **Complementos → Elegir** incluye los productos nuevos y las tortillas a granel. De inicio se ven todos. Marca los que quieras o usa **Con existencia inicial**, ajusta y guarda. La selección se conserva en la caja y su respaldo. Ocultar un producto mantiene su disponibilidad en la vista normal.
