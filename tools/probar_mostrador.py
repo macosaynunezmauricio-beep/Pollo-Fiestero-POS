@@ -21,12 +21,14 @@ def digest(text):
     return "'sha256-" + base64.b64encode(value).decode() + "'"
 
 
-def package(rush=False, training=False, notebook=False):
+def package(rush=False, training=False, notebook=False, simple=False):
     database = 'pollo-fiestero-ensayo-hora-pico-1431' if rush else DB
     if training:
         database = 'pollo-fiestero-ensayo-ayuda-1431'
     if notebook:
         database = 'pollo-fiestero-ensayo-libreta-1432'
+    if simple:
+        database = 'pollo-fiestero-ensayo-simple-1433'
     html = (ASSETS / 'index.html').read_text()
     css = (ASSETS / 'pos.css').read_text() + """
 #demoBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f6dfad;
@@ -35,17 +37,21 @@ padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
 @media(max-width:360px){#demoBar{font-size:12px;padding:0 7px}}
 @media(max-height:520px){#demoReset{min-height:30px}}
 """
-    css += (ASSETS / 'learning.css').read_text()
-    html = replace_once(html, '<link rel="stylesheet" href="learning.css">', '')
+    for sheet in ('learning.css', 'simple.css'):
+        css += (ASSETS / sheet).read_text()
+        html = replace_once(html, f'<link rel="stylesheet" href="{sheet}">', '')
     css += """
 .rushScreen #demoReset{min-height:30px}
+@media(min-width:721px) {
+  .catalogContent .layout .bag{height:clamp(395px,100vh - 138px,660px);height:clamp(395px,100dvh - 138px,660px)}
+}
 @media(min-width:1100px) {
   .rushScreen #demoBar{position:absolute;z-index:2;left:12px;top:5px;gap:5px;border-radius:7px;font-size:12px}
   .rushScreen .brand{visibility:hidden;min-width:260px}
 }
 """
     html = replace_once(html, '<link rel="stylesheet" href="pos.css">', '<style>'+css+'</style>')
-    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Libreta' if notebook else 'Ayuda y relevo' if training else 'Hora pico' if rush else 'Mostrador') + ' · Caja 1.4.32' + '</title>')
+    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Venta sencilla' if simple else 'Libreta' if notebook else 'Ayuda y relevo' if training else 'Hora pico' if rush else 'Mostrador') + ' · Caja 1.4.33' + '</title>')
     html = replace_once(html, '<body>', '''<body>
 <div id="demoBar"><span>PRUEBA · Datos ficticios</span><button id="demoReset">Reiniciar prueba</button></div>''')
     photos = {p.stem: 'data:image/webp;base64,'+base64.b64encode(p.read_bytes()).decode()
@@ -81,15 +87,19 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
         setup = setup.replace('ensayo1429.', 'ayuda1431.')
     if notebook:
         setup = setup.replace("los seis pedidos ficticios", "la libreta de ejemplo").replace("ensayo1429.", "libreta1432.")
+    if simple:
+        setup = setup.replace('ensayo1429.', 'simple1433.')
     scripts = []
 
     def inline(match):
         name = match.group(1)
         code = (ASSETS / name).read_text()
+        if simple:
+            code = code.replace("'pf.", "'simple1433.pf.")
         if name == 'storage.js':
             code = replace_once(code, "pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos'", repr(database))
         if name == 'mostrador.js':
-            places = 'libreta1432.lugares' if notebook else 'ayuda1431.lugares' if training else 'ensayo1431.lugares' if rush else 'ensayo1429.lugares'
+            places = 'simple1433.lugares' if simple else 'libreta1432.lugares' if notebook else 'ayuda1431.lugares' if training else 'ensayo1431.lugares' if rush else 'ensayo1429.lugares'
             code = replace_once(code, 'mostrador.lugares', places)
         if notebook and name == 'libretaui.js':
             code = replace_once(code, "modalView('notebook','Revisar libreta'", "modalView('notebook','Prueba · Revisar libreta'")
@@ -97,6 +107,8 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
             code = replace_once(code, 'img/${p.image}.webp', '${demoImages[p.image]}')
             seed = 'await demoHoja();' if rush else 'await demoMostrador();'
             start = 'document.querySelector("[data-rush=enter]").click();' if rush else 'Mostrador.open(46);'
+            if simple:
+                start = ''
             if training:
                 seed += 'await demoHoja();'
                 start = 'document.getElementById("navHelp").click();'
@@ -128,8 +140,8 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
 
 
 if __name__ == '__main__':
-    if (len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] in ('--hora-pico','--ayuda','--libreta'))) or Path(sys.argv[1]).suffix != '.html':
+    if (len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] in ('--hora-pico','--ayuda','--libreta','--simple'))) or Path(sys.argv[1]).suffix != '.html':
         raise SystemExit('Indica la ruta de salida con extensión .html')
-    output = package('--hora-pico' in sys.argv, '--ayuda' in sys.argv, '--libreta' in sys.argv)
+    output = package('--hora-pico' in sys.argv, '--ayuda' in sys.argv, '--libreta' in sys.argv, '--simple' in sys.argv)
     with Path(sys.argv[1]).open('x', encoding='utf-8') as f:
         f.write(output)

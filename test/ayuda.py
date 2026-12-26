@@ -23,9 +23,10 @@ with sync_playwright() as pw:
     tap('main [data-pause-draft]:visible')
     tap('[data-product=entero]')
     before=snapshot()
+    tap('#navMore')
     tap('#navHelp')
     tap('[data-section=news]')
-    expect(q('#learnPage')).to_contain_text('1.4.32')
+    expect(q('#learnPage')).to_contain_text('1.4.33')
     tap('[data-section=faq]')
     q('#learnSearch').fill('turbo')
     expect(q(".learnQA details:visible").first).to_contain_text("¿Qué es Hora pico?")
@@ -91,6 +92,7 @@ with sync_playwright() as pw:
     expect(q('.lastCheckout')).to_contain_text('Por cobrar')
     tap('[data-product=medio]')
     held=snapshot()
+    tap('#navMore')
     tap('[data-handoff]')
     expect(q('#shiftList button')).to_have_count(2)
     expect(q('.shiftDraft')).to_contain_text('Sin folio · 2')
@@ -114,6 +116,7 @@ with sync_playwright() as pw:
     expect(q('.lastPayment')).to_contain_text('0001')
     tap('[data-rush=enter]')
     expect(q('[data-paid-folio="1"]')).to_be_visible()
+    tap('#navMore')
     tap('#navHelp')
     expect(q('.graduated')).to_have_count(9)
     tap('[data-text="2"]')
@@ -127,7 +130,9 @@ with sync_playwright() as pw:
        setPendingOrders(Array.from({length:123},(_,id)=>({id:id+1,stage:'active',time:new Date().toISOString(),items:[{...Model.products[0],qty:1}],total:18500})))""")
     for view in ['rush','caja','mostrador']:
         if view=='caja':tap('[data-rush=leave]')
-        if view=='mostrador':tap('[data-open-counter]')
+        if view=='mostrador':
+            tap('#navOrders')
+            tap('.ordersTitle [data-open-counter]')
         for size in [0,1,2]:
             p.evaluate("n=>document.documentElement.dataset.textSize=n",size)
             for w,h in [(320,640),(375,750),(480,800),(600,960),(720,1050),(768,1024),(800,600),(960,600),(1024,600),(1280,800)]:

@@ -46,6 +46,7 @@ with sync_playwright() as p:
             expect(q('.orderMatch')).to_contain_text('Sin coincidencias')
         q('#clearOrders').click()
         expect(q('[data-order-filter=ready]')).to_have_attribute('aria-pressed','true')
+        q('#navMore').click()
         q('#navHist').click()
         q('[data-history-tab=trend]').click()
         expect(q('.trendTotal strong')).to_have_text('$1,110')

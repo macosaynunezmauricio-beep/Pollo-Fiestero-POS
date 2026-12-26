@@ -31,7 +31,7 @@ function simulatePilot({state='listo', connected=true, outbox=[]}={}){
   const small={};
   let linkTaps=0, rechecks=0;
   const ctx={
-    document:{createElement:()=>button,querySelector:s=>s==='header nav'?nav:small},
+    document:{createElement:()=>button,querySelector:s=>s==='#moreDelivery'?nav:s==='#navMore'?null:small},
     // Native internet state takes precedence over WebView's navigator.onLine.
     navigator:{onLine:true},
     window:{

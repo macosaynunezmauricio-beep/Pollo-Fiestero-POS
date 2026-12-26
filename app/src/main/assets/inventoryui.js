@@ -68,11 +68,6 @@ function inventoryPanel(data,orders,day){
 }
 
 let deferredOpening='';
-function shiftButton(day){
-  const needsOpening=!CashClose.latestOpening(savedDailyCash,day)&&deferredOpening!==day;
-  return `<div class="inventoryActions"><button class="secondary" data-inventory-open="" ${needsOpening?'data-inventory-mode="opening"':''}>${needsOpening?'Abrir día · Fondo y existencias':'Existencias'}</button>
-    ${needsOpening?'<button class="quiet" data-opening-later>Después</button>':''}</div>`;
-}
 const invModes={overview:'Día',opening:'Inicio',add:'Entrada',other:'Salida',count:'Conteo'};
 const invDayRows=()=>DailyInventory.rows(inventoryScope.data,inventoryScope.orders,inventoryScope.day);
 function invField(r,mode){
@@ -219,7 +214,7 @@ function refreshShiftUI(){
     const p=$('.inventoryPanel');
     if(p)p.outerHTML=inventoryPanel(data,orders,day);
   }
-  if(view==='caja'&&$('.inventoryActions'))$('.inventoryActions').outerHTML=shiftButton(Model.businessDay(new Date()));
+  if(view==='caja'&&$('#startDay'))$('#startDay').innerHTML=Simple.reminder(Model.businessDay(new Date()));
 }
 async function saveInventory(button){
   const s=inventoryScope,{day,mode,data,quick}=s;
@@ -335,10 +330,7 @@ document.addEventListener('input',e=>{
 });
 function handleInventory(b){
   const d=b.dataset;
-  if(d.openingLater!==undefined){
-    deferredOpening=Model.businessDay(new Date());
-    b.closest('.inventoryActions').outerHTML=shiftButton(deferredOpening);
-  }else if(d.inventoryOpen!==undefined){
+  if(d.inventoryOpen!==undefined){
     openInventory(d.inventoryOpen||Model.businessDay(new Date()),d.inventoryMode);
   }else if(d.invTicket&&view==='historial'){
     const t=tickets.find(x=>x.id===Number(d.invTicket));

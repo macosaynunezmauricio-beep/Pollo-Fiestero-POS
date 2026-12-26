@@ -185,7 +185,7 @@ async function orders({keepScroll=false}={}){
     const query=$('#orderSearch')?.value||'';
     ordersRows=all;
     orderIndex=indexOrders(all,Model.businessDay(new Date()));
-    main.innerHTML=`<section class="history"><div class="orderHeading"><div class="ordersTitle"><h1>Pedidos</h1>${Mostrador.shortcut()}</div>
+    main.innerHTML=`<section class="history"><div class="orderHeading"><div class="ordersTitle"><h1>Pedidos</h1>${Mostrador.shortcut()}<button class="secondary recentButton" data-recent>Últimos folios</button></div>
       <div class="orderSearch"><input type="search" id="orderSearch" autocomplete="off" maxlength="100"
         placeholder="Folio, nombre, teléfono o colonia" aria-label="Buscar pedido por folio, nombre, teléfono o colonia" aria-controls="ordersBody">
         <button type="button" id="clearOrders" class="quiet" hidden>Limpiar</button></div></div>

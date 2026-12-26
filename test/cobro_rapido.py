@@ -38,6 +38,7 @@ with sync_playwright() as p:
         }"""), width
         q('[data-last-deliver]').click()
         expect(q('.lastCheckout')).to_contain_text('Entregada')
+        q('#navMore').click()
         q('#navHist').click()
         expect(q('#chargedReceipts [data-ticket="1"]')).to_contain_text('$605')
         page.reload()

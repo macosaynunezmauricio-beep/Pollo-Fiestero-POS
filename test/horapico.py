@@ -121,6 +121,7 @@ with sync_playwright() as pw:
         assert page.evaluate("""() => document.documentElement.scrollWidth<=innerWidth &&
           [...document.querySelectorAll('.rushList,#rush,.rushCharge,.rushBar button')].every(e=>e.scrollWidth<=e.clientWidth+1) &&
           [...document.querySelectorAll('.rushCharge button')].every(b=>b.getBoundingClientRect().bottom<=innerHeight+1)"""),w
+    tap('#navMore')
     tap('#navHist')
     expect(q('#drawerExpected')).to_have_text('$1,560')
     expect(q('#drawerCashSales')).to_have_text('$185')

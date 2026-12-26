@@ -32,7 +32,7 @@ const Rush=(()=>{
       <div class="rushBar">
         <button class="secondary" data-rush="leave" aria-label="Salir de hora pico">‹ Caja</button>
         <h1>Hora pico</h1>
-        ${Mostrador.shortcut()}<button class="secondary" data-movements>Movimientos</button>
+        <button class="secondary" data-movements>Movimientos</button>
         <button class="secondary" data-inventory-open="" id="rushStock"></button>
         <button class="secondary" data-print-settings>Impresora</button>
       </div>
@@ -51,8 +51,8 @@ const Rush=(()=>{
           ${Shift.lastButton()}
           ${lastCheckout?`<button class="quiet" data-last-checkout>${Shift.isLatest(lastCheckout.saved)?'Último cobro · #'+folio(lastCheckout.saved)+' · '+lastCheckout.saved.method:'Folio '+folio(lastCheckout.saved)+' · '+(Model.stage(lastCheckout.saved)==='void'?'Anulado':Model.paid(lastCheckout.saved)?'Pagado':'Por cobrar')} · ${money(lastCheckout.saved.total)}${lastCheckout.saved.change?' · Cambio '+money(lastCheckout.saved.change):''}</button>
           ${Model.canDeliverPickup(lastCheckout.saved)?'<button class="secondary" data-last-deliver>Entregar</button>':''}
-          ${Thermal.action(lastCheckout.saved)}`:'<button class="quiet" data-recent>Últimos folios</button>'}
-          ${Shift.button()}<span id="printState" role="status"></span>
+          ${Thermal.action(lastCheckout.saved)}`:''}
+          <span id="printState" role="status"></span>
           ${pausedDrafts.length?`<button class="secondary" data-rush="paused">En pausa · ${pausedDrafts.length}</button>`:''}
         </div>
         <div id="rushCart"></div>

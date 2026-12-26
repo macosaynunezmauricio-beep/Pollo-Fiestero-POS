@@ -1,26 +1,26 @@
 'use strict';
 const Learning=(()=>{
   const hub=document.getElementById('learn');
-  const version='1.4.32';
+  const version='1.4.33';
   const sizes=['Normal','Grande','Muy grande'];
   const sections={guide:'Paso a paso',test:'Practicar',faq:'Preguntas',errors:'Errores',news:'Novedades'};
   const faq=[
-    ['¿Cómo paso las rayas de la libreta?','Manda una foto completa al chat y pide el archivo PF-LIBRETA-1. Indica la fecha, los pagos y si hay ventas repetidas en la tablet. En Historial, toca Importar libreta y elige el archivo. Revisa los productos y confirma los cobros. También puedes pegar el texto o capturar los totales a mano.'],
+    ['¿Cómo paso las rayas de la libreta?','Manda una foto completa al chat y pide el archivo PF-LIBRETA-1. Indica la fecha, los pagos y si hay ventas repetidas en la tablet. En Más abre Historial, toca Importar libreta y elige el archivo. Revisa los productos y confirma los cobros. También puedes pegar el texto o capturar los totales a mano.'],
     ['¿Qué se registra de la hoja?','Solo ventas cobradas y sus tarifas de envío. Las porciones entre paréntesis son existencias. Registra por separado la apertura y los movimientos. La libreta se suma al corte y a Excel sin crear folios ni avisar al repartidor.'],
     ['¿Cómo registro la primera venta?','Toca los productos en Caja. Revisa la orden, recibe el dinero y elige el método. Si te dan el importe justo, Efectivo exacto cobra en un toque. El folio identifica el pedido hasta la entrega.',0],
     ['¿Qué es Hora pico?','Es la cuadrícula de Caja para vender en mostrador. Cada toque suma una presentación. Deshacer retira el último toque. Puedes volver a Caja con la misma orden.',1],
-    ['¿Cómo doy cambio?','En Hora pico toca Revisar y dar cambio. En Caja usa Revisar y cobrar. Marca el billete o escribe la cantidad recibida, verifica el cambio y confirma una sola vez.',0],
+    ['¿Cómo doy cambio?','En Hora pico toca Revisar y dar cambio. En Caja usa Otros pagos y cambio. Marca el billete o escribe la cantidad recibida, verifica el cambio y confirma una sola vez.',0],
     ['¿Tarjeta y transferencia mueven dinero?','Confirma primero el pago en la terminal o en la cuenta. En Hora pico estos botones registran la venta al instante. La POS no procesa pagos bancarios.'],
     ['¿Cómo sustituyo un producto?','En Pedidos abre el folio, elige Modificar pedido y toca Cambiar junto al producto. Selecciona el reemplazo, revisa el total, escribe el motivo y guarda los cambios.',2],
     ['¿Cuándo uso Pausar o Guardar sin cobrar?','Pausa hasta dos borradores si todavía están eligiendo. Cuando confirmen el pedido, Guardar sin cobrar le da un folio y reserva productos. Después cobras en ese mismo folio.',3],
     ['¿Cómo registro a un cliente para reparto?','En Domicilio busca al cliente o crea una ficha. Revisa la colonia y el envío. Si lo pide, usa el domicilio de la ficha. Confirma el teléfono que se compartirá y anota el cambio previsto.',4],
     ['¿Cómo cobro poc chuc por importe?','En Poc-chuc elige A granel y escribe los pesos que te pidió el cliente. Revisa los gramos calculados antes de agregarlo.'],
     ['¿Qué complementos se ven hoy?','En Hora pico entra a Complementos y toca Elegir. Marca los de hoy o usa Con existencia inicial. Los demás siguen disponibles en la vista normal.',5],
-    ['¿Qué hago si ya agarraron las papas?','Busca el folio en Mostrador. Si las papas ya están incluidas en la orden, márcalas en Extras en mano. Si faltan, agrégalas una sola vez.',8],
+    ['¿Qué hago si ya agarraron las papas?','En Pedidos abre Mostrador y busca el folio. Si las papas ya están incluidas en la orden, márcalas en Extras en mano. Si faltan, agrégalas una sola vez.',8],
     ['¿Qué significa el número de Pedidos?','Cuenta folios pendientes de preparación, entrega o pago. Cada folio cuenta una vez. El color rojo avisa que hay pedidos que llevan 20 minutos o más esperando.'],
-    ['¿Cómo recibo la caja de otra persona?','Toca Recibir caja. Revisa los folios y las órdenes en pausa. Comprueba el efectivo esperado y lo que se debe devolver. Cierra la consulta para seguir atendiendo sin abrir otro día.',7],
-    ['¿Dónde anoto dinero prestado o compras?','Abre el día con el fondo del negocio. En Hora pico entra a Movimientos. En Aportar cambio escribe el nombre y la cantidad. Usa Devolver cambio al reintegrarlo y Compra para los gastos netos.',6],
-    ['¿Dónde veo el corte y la evolución de ventas?','En Historial elige la fecha para ver ventas por producto y forma de pago. Cuenta el efectivo y revisa diferencias antes de guardar el cierre. En Gráfica puedes comparar periodos.',7],
+    ['¿Cómo recibo la caja de otra persona?','En Más toca Recibir caja. Revisa los folios y las órdenes en pausa. Comprueba el efectivo esperado y lo que se debe devolver. Cierra la consulta para seguir atendiendo sin abrir otro día.',7],
+    ['¿Dónde anoto dinero prestado o compras?','En Más abre Existencias y registra el fondo del negocio. En Hora pico entra a Movimientos. En Aportar cambio escribe el nombre y la cantidad. Usa Devolver cambio al reintegrarlo y Compra para los gastos netos.',6],
+    ['¿Dónde veo el corte y la evolución de ventas?','En Más abre Historial y elige la fecha para ver ventas por producto y forma de pago. Cuenta el efectivo y revisa diferencias antes de guardar el cierre. En Gráfica puedes comparar periodos.',7],
     ['¿Cómo uso la impresora?','Vincula la térmica compatible en Android y selecciónala en Hora pico, Impresora. Al cobrar en mostrador se envían dos copias. En Tickets puedes revisarlas y reimprimirlas.']
   ];
   const errors=[
@@ -37,6 +37,10 @@ const Learning=(()=>{
     ['El efectivo no cuadra','Compara el fondo, las ventas en efectivo, las devoluciones, compras y retiros. Los aportes personales se registran por separado. Evita descontar una compra otra vez en otros retiros.',6]
   ];
   const changes=[
+    ['Caja simplificada','Toca un producto. Con efectivo exacto cobras de inmediato. Para calcular cambio, cobrar con tarjeta o registrar una transferencia toca Otros pagos y cambio.'],
+    ['Ver orden','Toca el resumen de la orden para revisar cantidades. En pausa te permite recuperar un pedido sin folio.'],
+    ['Pedidos','Aquí están Mostrador, Últimos folios y las órdenes pendientes.'],
+    ['Más','Aquí están Clientes, Historial, Existencias, Recibir caja, precios, reparto y ayuda. En Historial consulta el corte del día.'],
     ['Importar libreta','Pasa las ventas en papel desde Historial. Revisa importes, corrige rayas y guarda el resumen del día. El respaldo cifrado incluye las libretas y sus correcciones.'],
     ['Desde Caja 1.4.31','Siguen disponibles la práctica, la ayuda y el relevo.'],
     ['Recibir caja','Revisa pagos pendientes, preparación, entregas, borradores y efectivo esperado en una sola consulta.'],
@@ -116,6 +120,10 @@ const Learning=(()=>{
     ['[data-rush=enter]','Reúne los productos y cobros de mostrador en una cuadrícula y conserva tu orden.'],
     ['[data-rush=leave],#navCaja','Regresa a la captura de ventas. La orden abierta se conserva.'],
     ['[data-rush=choose]','Controla qué complementos quedan a la vista en Hora pico. Los ocultos siguen en Caja.'],
+    ['#navMore','Abre Clientes, Historial, Existencias, Recibir caja, precios, reparto y ayuda.'],
+    ['[data-show-paused]','Elige la orden que quieres retomar. La actual se pausa si tiene productos.'],
+    ['[data-review-cart]','Revisa productos y cantidades sin registrar un cobro.'],
+    ['[data-start-day]','Captura fondo de caja y productos disponibles al abrir.'],
     ['#navOrders,[data-order-filter]','Consulta los folios por estado. Los pendientes de pago o entrega se cuentan una vez.'],
     ['#navCustomers,[data-pick-customer]','Busca o registra una ficha para reutilizar su dirección, teléfono y colonia.'],
     ['[data-book]','Revisa la hoja del día. Cuenta solo ventas cobradas que todavía faltan en la tablet.'],

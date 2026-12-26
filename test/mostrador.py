@@ -15,10 +15,11 @@ with sync_playwright() as p:
         page.add_init_script("""window.RepartoPiloto={modo:()=> 'operativo',estado:()=> 'sin-vinculo',
             tieneInternet:()=>false,operativaPreparada:()=>true,vincular:()=>{},reintentarAvisos:()=>{}};""")
         page.goto(URL)
-        page.locator('[data-open-counter]').wait_for()
+        page.locator('[data-product=entero]').wait_for()
         page.evaluate(seed+';demoMostrador()')
         page.reload()
-        page.locator('[data-open-counter]').click()
+        page.locator('#navOrders').click()
+        page.locator('.ordersTitle [data-open-counter]').click()
         return page
 
     for w,h in [(320,480),(390,780),(660,360),(800,600),(1024,600)]:
@@ -44,7 +45,8 @@ with sync_playwright() as p:
         expect(q('[data-counter-id="46"]')).to_contain_text('Pagado')
         expect(q('[data-counter-action=give]')).to_be_disabled()
         page.reload()
-        q('[data-open-counter]').click()
+        q('#navOrders').click()
+        q('.ordersTitle [data-open-counter]').click()
         expect(q('[data-counter-id="46"]')).to_contain_text('Falta poc chuc')
         q('[data-part=poc]').click()
         expect(q('[data-counter-action=give]')).to_be_enabled()
@@ -92,7 +94,8 @@ with sync_playwright() as p:
     q('[data-quick-hold]:visible').click()
     expect(q('#navOrders')).to_contain_text('8')
     q('[data-product=cuarto]').click()
-    q('[data-open-counter]').click()
+    q('#navOrders').click()
+    q('.ordersTitle [data-open-counter]').click()
     expect(q('[data-counter-id]')).to_have_count(7)
     expect(q('[data-counter-id="47"]')).to_have_count(0)
     expect(q('[data-counter-id="48"]')).to_contain_text('½ pollo')

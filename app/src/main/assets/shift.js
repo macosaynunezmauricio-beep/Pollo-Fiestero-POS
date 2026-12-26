@@ -101,5 +101,5 @@ const Shift=(()=>{
     }else return false;
     return true;
   }
-  return {button,amounts,track,sync,isLatest,lastButton,click};
+  return {button,amounts,track,sync,isLatest,lastButton,hasPayment:()=>!!last(),click};
 })();

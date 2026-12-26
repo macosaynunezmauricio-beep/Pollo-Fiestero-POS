@@ -43,7 +43,9 @@ with sync_playwright() as p:
         modo:()=> 'operativo', estado:()=> 'sin-vinculo', tieneInternet:()=>false,
         operativaPreparada:()=>window.realEnabled, vincular:()=>{}, reintentarAvisos:()=>{}};""")
     page.goto('http://127.0.0.1:8363')
+    page.locator('#navMore').click()
     expect(page.locator('#pilotStatus')).to_be_visible()
+    page.locator('#closeMore').click()
     expect(page.locator('header .brand small')).to_have_text('PUNTO DE VENTA')
     r=page.evaluate("""async () => {
       const now=new Date(), common={day:Model.businessDay(now),time:now.toISOString(),
