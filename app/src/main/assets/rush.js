@@ -18,7 +18,7 @@ const Rush=(()=>{
   const items=id=>id==='unoMedio'?[product('entero'),product('medio')]:[product(id)];
   const card=id=>{
     const p=product(id);
-    const title=id==='unoMedio'?'1 + ½':titles[id]||p.name;
+    const title=id==='unoMedio'?'1½':titles[id]||p.name;
     const price=id==='granel'?'Por importe':id==='granelt'?money(Model.tortillaRate())+'/kg':
       money(items(id).reduce((v,i)=>v+i.price,0));
     return `<button type="button" class="rushItem" data-rush-item="${id}">
@@ -26,6 +26,7 @@ const Rush=(()=>{
       <b data-units></b></button>`;
   };
   function draw(){
+    const lastPay=lastCheckout&&Model.lastPayment(lastCheckout.saved);
     const {hidden}=session;
     const visible=sides().filter(p=>!hidden.includes(p.id));
     main.innerHTML=`<div id="rush" class="catalogContent">
@@ -49,7 +50,7 @@ const Rush=(()=>{
       <div id="rushDock">
         <div class="rushRecent">
           ${Shift.lastButton()}
-          ${lastCheckout?`<button class="quiet" data-last-checkout>${Shift.isLatest(lastCheckout.saved)?'Último cobro · #'+folio(lastCheckout.saved)+' · '+lastCheckout.saved.method:'Folio '+folio(lastCheckout.saved)+' · '+(Model.stage(lastCheckout.saved)==='void'?'Anulado':Model.paid(lastCheckout.saved)?'Pagado':'Por cobrar')} · ${money(lastCheckout.saved.total)}${lastCheckout.saved.change?' · Cambio '+money(lastCheckout.saved.change):''}</button>
+          ${lastCheckout?`<button class="quiet" data-last-checkout>${Shift.isLatest(lastCheckout.saved)?'Último cobro · #'+folio(lastCheckout.saved)+' · '+lastPay.method:'Folio '+folio(lastCheckout.saved)+' · '+(Model.stage(lastCheckout.saved)==='void'?'Anulado':Model.paid(lastCheckout.saved)?'Pagado':'Por cobrar')} · ${money(Shift.isLatest(lastCheckout.saved)?lastPay.amount:lastCheckout.saved.total)}${lastPay.change?' · Cambio '+money(lastPay.change):''}</button>
           ${Model.canDeliverPickup(lastCheckout.saved)?'<button class="secondary" data-last-deliver>Entregar</button>':''}
           ${Thermal.action(lastCheckout.saved)}`:''}
           <span id="printState" role="status"></span>
@@ -74,7 +75,7 @@ const Rush=(()=>{
     const stat=(name,value)=>`<span><small>${name}</small><strong>${value}</strong></span>`;
     $('#rushLedger').innerHTML=stat('Ventas de hoy',money(totals.total))+
       stat(fund?'Caja esperada':'Sin apertura',fund?money(expected):'—')+
-      Model.methods.map(k=>stat(k+(paid.some(t=>t.notebook&&t.split[k])?' · con libreta':' · '+paid.filter(t=>t.method===k).length),money(totals.payments[k]||0))).join('')+
+      Model.methods.map(k=>stat(k+(paid.some(t=>t.notebook&&t.split[k])?' · con libreta':' · '+paid.filter(t=>Model.paidBy(t,k)>0).length),money(totals.payments[k]||0))).join('')+
       (owed.length?`<button class="quiet rushOwed" data-movements>Por devolver · ${owed.length===1?htmlText(owed[0].name):owed.length+' personas'} ${money(owed.reduce((v,p)=>v+p.amount,0))}</button>`:'');
     $('#rushStock').textContent=fund?'Existencias':'Abrir día';
     $('#rushStock').dataset.inventoryMode=fund?'overview':'opening';
@@ -113,6 +114,11 @@ const Rush=(()=>{
     const limited=id==='granel'||id==='granelt';
     const proposed=limited?new Map([[id==='granel'?'poc':id,1]]):
       DailyInventory.usage(items(id).map(p=>({...p,qty:1})),rules);
+    if((id==='entero'||id==='unoMedio')&&!Stock.isOut('dos',day)){
+      const after=DailyInventory.usage(Model.pricedItems(order.items.concat(items(id).map(p=>({...p,qty:1})))),rules);
+      proposed.clear();
+      for(const [key,n] of after)if(n>(used.get(key)||0))proposed.set(key,n-(used.get(key)||0));
+    }
     if(!limited&&items(id).some(p=>Stock.isOut(p.id,day)))return null;
     let left;
     for(const [key,n] of proposed){
@@ -126,7 +132,7 @@ const Rush=(()=>{
   }
   function cart(){
     if(!enabled||!$('#rushCart'))return;
-    const used=DailyInventory.usage(order.items,session.rules);
+    const used=DailyInventory.usage(pricedBasket(),session.rules);
     for(const b of main.querySelectorAll('[data-rush-item]')){
       const id=b.dataset.rushItem,qty=cardQuantity(id),left=available(id,used);
       b.disabled=left===null;
@@ -141,7 +147,7 @@ const Rush=(()=>{
     const draft=htmlText(order.id);
     $('#rushCart').innerHTML=`<div class="rushOrder">
         <button type="button" class="rushReview" data-pay ${disabled}>
-        <span>${count()?orderSummary(order)+(delivery?' · Domicilio':''):'Nuevo pedido'}</span>
+        <span>${count()?(promoLabel()?promoLabel()+' · ':'')+orderSummary({items:pricedBasket()})+(delivery?' · Domicilio':''):'Nuevo pedido'}</span>
         <b>${money(orderTotal())}</b></button>
         <button class="secondary" data-undo-unit ${canUndo?'':'disabled'}>Deshacer</button>
         ${pauseButton()}
@@ -227,22 +233,12 @@ const Rush=(()=>{
     else if(d.rushItem){
       const id=d.rushItem;
       if(id==='granel'||id==='granelt')bulkDialog(id);
-      else if(id==='unoMedio')addPair();
+      else if(id==='unoMedio')addChickenPair();
       else change(product(id),1);
     }else if(d.rushPay!==undefined&&d.rushDraft===order.id&&Model.methods[d.rushPay]){
       finish(true,Number(d.total),null,Model.methods[d.rushPay]);
     }
     return true;
-  }
-  function addPair(){
-    // La libreta agrupa un entero y medio. Conservar las dos líneas y sus precios.
-    const pair=items('unoMedio');
-    for(const p of pair){
-      const row=order.items.find(i=>i.id===p.id);
-      if(row)row.qty++;else order.items.push({...p,qty:1});
-    }
-    lastAddition={orderId:order.id,id:'unoMedio',label:'1 + ½ pollo',pair:true,previous:lastAddition};
-    persistDraft();cart();
   }
   return {active,render,cart,reload,click};
 })();

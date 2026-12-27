@@ -381,7 +381,7 @@ function refreshStockWarning(){
   const node=$('#checkoutStock');
   if(!node?.stock)return;
   const {rules,rows}=node.stock;
-  const {used,short}=DailyInventory.shortages(rows,order.items,rules);
+  const {used,short}=DailyInventory.shortages(rows,pricedBasket(),rules);
   node.replaceChildren();
   if(!short.length)return;
   const row=short[0],button=document.createElement('button');

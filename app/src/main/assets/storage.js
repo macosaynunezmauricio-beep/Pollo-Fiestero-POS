@@ -171,7 +171,7 @@ const Storage = (() => {
     return orderLocks(t,daily,legacy);
   }
   function updateOrder(id,revision,action) {
-    const extras=action.kind==='pickup-extras',editing=extras||action.kind==='edit';
+    const extras=['pickup-extras','charge-extra'].includes(action.kind),editing=extras||action.kind==='edit';
     return run(pilotStores(editing?['ventas','caja']:['ventas']),'readwrite',(tx,done)=>{
       const store=tx.objectStore('ventas'), query=store.get(id);
       const box=editing?tx.objectStore('caja'):null;
@@ -211,7 +211,7 @@ const Storage = (() => {
               const newPresentations=updated.items.filter(p=>!before.items.some(x=>Stock.productId(x.id)===Stock.productId(p.id))
                 &&!historical.some(r=>r.from===Stock.productId(p.id)));
               const added=DailyInventory.rulesFor(newPresentations,configured);
-              if(added.length)updated.includedRules=[...historical,...added];
+              if(added.length)updated.includedRules=[...historical,...added.filter(r=>!historical.some(h=>h.from===r.from&&h.id===r.id))];
               // El folio ya descuenta la cantidad original. Comprobar solo
               // el consumo adicional y guardar en la misma transacción.
               if(extras&&DailyInventory.stateFor(inventory.result??[],before.day)){

@@ -2,6 +2,13 @@
 
 Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funcionan sin conexión. Las imágenes del menú son ilustrativas.
 
+## Venta ágil · 1.4.34
+
+- En Caja y Hora pico, **1½ pollos** agrega un entero y un medio a precios vigentes. Deshacer quita ambos. Las parejas de enteros se registran como Dos pollos si está disponible y cuesta menos. Los folios anteriores conservan sus precios.
+- En un folio pagado hoy de mostrador pendiente de entregar, **Cobrar extra** registra los complementos adicionales en el mismo folio. Usa el método del nuevo pago. Si eliges efectivo y dejas el importe en blanco, se registra exacto. La reimpresión detalla los pagos. Una corrección posterior de importe o método requiere confirmar el total corregido con un método único.
+- **Mostrador** muestra lo pendiente de cocina y los folios listos o por cobrar. Los pedidos mixtos descuentan la parte lista. Se excluyen domicilios y borradores.
+- **Deshacer entrega** conserva el cobro y restaura la etapa previa dentro de los 15 segundos siguientes a cada entrega local. Funciona desde Caja, Hora pico, Pedidos y Mostrador.
+
 ## Caja simplificada · 1.4.33
 
 - **Caja** conserva la orden en curso. **Hora pico** abre la cuadrícula. **En pausa** permite retomar hasta dos borradores sin folio.

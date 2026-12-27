@@ -124,7 +124,12 @@ const DailyInventory = ((model) => {
       return true;
     });
   }
-  const rulesFor=(items,rules)=>rules.filter(r=>items.some(p=>sourceId(p.id)===r.from));
+  // Si la tienda solo configuró los incluidos de un entero, una pareja
+  // automática conserva esos consumos. Las reglas explícitas de dos mandan.
+  function rulesFor(items,rules){
+    const fallback=items.some(p=>p.autoPairs&&p.id==='dos')&&!rules.some(r=>r.from==='dos');
+    return rules.filter(r=>items.some(p=>sourceId(p.id)===r.from)||fallback&&r.from==='entero');
+  }
   function usage(items,rules=[]){
     const quantities=new Map();
     const add=(id,n)=>quantities.set(id,(quantities.get(id)||0)+n);
@@ -132,7 +137,9 @@ const DailyInventory = ((model) => {
       const value=lineQty(line);
       if(!value)continue;
       add(...value);
-      for(const r of rules)if(r.from===sourceId(line.id))add(r.id,line.qty*r.amount);
+      const fallback=line.autoPairs&&line.id==='dos'&&!rules.some(r=>r.from==='dos');
+      const source=fallback?'entero':sourceId(line.id);
+      for(const r of rules)if(r.from===source)add(r.id,(fallback?line.autoPairs*2:line.qty)*r.amount);
     }
     return quantities;
   }

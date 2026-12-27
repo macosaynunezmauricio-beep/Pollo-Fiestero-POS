@@ -6,9 +6,9 @@ const Shift=(()=>{
   const payments=new Map();
   const newer=(a,b)=>!b||a.at>b.at||a.at===b.at&&a.id>b.id;
   function record(t){
-    const at=Date.parse(t.paidAt||t.time);
-    if(Model.reportable(t)&&Number.isFinite(at)&&Model.localDay(t.paidAt||t.time)===day){
-      const p={id:t.id,at,total:t.total,method:t.method,change:t.change,cut:Model.saleDay(t)};
+    const payment=Model.lastPayment(t),at=Date.parse(payment.time);
+    if(Model.reportable(t)&&Number.isFinite(at)&&Model.localDay(payment.time)===day){
+      const p={id:t.id,at,total:payment.amount,method:payment.method,change:payment.change,cut:Model.saleDay(t)};
       payments.set(t.id,p);
       if(newer(p,latest)||latest?.id===p.id)latest=p;
     }else if(payments.delete(t.id)&&latest?.id===t.id){

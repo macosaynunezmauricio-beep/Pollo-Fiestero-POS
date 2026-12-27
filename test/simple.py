@@ -1,4 +1,4 @@
-"""Caja 1.4.33. Venta, navegación y continuidad en teléfono y tablet."""
+"""Caja 1.4.34. Venta, navegación y continuidad en teléfono y tablet."""
 from os import environ
 from playwright.sync_api import sync_playwright, expect
 
@@ -26,7 +26,7 @@ with sync_playwright() as pw:
         p.reload()
         expect(q('[data-product=entero]')).to_be_visible()
         expect(q('[data-start-day]')).to_have_count(0)
-        assert q('[data-product]').evaluate_all("""cards=>cards.length===5 && cards.every(c=>{
+        assert q('[data-product]').evaluate_all("""cards=>cards.length===6 && cards.every(c=>{
           const r=c.getBoundingClientRect();
           return r.height>=44 && r.bottom<=innerHeight && c.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
         })"""),w

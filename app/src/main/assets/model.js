@@ -132,6 +132,7 @@ const Model = (() => {
   const inHand=p=>p.group===2&&Number.isSafeInteger(p.inHand)&&p.inHand>0?Math.min(p.inHand,p.qty):0;
   function withQuantity(p,qty,held=inHand(p)){
     const line={...p,qty};
+    if(p.autoPairs)line.autoPairs=Math.min(p.autoPairs,qty);
     if(held>0)line.inHand=Math.min(qty,held);
     else delete line.inHand;
     return line;
@@ -184,7 +185,69 @@ const Model = (() => {
   }
   const paymentTimeKnown=t=>saleDay(t)===localDay(t.paidAt||t.time);
   const reportable=s=>s.notebook===true||paid(s)&&stage(s)!=='void';
-  const paidBy=(s,method)=>s.notebook?s.split[method]:s.method===method?s.total:0;
+  // Los adicionales son cobros separados del mismo folio. El pago inicial
+  // conserva su método, efectivo recibido, cambio y hora originales.
+  const extraSum=s=>(s.extraPayments||[]).reduce((n,p)=>n+p.amount,0);
+  function payments(s){
+    if(!paid(s))return [];
+    return [{method:s.method,amount:s.total-extraSum(s),time:s.paidAt||s.time,received:s.received,change:s.change},
+      ...(s.extraPayments||[])];
+  }
+  const paidBy=(s,method)=>s.notebook?s.split[method]:s.extraPayments?
+    payments(s).reduce((n,p)=>n+(p.method===method?p.amount:0),0):s.method===method?s.total:0;
+  const paymentLabel=s=>s.extraPayments?methods.filter(m=>paidBy(s,m)>0).join(' + '):s.method;
+  const lastPayment=s=>s.extraPayments?.at(-1)||{time:s.paidAt||s.time,method:s.method,amount:s.total,change:s.change};
+  function validExtraPayments(s){
+    if(s.extraPayments===undefined)return true;
+    if(!Array.isArray(s.extraPayments)||!s.extraPayments.length||!paid(s)||!isPickup(s))return false;
+    for(const p of s.extraPayments){
+      if(!p||!methods.includes(p.method)||!Number.isSafeInteger(p.amount)||p.amount<1||
+        typeof p.time!=='string'||!Number.isFinite(Date.parse(p.time)))return false;
+      if(p.method==='Efectivo'?(!Number.isSafeInteger(p.received)||p.received<p.amount||p.change!==p.received-p.amount)
+         :p.received!=null||p.change!=null)return false;
+    }
+    const base=s.total-extraSum(s);
+    return Number.isSafeInteger(base)&&base>0&&(s.method!=='Efectivo'||s.received-s.change===base);
+  }
+  function canChargeExtra(s,day){
+    return openPickup(s)&&paid(s)&&saleDay(s)===day&&s.day===day;
+  }
+  function quoteExtra(s,additions){
+    if(!Array.isArray(additions)||!additions.length||additions.length>150||!openPickup(s)||!paid(s))
+      throw new Error('Revisa el folio y los adicionales.');
+    const items=s.items.slice(),seen=new Set();
+    let amount=0;
+    for(const {id,qty} of additions){
+      const p=products.find(item=>item.id===id);
+      if(!p||p.group!==2||seen.has(id)||!Number.isSafeInteger(qty)||qty<1||qty>999)
+        throw new Error('Revisa el complemento y su cantidad.');
+      seen.add(id);
+      const i=items.findIndex(old=>old.id===id);
+      if(i>=0&&items[i].price!==p.price)throw new Error('Cambió el precio de ese extra. Revisa el pedido.');
+      const old=items[i],n=(old?.qty||0)+qty;
+      if(n>999)throw new Error('Usa hasta 999 porciones por producto.');
+      if(old)items[i]=withQuantity(old,n,inHand(old));
+      else items.push({...p,qty});
+      amount+=qty*p.price;
+    }
+    if(items.length>150||!Number.isSafeInteger(amount)||amount<=0||total(items)!==s.total+amount)
+      throw new Error('Revisa el importe del folio.');
+    return {items,amount};
+  }
+  function chargeExtra(s,action,now){
+    if(!canChargeExtra(s,businessDay(now)))throw new Error('Elige un folio de mostrador cobrado hoy y pendiente de entrega.');
+    const {items,amount}=quoteExtra(s,action.additions);
+    if(!methods.includes(action.method)||action.amount!==amount)throw new Error('El importe cambió. Revisa el cobro del extra.');
+    const payment={method:action.method,amount,time:now.toISOString()};
+    if(action.method==='Efectivo'){
+      if(!Number.isSafeInteger(action.received)||action.received<amount)throw new Error('Revisa el efectivo del extra.');
+      payment.received=action.received;
+      payment.change=action.received-amount;
+    }
+    const next={...s,items,total:s.total+amount,extraPayments:[...(s.extraPayments||[]),payment]};
+    if(!validExtraPayments(next))throw new Error('Revisa los pagos de este folio.');
+    return withEvent(next,s,'charge-extra',now,'Adicional · '+action.method+' · $'+(amount/100).toFixed(2));
+  }
   function canPlanDeliveryCash(s){
     return s.delivery?.type==='delivery'&&!paid(s)&&['active','ready'].includes(stage(s));
   }
@@ -212,17 +275,52 @@ const Model = (() => {
       return withQuantity(product,qty);
     }).filter(p=>p.qty>0);
   }
+  // La bolsa conserva los toques para +, − y Deshacer. Solo la venta guardada
+  // usa la presentación real "dos". Nunca recalcular un folio al consultarlo.
+  function pricedItems(items,available=true){
+    const one=editProduct('entero'),pair=editProduct('dos');
+    if(!available||pair.price>=one.price*2)return items;
+    const eligible=p=>p.id==='entero'&&p.price===one.price;
+    const n=items.reduce((v,p)=>v+(eligible(p)?p.qty:0),0);
+    if(n<2)return items;
+    const existing=items.find(p=>p.id==='dos'&&p.price===pair.price);
+    const result=[];
+    let remaining=n%2,pairs=Math.floor(n/2);
+    for(const p of items){
+      if(eligible(p)){
+        if(!existing&&pairs){result.push({...pair,qty:pairs,autoPairs:pairs});pairs=0;}
+        if(remaining){result.push({...p,qty:remaining});remaining=0;}
+      }else result.push(p===existing?{...p,qty:p.qty+pairs,autoPairs:(p.autoPairs||0)+pairs}:p);
+    }
+    return result;
+  }
+  function production(rows){
+    const totals={quarters:0,grams:0,ready:0,unpaid:0};
+    for(const t of rows){
+      if(!openPickup(t))continue;
+      if(!paid(t))totals.unpaid++;
+      if(stage(t)==='ready'){totals.ready++;continue;}
+      for(const p of t.items){
+        if(p.group===0&&t.readyPart!=='chicken')totals.quarters+=p.quarters*p.qty;
+        if(p.group===1&&t.readyPart!=='poc')totals.grams+=p.grams*p.qty;
+      }
+    }
+    return totals;
+  }
   function orderEditChanges(s,action){
-    const items=editOrderItems(s,action.lines), totalAmount=totalSale(items,s.delivery);
+    const raw=editOrderItems(s,action.lines);
+    const singles=list=>list.reduce((n,p)=>n+(p.id==='entero'?p.qty:0),0);
+    const items=action.promotion&&singles(raw)!==singles(s.items)?pricedItems(raw):raw;
+    const totalAmount=totalSale(items,s.delivery);
     if(!items.length)throw new Error('Elige el producto de reemplazo para conservar este folio.');
     if(!Number.isSafeInteger(totalAmount))throw new Error('Revisa el importe del pedido.');
     const changed=items.length!==s.items.length||items.some((p,i)=>p.id!==s.items[i]?.id||p.price!==s.items[i]?.price||p.qty!==s.items[i]?.qty);
-    return {items,total:totalAmount,changed};
+    return {items,total:totalAmount,changed,discount:total(raw)-total(items)};
   }
   function snapshot(s){
     return {stage:stage(s),method:s.method||null,total:s.total,received:s.received??null,
       change:s.change??null,paidDay:paid(s)?saleDay(s):null,preferredMethod:s.preferredMethod??null,expectedCash:s.expectedCash??null,delivery:s.delivery?{...s.delivery}:null,
-      ...(s.readyPart?{readyPart:s.readyPart}:{}),
+      ...(s.readyPart?{readyPart:s.readyPart}:{}),...(s.extraPayments?{extraPayments:s.extraPayments}:{}),
       items:s.items.map(p=>({id:p.id,name:p.name,qty:p.qty,price:p.price,grams:p.grams,...(inHand(p)?{inHand:inHand(p)}:{})}))};
   }
   function withEvent(next,previous,kind,now,reason=''){
@@ -245,12 +343,13 @@ const Model = (() => {
       const name=action.part==='chicken'?'Pollo':action.part==='poc'?'Poc chuc':'Pedido';
       return withEvent(prepared,s,kind,now,name+(action.done?' listo':' de nuevo en cocina'));
     }
+    if(kind==='charge-extra')return chargeExtra(s,action,now);
     if(kind==='pickup-extras')return withEvent({...s,...pickupExtras(s,action.changes)},s,kind,now,'Extras de mostrador');
-    if(kind==='pickup-reopen'&&stage(s)==='delivered'&&paid(s)&&isPickup(s)){
+    if(kind==='pickup-reopen'&&stage(s)==='delivered'&&isPickup(s)){
       const last=s.audit?.[s.audit.length-1];
-      if(last?.kind!=='delivered'||last.before?.stage!=='ready'||last.reason!=='Entrega en mostrador'||
-          now-Date.parse(last.time)>30000||now<Date.parse(last.time))throw new Error('Ya no se puede deshacer esta entrega.');
-      return withEvent({...s,stage:'ready'},s,kind,now,'Entrega marcada por error');
+      if(last?.kind!=='delivered'||!['active','ready'].includes(last.before?.stage)||last.reason!=='Entrega en mostrador'||
+          !Number.isFinite(Date.parse(last.time))||now-Date.parse(last.time)>=15000||now<Date.parse(last.time))throw new Error('Ya no se puede deshacer esta entrega.');
+      return withEvent({...s,stage:last.before.stage},s,kind,now,'Entrega marcada por error');
     }
     if(kind==='ready'&&stage(s)==='active'&&!s.readyPart)next.stage='ready';
     else if(kind==='delivered'&&stage(s)==='ready'){
@@ -317,12 +416,17 @@ const Model = (() => {
         if(saleDay(s)!==businessDay(now))throw new Error('Este cobro pertenece a otro día.');
         if((selected!==s.method||next.total!==s.total)&&action.settled!==true)
           throw new Error('Confirma que el pago final ya quedó ajustado fuera de la app.');
+        const reprice=selected!==s.method||next.total!==s.total;
+        if(reprice&&s.extraPayments){
+          if(!action.consolidate)throw new Error('Confirma cómo quedó liquidado el folio con sus adicionales.');
+          delete next.extraPayments;
+        }
         next.method=selected;
-        if(selected==='Efectivo'){
+        if(selected==='Efectivo'&&!next.extraPayments){
           const received=selected===s.method&&next.total===s.total?s.received:action.received;
           if(!Number.isSafeInteger(received)||received<next.total)throw new Error('Revisa el efectivo recibido.');
           next.received=received;next.change=received-next.total;
-        }else{delete next.received;delete next.change;}
+        }else if(selected!=='Efectivo'){delete next.received;delete next.change;}
       }else{
         if(selected)next.preferredMethod=selected;else delete next.preferredMethod;
         if(selected&&selected!=='Efectivo'||!deliveryCashPlan(next))delete next.expectedCash;
@@ -384,7 +488,7 @@ const Model = (() => {
       if(sale.notebook){
         for(const m of methods)result.payments[m]=(result.payments[m]||0)+sale.split[m];
         if(sale.fees)result.notebookFees=(result.notebookFees||0)+sale.fees;
-      }else result.payments[sale.method]=(result.payments[sale.method]||0)+sale.total;
+      }else for(const p of payments(sale))result.payments[p.method]=(result.payments[p.method]||0)+p.amount;
       if (sale.delivery?.type==='delivery') {
         result.deliveries.total+=feeOf(sale.delivery);
         result.deliveries.count++;
@@ -451,6 +555,6 @@ const Model = (() => {
     }
     return {charged:charged.reverse(),placed:placed.reverse(),other:other.reverse(),lateRecords:lateRecords.reverse()};
   }
-  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,hasAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,openPickup,mixedPickup,mainsChanged,inHand,pickupExtras,saleDay,reportable,paidBy,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
+  return {products,groups,methods,catalogKey,customId,validCatalog,applyCatalog,hasCatalogConfig,tortillaRate,mergePrices,addExtra,bulk,bulkTortillas,isBulk,refreshBulkDraft,total,feeOf,totalSale,deliveryWithAddress,hasAddress,canPlanDeliveryCash,deliveryCashPlan,canEditOrder,editProduct,pricedItems,production,orderEditChanges,summarize,businessDay,localDay,closedDay,orderStages,stage,paid,kitchenNote,canDeliverPickup,openPickup,mixedPickup,mainsChanged,inHand,pickupExtras,saleDay,reportable,paidBy,payments,paymentLabel,lastPayment,validExtraPayments,canChargeExtra,quoteExtra,allowedPaymentDay,paymentTimeKnown,orderDates,dayHistory,initial,transition};
 })();
 if (typeof module!=='undefined') module.exports=Model;

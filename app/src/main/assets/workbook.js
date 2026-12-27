@@ -20,7 +20,7 @@ const Workbook=(()=>{
     const days=new Map(),tickets=[],detail=[];
     for(const sale of sales){
       const date=dayNumber(sale.day),time=Model.paymentTimeKnown(sale)?clockNumber(sale.time):'';
-      const key=sale.notebook?[date,'','','Libreta']:[date,time,sale.id,sale.method];
+      const key=sale.notebook?[date,'','','Libreta']:[date,time,sale.id,sale.extraPayments?Model.methods.filter(m=>Model.paidBy(sale,m)).map(m=>m+' $'+(Model.paidBy(sale,m)/100).toFixed(2)).join(' + '):sale.method];
       const values=[0,0,0,0,0,0];
       for(const item of sale.items){
         const amount=item.price*item.qty;

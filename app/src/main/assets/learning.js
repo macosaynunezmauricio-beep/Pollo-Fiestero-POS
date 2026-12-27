@@ -1,7 +1,7 @@
 'use strict';
 const Learning=(()=>{
   const hub=document.getElementById('learn');
-  const version='1.4.33';
+  const version='1.4.34';
   const sizes=['Normal','Grande','Muy grande'];
   const sections={guide:'Paso a paso',test:'Practicar',faq:'Preguntas',errors:'Errores',news:'Novedades'};
   const faq=[
@@ -27,7 +27,7 @@ const Learning=(()=>{
     ['La libreta no cuadra o la cargué dos veces','Comprueba la promoción de dos pollos, los pagos y las tarifas de envío. Solo se guarda una hoja por fecha. En Historial, abre Ver libreta y corrige o retira la hoja antes de cerrar el día. Los folios de la tablet se conservan.'],
     ['No sé si ya cobré','Revisa Último cobro, compara folio, importe y método. Confirma el estado del folio en Pedidos o Historial antes de volver a cobrar. Guardar sin cobrar deja el pago pendiente.'],
     ['El pedido pagado sigue en Mostrador','Todavía falta entregarlo. Marca lo que salió de cocina y, cuando el cliente tenga todo, toca Entregar. En los mixtos revisa las dos parrillas.',8],
-    ['Marqué una entrega por accidente','En Mostrador tienes 15 segundos para Deshacer entrega. El cobro se conserva. Si ya pasó ese tiempo revisa el folio en Pedidos y avisa al encargado antes de hacer otro movimiento.'],
+    ['Marqué una entrega por accidente','En Caja, Hora pico, Pedidos y Mostrador tienes 15 segundos para deshacer la entrega local del folio. El cobro se conserva. Si ya pasó ese tiempo revisa el folio en Pedidos y avisa al encargado antes de hacer otro movimiento.'],
     ['Agregué algo de más o me equivoqué de producto','En una orden abierta toca Deshacer o resta una unidad. Si ya tiene folio, abre Modificar pedido. Un pedido guardado debe conservar al menos un producto.',2],
     ['Registré un método de pago equivocado','En Modificar pedido elige la forma de pago real y anota el motivo. Si cambió el importe comprueba primero el ajuste con el cliente. Un corte guardado puede bloquear la edición.'],
     ['Falta la dirección o el teléfono','Abre el folio en Pedidos y completa los datos de entrega antes de que salga el repartidor. Revisa la colonia y la opción de compartir el teléfono.',4],
@@ -37,6 +37,10 @@ const Learning=(()=>{
     ['El efectivo no cuadra','Compara el fondo, las ventas en efectivo, las devoluciones, compras y retiros. Los aportes personales se registran por separado. Evita descontar una compra otra vez en otros retiros.',6]
   ];
   const changes=[
+    ['Pollo y medio','Un toque agrega un entero y un medio. Deshacer retira los dos. En un pedido, cada pareja de enteros toma el precio de Dos pollos si resulta más barato.'],
+    ['Cobrar extra','En el folio pagado de mostrador, antes de entregar, toca Cobrar extra. Agrega los complementos nuevos y cobra solo la diferencia. Cada pago va a su método en el corte.'],
+    ['Pendientes de cocina','En Mostrador se suman el pollo y el poc chuc que falta preparar. Al marcar una parte lista se descuenta del pendiente.'],
+    ['Entrega por error','Toca Deshacer entrega en los siguientes 15 segundos para recuperar el folio de mostrador con el mismo pago.'],
     ['Caja simplificada','Toca un producto. Con efectivo exacto cobras de inmediato. Para calcular cambio, cobrar con tarjeta o registrar una transferencia toca Otros pagos y cambio.'],
     ['Ver orden','Toca el resumen de la orden para revisar cantidades. En pausa te permite recuperar un pedido sin folio.'],
     ['Pedidos','Aquí están Mostrador, Últimos folios y las órdenes pendientes.'],

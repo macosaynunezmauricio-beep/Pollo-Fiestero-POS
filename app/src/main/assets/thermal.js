@@ -27,9 +27,11 @@ const Thermal=(()=>{
       kitchen.push(...wrap(qty));
       if(model.inHand(p))kitchen.push(...wrap('En mano: '+model.inHand(p)+'. No volver a surtir.'));
     }
-    receipt.push(rule,'TOTAL MXN '+format(t.total),ascii(t.method));
-    if(t.method==='Efectivo'&&Number.isSafeInteger(t.received)){
-      receipt.push('Recibido '+format(t.received),'Cambio '+format(t.change||0));
+    receipt.push(rule,'TOTAL MXN '+format(t.total));
+    for(const [i,p] of model.payments(t).entries()){
+      receipt.push(...wrap(t.extraPayments?(i?'Extra ':'Inicial ')+p.method+' '+format(p.amount):p.method));
+      if(p.method==='Efectivo'&&Number.isSafeInteger(p.received))
+        receipt.push('Recibido '+format(p.received),'Cambio '+format(p.change||0));
     }
     receipt.push('Recibo sin valor fiscal');
     if(model.kitchenNote(t.kitchenNote))kitchen.push(rule,'NOTA',...wrap(t.kitchenNote));

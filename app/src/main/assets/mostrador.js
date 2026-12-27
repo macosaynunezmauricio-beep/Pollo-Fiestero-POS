@@ -3,14 +3,16 @@
 // sin mover al resto y solo se recuerdan números en la sesión de la pantalla.
 const Mostrador=(()=>{
   const rows=new Map(),layoutKey='mostrador.lugares';
-  let slots=[],selected=null,undo=null,undoTimer,extras;
+  const undos=new Map();
+  let slots=[],selected=null,extras;
   const shortNames={
     entero:'1 pollo',dos:'2 pollos',medio:'½ pollo',cuarto:'¼ pollo',tres:'¾ pollo',
     pc250:'¼ kg de poc chuc',pc500:'½ kg de poc chuc',pc750:'¾ kg de poc chuc',pc1000:'1 kg de poc chuc',
     papas:'Papas cambray',spaghetti:'Espagueti rojo'
   };
   function place(id){
-    if(undo?.t.id===id&&slots[undo.index]==null){
+    const undo=undos.get(id);
+    if(undo&&undo.index>=0&&slots[undo.index]==null){
       while(slots.length<undo.index)slots.push(null);
       slots[undo.index]=id;
       return;
@@ -38,13 +40,15 @@ const Mostrador=(()=>{
     storeSlots();
   }
   function track(t){
+    const index=slots.indexOf(t.id);
     if(Model.openPickup(t)){
       if(!rows.has(t.id)){place(t.id);storeSlots();}
       rows.set(t.id,t);
     }else if(rows.delete(t.id)){
-      slots[slots.indexOf(t.id)]=null;
+      slots[index]=null;
       storeSlots();
     }
+    rememberDelivery(t,index);
   }
   const shortcut=()=>`<button type="button" class="secondary counterLink" data-open-counter="">Mostrador <b>${rows.size}</b></button>`;
   function status(t){
@@ -105,6 +109,15 @@ const Mostrador=(()=>{
   function reveal(){
     main.querySelector('[data-counter-id="'+selected+'"]')?.scrollIntoView({block:'nearest'});
   }
+  function productionSummary(){
+    const {quarters,grams,ready,unpaid}=Model.production(rows.values());
+    const whole=Math.floor(quarters/4),fraction=['','¼','½','¾'][quarters%4];
+    return `<div class="production" aria-label="Pendientes de mostrador">
+      <span>Falta pollo<b id="needChicken">${whole||!fraction?whole:''}${fraction}</b></span>
+      <span>Falta poc chuc<b id="needPoc">${(grams/1000).toFixed(3)} kg</b></span>
+      <span>Listos<b id="needGive">${ready}</b></span>
+      <span>Por cobrar<b id="needPay">${unpaid}</b></span></div>`;
+  }
   function render(){
     if(view!=='mostrador')return;
     const now=Date.now(),scroll=$('#counterQueue')?.scrollTop||0;
@@ -112,7 +125,7 @@ const Mostrador=(()=>{
     main.innerHTML=`<section class="counterBoard">
       <div class="counterHeading"><h1>Mostrador · ${rows.size}</h1>
         <button class="secondary" data-counter-action="new">${count()?'Volver a la bolsa':'+ Nueva venta'}</button></div>
-      <div id="counterQueue" role="group" aria-label="Pedidos abiertos de mostrador">${rows.size?
+      ${rows.size?productionSummary():''}<div id="counterQueue" role="group" aria-label="Pedidos abiertos de mostrador">${rows.size?
         slots.map(id=>card(rows.get(id),now)).join(''):
         '<p class="empty">No hay pedidos abiertos de mostrador. Guarda una venta o cóbrala para verla aquí hasta entregarla.</p>'}</div>
       <div id="counterUndo" role="status"></div><div id="counterPanel"></div>
@@ -129,26 +142,46 @@ const Mostrador=(()=>{
     render();reveal();
   }
   function paintUndo(){
-    const bar=$('#counterUndo');
-    if(bar)bar.innerHTML=undo?`<span>Entregado #${undo.t.id}</span>
-      <button class="quiet" data-counter-action="undo">Deshacer entrega</button>`:'';
+    const recent=[...undos.values()].reverse();
+    for(const id of ['counterUndo','pickupUndo','detailUndo']){
+      const bar=document.getElementById(id);
+      if(!bar)continue;
+      const buttons=id==='detailUndo'?recent.filter(({t})=>openedOrder?.id===t.id):recent;
+      bar.innerHTML=buttons.map(({t})=>`<button class="quiet" data-reopen-local="${t.id}" ${id==='counterUndo'?'data-counter-action="undo"':''}>Deshacer entrega · #${folio(t)}</button>`).join('');
+    }
   }
-  function clearUndo(){
-    clearTimeout(undoTimer);undo=null;paintUndo();
+  function rememberDelivery(t,index){
+    const existing=undos.get(t.id),event=t.audit?.at(-1);
+    if(existing&&existing.t.audit.length===t.audit.length)return;
+    if(existing){clearTimeout(existing.timer);undos.delete(t.id);}
+    const remaining=15000-(Date.now()-Date.parse(event?.time));
+    if(t.stage==='delivered'&&t.delivery?.type!=='delivery'&&event?.kind==='delivered'&&
+        event.reason==='Entrega en mostrador'&&remaining>0&&remaining<=15000){
+      const timer=setTimeout(()=>{undos.delete(t.id);paintUndo();},remaining);
+      undos.set(t.id,{t,index,timer});
+    }
+    if(existing||undos.has(t.id))paintUndo();
+  }
+  async function reopen(id){
+    const record=undos.get(id);
+    if(!record||saving)return;
+    saving=true;
+    try{
+      const updated=await commitOrderChange(record.t,{kind:'pickup-reopen'});
+      if(view==='mostrador'){selected=id;render();reveal();}
+      else if(view==='caja')catalog();
+      else if(view==='pedidos')await orders({keepScroll:true});
+      else if(view==='historial')await history();
+      if(modal.open&&dialog==='order'&&openedOrder?.id===id)orderDetail(updated);
+      notice('Entrega deshecha · #'+folio(updated),true);
+    }catch(e){notice(e.message||'Revisa el pedido.');}
+    finally{saving=false;}
   }
   async function change(t,action){
     saving=true;
-    const index=slots.indexOf(t.id);
     try{
       const updated=await commitOrderChange(t,action);
-      if(action.kind==='pickup-delivered'){
-        clearUndo();
-        undo={t:updated,index};
-        undoTimer=setTimeout(clearUndo,15000);
-      }else if(action.kind==='pickup-reopen'){
-        clearUndo();
-        selected=t.id;
-      }else if(action.kind==='pickup-extras'){
+      if(action.kind==='pickup-extras'){
         modal.close();dialog='';
         notice('Folio #'+t.id+' · Total '+money(updated.total),true);
       }
@@ -175,7 +208,9 @@ const Mostrador=(()=>{
     }).join('');
     modalView('counterExtras','Extras · #'+t.id,
       `<div class="extraWrap"><div id="existingExtras"></div>${paid?
-        '<p class="hint">Ya cobrado. Puedes marcar lo que ya tomó. Si pide algo más, usa Modificar pedido y ajusta el pago.</p><button class="secondary" data-extra-edit>Ver pedido</button>':
+        `<p class="hint">Ya cobrado. Marca lo que ya tomó.</p>
+        ${Model.canChargeExtra(t,Model.businessDay(new Date()))?'<button class="primary" data-extra-charge>Cobrar extra</button>':''}
+        <button class="secondary" data-extra-edit>Ver pedido</button>`:
         '<h3>Agregar al pedido y marcar en mano</h3><div class="extraGrid">'+choices+'</div>'}</div>`,
       `<div class="counterTop"><strong id="extrasTotal"></strong><button class="primary" data-extra-save disabled>Guardar extras</button></div>`);
     paintExtras();
@@ -210,6 +245,7 @@ const Mostrador=(()=>{
   }
   function extraClick(b){
     const d=b.dataset,{t,lines}=extras;
+    if(d.extraCharge!==undefined){PaidExtras.open(t);return;}
     if(d.extraEdit!==undefined){orderDetail(t);return;}
     if(d.extraSave!==undefined){
       change(t,{kind:'pickup-extras',changes:extraChanges()});
@@ -233,6 +269,7 @@ const Mostrador=(()=>{
   }
   function click(b){
     const d=b.dataset;
+    if(d.reopenLocal){if(b.isConnected)reopen(Number(d.reopenLocal));return true;}
     if(d.openCounter!==undefined){open(Number(d.openCounter));return true;}
     if(view!=='mostrador')return false;
     if(dialog==='counterExtras'&&modal.open&&d.close===undefined){extraClick(b);return true;}
@@ -243,7 +280,6 @@ const Mostrador=(()=>{
     const key=d.counterAction;
     if(!key)return false;
     if(key==='new'){catalog();return true;}
-    if(key==='undo'&&undo){change(undo.t,{kind:'pickup-reopen'});return true;}
     const t=rows.get(selected);
     if(!t||!b.isConnected||Number(b.closest('[data-selected]')?.dataset.selected)!==t.id)return true;
     if(key==='detail')orderDetail(t);
@@ -258,5 +294,5 @@ const Mostrador=(()=>{
       change(t,{kind:'pickup-delivered',reason:'Entrega en mostrador'});
     return true;
   }
-  return {sync,track,shortcut,status,render,click,open};
+  return {sync,track,shortcut,status,render,click,open,paintUndo};
 })();
