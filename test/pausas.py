@@ -5,7 +5,12 @@ from playwright.sync_api import sync_playwright, expect
 URL = 'http://127.0.0.1:8363'
 PAUSE = 'main [data-pause-draft]:visible'
 HOLD = 'main [data-quick-hold]:visible'
-RESUME = 'main [data-resume-draft]'
+RESUME = '#modal [data-resume-draft]'
+
+def paused(q):
+    q('[data-show-paused]').click()
+    return q(RESUME)
+
 errors = []
 
 with sync_playwright() as p:
@@ -23,8 +28,10 @@ with sync_playwright() as p:
     for w,h in [(320,480),(390,780),(800,600),(1024,600),(1280,800)]:
         page=start(w,h)
         q=page.locator
-        expect(q(PAUSE)).to_be_disabled()
-        expect(q(HOLD)).to_be_disabled()
+        for selector in ('[data-pause-draft]','[data-quick-hold]'):
+            expect(q('main '+selector).first).to_be_disabled()
+            expect(q('main '+selector).last).to_be_disabled()
+            expect(q('main '+selector+':visible')).to_have_count(0)
         q('[data-product=medio]').click()
         for sel in [PAUSE,HOLD,'[data-quick-cash]:visible','[data-pay]:visible']:
             assert q(sel).evaluate("""e=>{
@@ -34,26 +41,27 @@ with sync_playwright() as p:
                 document.documentElement.scrollWidth<=innerWidth;
             }"""),(w,sel)
         q(PAUSE).evaluate('b=>{b.click();b.click()}')
-        expect(q(RESUME)).to_have_count(1)
+        expect(q('[data-show-paused]')).to_have_text('En pausa (1)')
         q('[data-product=entero]').click()
         q('[data-pay]:visible').click()
         q('#received').fill('500')
         q('#checkoutNote > summary').click()
         q('#kitchenNote').fill('Cortar en ocho')
         q('#modal [data-pause-draft]').click()
-        expect(q(RESUME)).to_have_count(2)
+        expect(q('[data-show-paused]')).to_have_text('En pausa (2)')
         q('[data-product=dos]').click()
         expect(q(PAUSE)).to_be_disabled()
         page.wait_for_selector('body[data-draft=saved]')
         page.reload()
-        expect(q(RESUME)).to_have_count(2)
+        expect(q('[data-show-paused]')).to_have_text('En pausa (2)')
         expect(q('[data-quick-cash]:visible')).to_contain_text('$350')
         assert page.evaluate("""async()=> !(await Storage.range()).length && !(await Storage.pilotPending()).length
            && document.documentElement.scrollWidth<=innerWidth && pendingFolios.size===0""")
-        q(RESUME).filter(has_text='Medio pollo').click()
+        paused(q).filter(has_text='Medio pollo').click()
         expect(q('[data-quick-cash]:visible')).to_contain_text('$120')
-        expect(q(RESUME)).to_have_count(2)
-        expect(q(RESUME).filter(has_text='Dos pollos')).to_have_count(1)
+        expect(q('[data-show-paused]')).to_have_text('En pausa (2)')
+        expect(paused(q).filter(has_text='Dos pollos')).to_have_count(1)
+        q('#modal .x').click()
         q(HOLD).evaluate("e=>{e.click();e.click()}")
         expect(q('.lastCheckout')).to_contain_text('Por cobrar')
         expect(q('#navOrders')).to_contain_text('1')
@@ -63,12 +71,13 @@ with sync_playwright() as p:
             &&s.total===12000&&s.received==null&&s.change==null&&!s.paidDay&&!s.paidAt&&s.audit.length===1
             &&DailyInventory.rows([],all,s.day).find(r=>r.id==='chicken').recorded===2;
         }""")
-        q(RESUME).filter(has_text='Pollo entero').click()
+        paused(q).filter(has_text='Pollo entero').click()
         expect(q('[data-quick-cash]:visible')).to_contain_text('$185')
         q('[data-pay]:visible').click()
         expect(q('#kitchenNote')).to_have_value('Cortar en ocho')
         expect(q('#received')).to_have_value('')
         q('#modal .x').click()
+        q('#navOrders').click()
         q('[data-recent]').click()
         q('[data-recent-id="1"]').click()
         q('[data-order-action=edit]').click()
@@ -77,6 +86,7 @@ with sync_playwright() as p:
         q('[data-commit-order=edit]').click()
         expect(q('#modalTitle')).to_contain_text('Folio 0001')
         q('.x').click()
+        q('#navCaja').click()
         assert page.evaluate("""async()=>view==='caja' && order.kitchenNote==='Cortar en ocho'
           && (await Storage.getOrder(1)).total===18500 && (await Storage.range()).length===1
           && (await Storage.getSetting('pausedDrafts')).length===1""")
@@ -97,19 +107,21 @@ with sync_playwright() as p:
     q('#checkoutDeliveryChange > summary').click()
     q('#expectedCash').fill('500')
     q('#modal [data-pause-draft]').click()
-    expect(q(RESUME)).to_contain_text('Cliente de prueba')
+    expect(paused(q)).to_contain_text('Cliente de prueba')
+    q('#modal .x').click()
     assert page.evaluate("""async()=>{
       const copy=await Storage.backup(),d=copy.settings.pausedDrafts[0].draft;
       return !(await Storage.pilotPending()).length && !copy.ventas.length && !d.deliveryPhoneDraft
         && d.shareDeliveryPhone===false && d.expectedCashDraft==='500' && d.delivery.colonia==='Esperanza';
     }""")
+    q('#navMore').click()
     q('[data-price-settings]').click()
     expect(q('#toast')).to_contain_text('en pausa')
     q('[data-product=cuarto]').click()
     q('[data-quick-cash]:visible').click()
     expect(q('.lastCheckout')).to_contain_text('$70')
     page.reload()
-    q(RESUME).click()
+    paused(q).click()
     expect(q(HOLD)).to_have_text('Guardar y enviar Sin cobrar')
     expect(q('[data-quick-cash]')).to_have_count(0)
     q(HOLD).click()
@@ -167,6 +179,7 @@ with sync_playwright() as p:
         q('[data-product=cuarto]').click()
         q(HOLD).click()
         expect(q('.lastCheckout')).to_contain_text('Folio '+str(i).zfill(4))
+    q('#navOrders').click()
     q('[data-recent]').click()
     expect(q('[data-recent-id]')).to_have_count(5)
     assert q('[data-recent-id]').evaluate_all('els=>els.map(e=>Number(e.dataset.recentId))')==[7,6,5,4,3]

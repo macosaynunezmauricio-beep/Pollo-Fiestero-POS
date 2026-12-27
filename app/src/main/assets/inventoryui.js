@@ -29,7 +29,8 @@ function invRowsMarkup(rows,links=false){
     return `<div class="invResult" data-inv-result="${r.id}"><div class="invResultTitle"><b>${invName(r.id)}</b><small class="${invProblem(r)?'invWarn':''}" data-inv-result-status>${label}</small></div>
       ${r.expected<0?'<small class="invWarn">Los pedidos superan las existencias registradas.</small>':''}
       <div class="invMetrics">${metric('Inicio',r.opening)}${metric('Agregado',r.added)}${metric('Otras salidas',r.other)}
-        ${metric('En folios',r.recorded)}${metric('Entregado',r.recorded-r.pending)}${metric('Apartado',r.pending)}
+        ${metric('En folios',r.recorded-(r.fromNotebook||0))}${r.fromNotebook?metric('En libreta',r.fromNotebook):''}
+        ${metric(r.fromNotebook?'Total entregado':'Entregado',r.recorded-r.pending)}${metric('Apartado',r.pending)}
         ${r.physical===undefined?metric('Esperado al cierre anterior',r.expected):metric('Disponible',r.expected)+metric('Físico esperado',r.physical)}
         ${metric('Conteo físico',r.counted)}</div>
       ${folios?`<details class="invFolios"><summary>Ver folios de este producto</summary><p>${folios}</p></details>`:''}</div>`;
@@ -67,11 +68,6 @@ function inventoryPanel(data,orders,day){
 }
 
 let deferredOpening='';
-function shiftButton(day){
-  const needsOpening=!CashClose.latestOpening(savedDailyCash,day)&&deferredOpening!==day;
-  return `<div class="inventoryActions"><button class="secondary" data-inventory-open="" ${needsOpening?'data-inventory-mode="opening"':''}>${needsOpening?'Abrir día · Fondo y existencias':'Existencias'}</button>
-    ${needsOpening?'<button class="quiet" data-opening-later>Después</button>':''}</div>`;
-}
 const invModes={overview:'Día',opening:'Inicio',add:'Entrada',other:'Salida',count:'Conteo'};
 const invDayRows=()=>DailyInventory.rows(inventoryScope.data,inventoryScope.orders,inventoryScope.day);
 function invField(r,mode){
@@ -97,7 +93,7 @@ function invOpening(rows){
   return `${cash}${fields(rows.slice(0,2))}
     <p class="hint">En blanco queda sin control. Registra 0 si empezó vacío.</p>
     ${fields(sides.filter(visible))}
-    ${sides.some(r=>!visible(r))?`<details class="invReview"><summary>${sides.some(visible)?'Otros complementos':'Complementos'} (${sides.filter(r=>!visible(r)).length})</summary>${fields(sides.filter(r=>!visible(r)))}</details>`:''}
+    ${sides.some(r=>!visible(r))?`<details class="invReview" ${Rush.active()?'open':''}><summary>${sides.some(visible)?'Otros complementos':'Complementos'} (${sides.filter(r=>!visible(r)).length})</summary>${fields(sides.filter(r=>!visible(r)))}</details>`:''}
     ${rows.some(r=>r.opening!==null)?invReason('Motivo si corriges una cantidad inicial'):''}`;
 }
 function invReason(label){
@@ -110,7 +106,7 @@ function invOverview(rows){
       <small>En local ${invQuantity(r.id,r.physical,false)} · Apartado ${invQuantity(r.id,r.pending,false)}</small>`}</div>
     <button class="secondary" data-inv-quick="${r.id}">${r.opening==null?'Iniciar':'+ Agregar'}</button></div>`;
   const sides=rows.slice(2).filter(r=>r.opening!==null);
-  return `<p class="hint">Estimado según folios y entregas marcadas.</p>${rows.slice(0,2).map(render).join('')}
+  return `<p class="hint">${rows.some(r=>r.fromNotebook)?'Incluye los folios y las ventas de libreta ya entregadas.':'Estimado según folios y entregas marcadas.'}</p>${rows.slice(0,2).map(render).join('')}
     <details class="invReview"><summary>Complementos · ${sides.length} en control</summary>${sides.map(render).join('')}
       <button class="quiet" data-inv-mode="opening">Iniciar otros productos</button></details>`;
 }
@@ -197,7 +193,7 @@ async function openInventory(day,mode,quick=null){
   const cash=$('#received')?.value??'';
   saving=true;
   try{
-    const [data,orders,rules]=await Promise.all([readInventory(),Storage.byDay(day),readRules()]);
+    const [data,orders,rules]=await Promise.all([readInventory(),Storage.activity(day),readRules()]);
     const started=!!DailyInventory.stateFor(data,day);
     inventoryScope={day,mode:started?(mode||'overview'):'opening',quick:started?quick:null,data,orders,rules,drafts:{},returnPay,cash};
     modalInventory();
@@ -212,12 +208,13 @@ function backToCheckout(){
   return true;
 }
 function refreshShiftUI(){
+  if(Rush.active()&&view==='caja')Rush.reload();
   const {day,data,orders}=inventoryScope;
   if(view==='historial'&&selectedDay===day){
     const p=$('.inventoryPanel');
     if(p)p.outerHTML=inventoryPanel(data,orders,day);
   }
-  if(view==='caja'&&$('.inventoryActions'))$('.inventoryActions').outerHTML=shiftButton(Model.businessDay(new Date()));
+  if(view==='caja'&&$('#startDay'))$('#startDay').innerHTML=Simple.reminder(Model.businessDay(new Date()));
 }
 async function saveInventory(button){
   const s=inventoryScope,{day,mode,data,quick}=s;
@@ -311,6 +308,7 @@ async function changeRule(index){
       if(JSON.stringify(current??[])!==JSON.stringify(rules)||!DailyInventory.validRules(next))throw new Error('Las reglas cambiaron. Vuelve a abrir Existencias.');
       return next;
     });
+    if(Rush.active()&&view==='caja')Rush.reload();
     modalInventory();notice(index==null?'Regla guardada para pedidos nuevos.':'Regla retirada para pedidos nuevos.',true);
   }catch(e){notice(e.message||'No se pudo actualizar la regla.');}
   finally{saving=false;}
@@ -332,10 +330,7 @@ document.addEventListener('input',e=>{
 });
 function handleInventory(b){
   const d=b.dataset;
-  if(d.openingLater!==undefined){
-    deferredOpening=Model.businessDay(new Date());
-    b.closest('.inventoryActions').outerHTML=shiftButton(deferredOpening);
-  }else if(d.inventoryOpen!==undefined){
+  if(d.inventoryOpen!==undefined){
     openInventory(d.inventoryOpen||Model.businessDay(new Date()),d.inventoryMode);
   }else if(d.invTicket&&view==='historial'){
     const t=tickets.find(x=>x.id===Number(d.invTicket));
@@ -374,7 +369,7 @@ async function checkInventoryAtCheckout(){
   try{
     const [data,rules]=await Promise.all([readInventory(),readRules()]);
     if(!node.isConnected||!DailyInventory.stateFor(data,day))return;
-    const rows=DailyInventory.rows(data,await Storage.byDay(day),day);
+    const rows=DailyInventory.rows(data,await Storage.activity(day),day);
     if(!node.isConnected)return;
     node.stock={rows,rules};
     refreshStockWarning();
@@ -386,7 +381,7 @@ function refreshStockWarning(){
   const node=$('#checkoutStock');
   if(!node?.stock)return;
   const {rules,rows}=node.stock;
-  const {used,short}=DailyInventory.shortages(rows,order.items,rules);
+  const {used,short}=DailyInventory.shortages(rows,pricedBasket(),rules);
   node.replaceChildren();
   if(!short.length)return;
   const row=short[0],button=document.createElement('button');

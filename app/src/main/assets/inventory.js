@@ -124,7 +124,12 @@ const DailyInventory = ((model) => {
       return true;
     });
   }
-  const rulesFor=(items,rules)=>rules.filter(r=>items.some(p=>sourceId(p.id)===r.from));
+  // Si la tienda solo configuró los incluidos de un entero, una pareja
+  // automática conserva esos consumos. Las reglas explícitas de dos mandan.
+  function rulesFor(items,rules){
+    const fallback=items.some(p=>p.autoPairs&&p.id==='dos')&&!rules.some(r=>r.from==='dos');
+    return rules.filter(r=>items.some(p=>sourceId(p.id)===r.from)||fallback&&r.from==='entero');
+  }
   function usage(items,rules=[]){
     const quantities=new Map();
     const add=(id,n)=>quantities.set(id,(quantities.get(id)||0)+n);
@@ -132,7 +137,9 @@ const DailyInventory = ((model) => {
       const value=lineQty(line);
       if(!value)continue;
       add(...value);
-      for(const r of rules)if(r.from===sourceId(line.id))add(r.id,line.qty*r.amount);
+      const fallback=line.autoPairs&&line.id==='dos'&&!rules.some(r=>r.from==='dos');
+      const source=fallback?'entero':sourceId(line.id);
+      for(const r of rules)if(r.from===source)add(r.id,(fallback?line.autoPairs*2:line.qty)*r.amount);
     }
     return quantities;
   }
@@ -145,10 +152,19 @@ const DailyInventory = ((model) => {
     const used=new Map();
     for(const order of orders){
       if(order.day!==day||model.stage(order)==='void')continue;
+      // Lo que el cliente ya tomó se vende una sola vez y dejó el mostrador.
+      const held=new Map();
+      for(const p of order.items??[]){
+        const n=model.inHand(p);
+        if(!n)continue;
+        const [id,amount]=lineQty({...p,qty:n})||[];
+        if(id)held.set(id,(held.get(id)||0)+amount);
+      }
       for(const [id,amount] of usage(order.items??[],order.includedRules)){
         const row=used.get(id)??{recorded:0,pending:0,folios:new Set()};
         row.recorded+=amount;
-        if(['active','ready'].includes(model.stage(order)))row.pending+=amount;
+        if(order.notebook)row.fromNotebook=(row.fromNotebook||0)+amount;
+        if(['active','ready'].includes(model.stage(order)))row.pending+=amount-(held.get(id)||0);
         if(Number.isSafeInteger(order.id)&&order.id>0)row.folios.add(order.id);
         used.set(id,row);
       }
@@ -163,7 +179,7 @@ const DailyInventory = ((model) => {
       const expected=s.opening===null?null:s.opening+s.added-s.other-u.recorded;
       // Un apartado ya no se ofrece, pero sigue físicamente hasta la entrega.
       const physical=expected===null?null:expected+u.pending;
-      return {id:p.id,...s,recorded:u.recorded,pending:u.pending,folios:[...u.folios].sort((a,b)=>a-b),
+      return {id:p.id,...s,recorded:u.recorded,...(u.fromNotebook?{fromNotebook:u.fromNotebook}:{}),pending:u.pending,folios:[...u.folios].sort((a,b)=>a-b),
         expected,physical,difference:physical===null||s.counted===null?null:s.counted-physical};
     });
   }
@@ -180,6 +196,7 @@ const DailyInventory = ((model) => {
       if(!r||!knownId(r.id)||ids.has(r.id)||!relevant(r)||!(r.opening===null||quantity(r.opening))||
         ![r.added,r.other].every(quantity)||!(r.counted===null||quantity(r.counted))||
         ![r.recorded,r.pending].every(x=>Number.isSafeInteger(x)&&x>=0)||r.pending>r.recorded||
+        (r.fromNotebook!==undefined&&(!Number.isSafeInteger(r.fromNotebook)||r.fromNotebook<0||r.fromNotebook>r.recorded-r.pending))||
         !Array.isArray(r.folios)||r.folios.length>10000||!r.folios.every((n,i)=>Number.isSafeInteger(n)&&n>0&&(!i||n>r.folios[i-1])))return false;
       const expected=r.opening===null?null:r.opening+r.added-r.other-r.recorded;
       // Hasta la 1.4.17 el corte comparaba contra el disponible. Preservarlo intacto.
@@ -192,6 +209,8 @@ const DailyInventory = ((model) => {
     }
     return true;
   }
-  return {products,byId,sources,syncCatalog,validRules,rulesFor,usage,shortages,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
+  const validHidden=ids=>Array.isArray(ids)&&ids.length<=builtIn.length+100&&new Set(ids).size===ids.length&&
+    ids.every(id=>typeof id==='string'&&(builtIn.slice(2).some(p=>p.id===id)||model.customId(id)));
+  return {products,byId,sources,validHidden,syncCatalog,validRules,rulesFor,usage,shortages,parse,input,validateStored,stateFor,save,rows,relevant,stats,validateSnapshot};
 })(typeof module==='undefined'?Model:require('./model.js'));
 if(typeof module!=='undefined')module.exports=DailyInventory;

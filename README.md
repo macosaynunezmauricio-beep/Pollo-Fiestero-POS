@@ -2,14 +2,85 @@
 
 Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funcionan sin conexión. Las imágenes del menú son ilustrativas.
 
+## Venta ágil · 1.4.34
+
+- En Caja y Hora pico, **1½ pollos** agrega un entero y un medio a precios vigentes. Deshacer quita ambos. Las parejas de enteros se registran como Dos pollos si está disponible y cuesta menos. Los folios anteriores conservan sus precios.
+- En un folio pagado hoy de mostrador pendiente de entregar, **Cobrar extra** registra los complementos adicionales en el mismo folio. Usa el método del nuevo pago. Si eliges efectivo y dejas el importe en blanco, se registra exacto. La reimpresión detalla los pagos. Una corrección posterior de importe o método requiere confirmar el total corregido con un método único.
+- **Mostrador** muestra lo pendiente de cocina y los folios listos o por cobrar. Los pedidos mixtos descuentan la parte lista. Se excluyen domicilios y borradores.
+- **Deshacer entrega** conserva el cobro y restaura la etapa previa dentro de los 15 segundos siguientes a cada entrega local. Funciona desde Caja, Hora pico, Pedidos y Mostrador.
+
+## Caja simplificada · 1.4.33
+
+- **Caja** conserva la orden en curso. **Hora pico** abre la cuadrícula. **En pausa** permite retomar hasta dos borradores sin folio.
+- **Pedidos** muestra el contador de pendientes y da acceso a **Mostrador** y **Últimos folios**.
+- **Más** reúne Clientes, Historial, Existencias, Recibir caja, Ajuste de precios, la vinculación de Reparto en Android y Ayuda y capacitación.
+- Para ensayar sin instalación usa `python3 tools/probar_mostrador.py /tmp/Caja.html --simple`. La prueba abre Caja con seis folios ficticios en una base independiente, sin conexión al reparto.
+
 ## Usar la caja
 
 1. Toca una presentación de pollo, poc-chuc o complemento. Cada toque agrega una unidad. En teléfono, **Ver orden** abre las cantidades y el total.
 2. En **Poc-chuc → Poc-chuc a granel**, escribe el importe. La caja indica los gramos y el precio de referencia. Los pesos se redondean al gramo más próximo.
-3. Toca **Cobrar orden**, registra efectivo, tarjeta o transferencia y guarda la venta para obtener su recibo. En efectivo puedes indicar cuánto entrega el cliente y consultar el cambio. El pago por terminal o banca se hace por separado.
-4. En **Historial**, selecciona la fecha en el calendario para revisar el corte, los recibos, el desglose por método y producto y los volúmenes vendidos. Los pollos se suman por cuartos y el poc-chuc por gramos, incluido el granel.
+3. Si ya recibiste el importe justo, **Efectivo exacto** cobra al instante. Para el resto usa **Otros pagos y cambio** y confirma una vez. En efectivo puedes indicar cuánto entrega el cliente y consultar el cambio. El pago por terminal o banca se hace por separado.
+4. En **Más → Historial**, selecciona la fecha en el calendario para revisar el corte, los recibos, el desglose por método y producto y los volúmenes vendidos. Los pollos se suman por cuartos y el poc-chuc por gramos, incluido el granel.
 
 El borrador y los recibos se guardan en el dispositivo. Cobrar guarda la venta y retira el borrador en una sola transacción. Desinstalar la aplicación o borrar sus datos puede eliminar el historial.
+
+## Libreta · Caja operativa 1.4.32
+
+1. Fotografía la hoja con todas las rayas y la fecha. Tapa datos de clientes. En el chat pide convertirla al formato **PF-LIBRETA-1**. Si hay varias fotos del día, pide un solo archivo con los totales de las ventas cobradas que faltan en la tablet. En **Historial → Importar libreta → Indicaciones para otro chat** puedes copiar las instrucciones y el catálogo de la caja.
+2. En **Más → Historial → Importar libreta** elige el archivo o pega el texto. Para capturar sin foto, selecciona la fecha del corte y usa **Capturar a mano**. Revisa cantidades, precios, tarifas de envío y pagos. La fecha de un archivo sale de la hoja aunque se cargue otro día. El fondo inicial, aportes personales, gastos y porciones iniciales se registran aparte.
+3. Si ya hay folios, comprueba cuáles se anotaron en ambos lugares. Excluye los folios ya registrados, incluso los pendientes de pago. El resumen de rayas por sí solo no identifica qué clientes coinciden. Confirma los importes y guarda antes del cierre.
+4. **Ver libreta** permite corregir o retirar la hoja con motivo. Solo la última versión vigente de cada fecha suma al efectivo, al corte, al consumo de existencias, a Hora pico, a las tendencias y a Excel. El registro de versiones se conserva en el respaldo cifrado. La importación no genera folios, horas, recibos, repartos, comisiones ni avisos. Las métricas por pedido usan solo folios reales. El archivo Excel separa la libreta y la incluye en Resumen diario y Detalle por producto.
+
+Ejemplo ficticio del archivo JSON, en UTF-8 y hasta 128 KB.
+
+```json
+{
+  "formato": "PF-LIBRETA-1",
+  "fecha": "2026-01-02",
+  "productos": [{"id":"dos","cantidad":1},{"id":"entero","cantidad":1},{"id":"cuarto","cantidad":1}],
+  "pagos": {"efectivo":405,"tarjeta":0,"transferencia":200},
+  "envios": 0,
+  "total": 605,
+  "dudas": []
+}
+```
+
+- Precio en pesos por presentación. Omite `precio` para usar el catálogo de la tablet. La promoción `dos` es una sola raya de dos pollos. Usa `tres` para tres cuartos. Una fila por producto con cantidad entera. Para `granel` y `granelt` indica `precio` por porción de poc-chuc o tortillas respectivamente, agrupando por importe. La app calcula el peso según sus tarifas.
+- Usa pesos con hasta dos decimales para los pagos. Deja los importes desconocidos en `null`. Caja exige confirmarlos. En `envios` indica solo la suma de tarifas cobradas, separada del precio de productos. Omite `total` si se desconoce. Si aparece, debe coincidir con productos más envíos y con los pagos.
+- `dudas` acepta observaciones breves que se deben revisar antes de guardar. Nunca adivines rayas borrosas ni conviertas una transferencia, aporte o cantidad entre paréntesis en una venta adicional.
+- Para practicar sin instalar usa `python3 tools/probar_mostrador.py /tmp/Libreta.html --libreta`. La hoja ficticia se abre en una base independiente.
+
+## Ayuda y relevo · Caja operativa 1.4.31
+
+- **Más → Ayuda y capacitación → Paso a paso** ofrece nueve lecciones cortas con precios de ejemplo. Se puede repetir una lección sin pistas o ensayar una venta libre en **Practicar** con los precios actuales del menú. Las órdenes de práctica viven en memoria, sin acceso de escritura a ventas, clientes, inventario, impresora ni reparto. Solo se recuerda en este equipo el avance, el tamaño de letra y si se consultaron las novedades.
+- **¿Qué hace este botón?** permite explorar la pantalla abierta. En las ventanas de cobro y edición, el botón **?** activa la misma consulta. Toca **Mover** para apartar el aviso y **Salir** para volver a operar. Preguntas y Errores permiten buscar por palabra.
+- **Más → Recibir caja** está disponible durante el turno. Lee los pendientes de todas las fechas y separa los borradores sin folio. Un mismo folio puede necesitar pago y preparación. Se muestra una sola vez por filtro. La consulta no abre ni cierra turnos. El efectivo esperado utiliza la misma cuenta del día que Hora pico e incluye el efecto de los aportes y devoluciones.
+- **Último cobro** muestra el pago vigente más recientemente registrado hoy, incluso después de guardar otro pedido sin cobrar o reiniciar la aplicación. El corte conserva la fecha contable del folio. Si se anula un cobro se recupera el anterior vigente.
+- Para practicar sin instalar, usa `python3 tools/probar_mostrador.py /tmp/Ayuda.html --ayuda`. Abre Ayuda y deja seis folios ficticios en Caja para ensayar el relevo. Para probar la capacitación y el relevo en el servidor de pruebas local, ejecuta `python3 test/ayuda.py`.
+
+## Hoja de hora pico · 1.4.30
+
+En **Caja → Hora pico** se mantiene la misma orden y el mismo catálogo. Toca **‹ Caja** para volver a la vista normal. La captura directa es para mostrador. **Revisar y dar cambio** permite ajustar cantidades, recibir billetes y añadir notas. Al pagar, el folio sigue en Mostrador hasta que se entregue.
+
+1. En **Abrir día** registra únicamente el fondo de la tienda y las existencias iniciales en porciones. El cero agota ese producto y el espacio en blanco deja el conteo sin activar. En **Existencias** puedes sumar entradas durante la jornada.
+2. **Complementos → Elegir** incluye los productos nuevos y las tortillas a granel. De inicio se ven todos. Marca los que quieras o usa **Con existencia inicial**, ajusta y guarda. La selección se conserva en la caja y su respaldo. Ocultar un producto mantiene su disponibilidad en la vista normal.
+3. **Movimientos** registra aportes con nombre libre, devoluciones parciales o completas, compras por el gasto neto y cambios de billete de igual valor. El corte suma el fondo, las ventas en efectivo y los aportes, y resta compras, devoluciones y otros retiros. No dupliques movimientos en otros retiros. Los saldos pendientes por persona se conservan para el día siguiente. Registra los movimientos antes del cierre.
+4. **1 + ½** registra las dos presentaciones a sus precios configurados. **Deshacer** quita la última pulsación. Confirma que ya recibiste el pago antes de tocar **Efectivo exacto**, **Tarjeta** o **Transferencia**. **Guardar sin cobrar** reserva inventario y mantiene el pago pendiente.
+5. **Impresora** es opcional. Vincula en Android una térmica ESC/POS Bluetooth clásico con perfil serie, permite el acceso y elige la impresora. Cada cobro de mostrador enviará un recibo y una comanda de 32 columnas con el mismo folio. La impresión se encola después del cobro. Verifica la salida de papel, en especial en equipos de corte manual. Si falla o falta papel, revisa primero el folio y usa **Tickets → Reimprimir ambas copias**. Las copias se identifican como reimpresión. Para desactivarla usa **Hora pico → Impresora**.
+
+Para practicar sin instalar, genera la hoja aislada con `python3 tools/probar_mostrador.py /tmp/HoraPico.html --hora-pico`. El fondo de $1,455 y el aporte de $300 corresponden únicamente a esa prueba. La aplicación conserva los datos locales de la versión anterior.
+
+## Mostrador en hora pico · 1.4.29
+
+Desde **Pedidos**, toca **Mostrador** para ver todos los pedidos de mostrador abiertos, incluso los pagados. Los domicilios siguen en **Pedidos**. Un borrador en pausa todavía no tiene folio.
+
+1. Captura la orden y toca **Guardar sin cobrar** o cóbrala. Canta el folio a cocina.
+2. Toca su tarjeta. Para un complemento ya registrado, usa **Extras en mano** y ajusta el contador. Para sumar otro, toca el producto de la lista inferior. Revisa el total y guarda. Una marca en mano no agrega un segundo cobro. Si el folio ya se pagó, un cambio de importe requiere **Modificar pedido**.
+3. Marca la salida de cocina. Los mixtos separan pollo y poc chuc. Toca de nuevo una marca si te equivocaste. El cobro se puede registrar antes de que salga la comida.
+4. En el tablero, **Entregar** se habilita cuando el folio está pagado y completo. Durante 15 segundos, **Deshacer entrega** recupera la última tarjeta y deja el pago intacto. La bitácora conserva ambos movimientos.
+
+Para ensayar sin instalar ni conectar el reparto, ejecuta `python3 tools/probar_mostrador.py /tmp/Mostrador.html` y abre el archivo en Chrome. La prueba usa los archivos de la rama y seis ventas ficticias en una base local separada. **Reiniciar prueba** restablece únicamente ese ensayo.
 
 ## Gráfica, Excel y recibos
 
@@ -157,7 +228,7 @@ recoge un pedido pagado, caja puede marcarlo entregado desde el aviso del folio.
 En **Cambiar entrega** puedes elegir **A domicilio**. La colonia del cliente
 propone su tarifa una vez que eliges ese tipo de entrega.
 
-Desde el aviso del folio o desde **Ver pedido**, **Comanda PDF** abre el
+En el aviso del folio, **PDF** abre el
 selector de Android para guardar la comanda de cocina con folio, hora,
 cantidades y nota. Después puedes imprimirla con una app compatible.
 
@@ -171,7 +242,7 @@ la caja abre **Pollo** para el siguiente pedido.
 
 ### Apertura y existencias (1.4.18)
 
-- **Caja → Abrir día** permite guardar el fondo, pollos remojados, kilos de
+- **Más → Existencias → Inicio** permite guardar el fondo, pollos remojados, kilos de
   poc-chuc y los complementos que se van a controlar en una sola operación.
   Puedes tocar **Después** y volver por **Existencias → Inicio**. Los productos
   del último registro se muestran primero con cantidades en blanco. Un campo

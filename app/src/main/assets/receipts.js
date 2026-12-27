@@ -15,8 +15,11 @@ const Receipts=((model)=>{
       [`Recibo de venta · Folio ${folio(t)}`,'','heading'],[paymentStamp(t)],['','','rule']];
     for(const p of t.items)rows.push([p.name,money(p.price*p.qty),'bold'],[itemNote(p),'','small']);
     if(t.delivery&&t.delivery.type==='delivery'&&t.delivery.fee)rows.push([`Envío a domicilio — ${t.delivery.colonia||'Otra colonia'}`,money(t.delivery.fee),'bold']);
-    rows.push(['','','rule'],['Total MXN',money(t.total),'heading'],['Forma de pago',t.method]);
-    if(t.method==='Efectivo')rows.push(['Recibido',money(t.received)],['Cambio',money(t.change)]);
+    rows.push(['','','rule'],['Total MXN',money(t.total),'heading']);
+    for(const [i,p] of model.payments(t).entries()){
+      rows.push(t.extraPayments?[(i?'Extra':'Inicial')+' · '+p.method,money(p.amount)]:['Forma de pago',p.method]);
+      if(p.method==='Efectivo')rows.push(['Recibido',money(p.received)],['Cambio',money(p.change)]);
+    }
     rows.push(['Recibo sin valor fiscal','','footer']);
     return rows;
   }
@@ -27,6 +30,7 @@ const Receipts=((model)=>{
     for(const p of t.items){
       const weight=model.isBulk(p.id)&&Number.isFinite(p.grams)?` · ${p.grams} g por porción`:'';
       rows.push([`${p.qty} × ${p.name}${weight}`,'','bold']);
+      if(model.inHand(p))rows.push([model.inHand(p)+' en mano · no volver a surtir','','small']);
     }
     const note=model.kitchenNote(t.kitchenNote);
     if(note)rows.push(['','','rule'],['Nota de cocina','','bold'],[note,'','small']);

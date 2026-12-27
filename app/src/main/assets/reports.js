@@ -101,7 +101,9 @@ const Reports = (() => {
     const ranked=[...products.values()].sort((a,b)=>b.qty-a.qty||b.before-a.before||a.name.localeCompare(b.name,'es'));
     const dates=[...days].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
     const peak=Math.max(...hours);
-    return {count:current.length,average:current.length?Math.round(now.total/current.length):0,
+    const receipts=current.filter(t=>!t.notebook);
+    return {count:receipts.length,average:receipts.length?Math.round(receipts.reduce((n,t)=>n+t.total,0)/receipts.length):0,
+      hasNotebook:current.length!==receipts.length,
       previous,totalBefore:then.total,delta:then.total?100*(now.total-then.total)/then.total:null,
       products:ranked,peak,hour:hours.indexOf(peak),
       high:dates[0],low:dates.length>1?dates[dates.length-1]:null};

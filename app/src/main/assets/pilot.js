@@ -50,6 +50,7 @@ const Pilot = (() => {
     const label=isReal()&&state==='sin-config'?'Cargar perfil':state!=='sin-config'&&!isOnline()
       ? (pending?'Se enviará al reconectar':'Sin internet')
       : (message||(labels[state]||'Sin configurar'));
+    document.querySelector('#navMore')?.classList.toggle('unsent',pending>0);
     button.textContent='Reparto · '+label+(pending?' · '+pending+' sin enviar':'');
   }
   // Reintentar una revisión fallida después de las demás, sin bloquear la fila.
@@ -96,9 +97,11 @@ const Pilot = (() => {
       if(isOnline()||bridge().estado()==='sin-config'){message='';bridge().vincular();}
       paint();
     });
-    document.querySelector('header nav').append(button);
+    document.querySelector('#moreDelivery').append(button);
     if(!isReal()){
-      document.querySelector('header .brand small').textContent='ENSAYO DE CAJA · SOLO PEDIDOS FICTICIOS';
+      const label=document.querySelector('header .brand small');
+      if(label.dataset)label.dataset.pilot='true';
+      label.textContent='ENSAYO DE CAJA · SOLO PEDIDOS FICTICIOS';
       document.title='El Pollo Fiestero · Ensayo de reparto';
     }
     window.pilotChanged=()=>{message='';paint();pump();};

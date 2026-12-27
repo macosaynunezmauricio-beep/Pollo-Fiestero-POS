@@ -8,7 +8,9 @@ const Backup=(()=>{
   const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
   const id=(s)=>str(s,120)&&/^[a-zA-Z0-9_-]+$/.test(s);
   const product=p=>obj(p)&&id(p.id)&&str(p.name,200)&&!/[<>]/.test(p.name)&&
-    [0,1,2].includes(p.group)&&number(p.price)&&number(p.qty,1)&&number(p.grams)&&number(p.quarters);
+    [0,1,2].includes(p.group)&&number(p.price)&&number(p.qty,1)&&number(p.grams)&&number(p.quarters)&&
+    (p.autoPairs===undefined||p.id==='dos'&&number(p.autoPairs,1)&&p.autoPairs<=p.qty)&&
+    (p.inHand===undefined||p.group===2&&number(p.inHand,1)&&p.inHand<=p.qty);
   const items=x=>Array.isArray(x)&&x.length<=3000&&x.every(product);
   function unique(rows,key,optional=false){
     const seen=new Set();
@@ -38,9 +40,11 @@ const Backup=(()=>{
   }
   function validate(data) {
     if(!obj(data)||!Array.isArray(data.ventas)||!Array.isArray(data.clientes)||
-      !data.ventas.every(s=>obj(s)&&number(s.id,1)&&(s.orderId==null||id(s.orderId))&&
-        items(s.items)&&(s.includedRules===undefined||typeof DailyInventory!=='undefined'&&DailyInventory.validRules(s.includedRules))&&number(s.total)&&str(s.day,10)&&/^\d{4}-\d\d-\d\d$/.test(s.day)&&
+      !data.ventas.every(s=>obj(s)&&s.notebook===undefined&&number(s.id,1)&&(s.orderId==null||id(s.orderId))&&
+        items(s.items)&&(s.extraPayments===undefined||(typeof Model==='undefined'?require('./model.js'):Model).validExtraPayments(s))&&(s.includedRules===undefined||typeof DailyInventory!=='undefined'&&DailyInventory.validRules(s.includedRules))&&number(s.total)&&str(s.day,10)&&/^\d{4}-\d\d-\d\d$/.test(s.day)&&
         str(s.time,40)&&Number.isFinite(Date.parse(s.time))&&
+        (s.readyPart===undefined||['chicken','poc'].includes(s.readyPart)&&
+          s.delivery?.type!=='delivery'&&s.items.some(p=>p.group===0)&&s.items.some(p=>p.group===1))&&
         (s.audit==null||Array.isArray(s.audit)))||
       !data.clientes.every(c=>obj(c)&&number(c.id,1)&&str(c.name,300)&&
         typeof c.phone==='string'&&/^\d{10}$/.test(c.phone))||
@@ -49,14 +53,16 @@ const Backup=(()=>{
       !(data.orden===null||obj(data.orden)&&id(data.orden.id)&&items(data.orden.items)))
       throw new Error('El respaldo no contiene datos válidos de esta caja.');
     if(data.settings!==undefined&&(!obj(data.settings)||
-      Object.keys(data.settings).some(key=>!['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','productCatalog'].includes(key))||
+      Object.keys(data.settings).some(key=>!['pausedDrafts','cashCloses','cashDaily','stockDay','deliveryZones','inventoryDaily','inventoryRules','productCatalog','rushHidden','libretas'].includes(key))||
+      (Object.hasOwn(data.settings,'libretas')&&!(typeof Notebook==='undefined'?require('./libreta.js'):Notebook).validate(data.settings.libretas))||
+      (Object.hasOwn(data.settings,'rushHidden')&&!(typeof DailyInventory==='undefined'?require('./inventory.js'):DailyInventory).validHidden(data.settings.rushHidden))||
       (Object.prototype.hasOwnProperty.call(data.settings,'pausedDrafts')&&!validPaused(data.settings.pausedDrafts,data))||
       (Object.prototype.hasOwnProperty.call(data.settings,'productCatalog')&&
         !(typeof Model==='undefined'?require('./model.js'):Model).validCatalog(data.settings.productCatalog))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashCloses')&&
         (typeof CashClose==='undefined'||!CashClose.validateStored(data.settings.cashCloses)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'cashDaily')&&
-        (typeof CashClose==='undefined'||!CashClose.validateDaily(data.settings.cashDaily)))||
+        !(typeof CashClose==='undefined'?require('./cut.js'):CashClose).validateDaily(data.settings.cashDaily))||
       (Object.prototype.hasOwnProperty.call(data.settings,'stockDay')&&
         (typeof Stock==='undefined'||!Stock.validateStored(data.settings.stockDay)))||
       (Object.prototype.hasOwnProperty.call(data.settings,'deliveryZones')&&
@@ -113,7 +119,7 @@ function backupDialog(){
   pendingBackup=null;
   backupFile=null;
   modalView('backup','Respaldo de la caja',
-    '<p>Copia cifrada de ventas, pedidos, bitácora, clientes, cortes, disponibilidad, colonias locales, la orden abierta y las órdenes en pausa. No se envía a la nube.</p>'+
+    '<p>Copia cifrada de ventas, libretas, pedidos, bitácora, clientes, cortes, disponibilidad, colonias locales, la orden abierta y las órdenes en pausa. No se envía a la nube.</p>'+
     '<p class="hint">Guárdala fuera de la app. Sin la contraseña no se puede recuperar. Para proteger tus ventas, solo se restaura en una caja vacía.</p>'+
     '<div class="fileActions"><button class="primary" data-backup-action="create">Crear respaldo</button>'+
     '<button class="secondary" data-backup-action="choose">Restaurar respaldo</button></div>'+
@@ -163,6 +169,7 @@ function handleBackup(button){
     modalView('backupConfirm','Confirmar restauración',
       '<p>Respaldo del '+htmlText(fmtDate(new Date(pendingBackup.createdAt),{dateStyle:'medium',timeStyle:'short'}))+'.</p>'+
       '<p><b>'+ventas.length+'</b> ventas o pedidos, <b>'+clientes.length+'</b> clientes'+(orden?.items.length?' y un borrador.':'.')+'</p>'+
+      (settings?.libretas?'<p>Días con libreta · '+Notebook.active(settings.libretas).length+'</p>':'')+
       (pausedCount?'<p>En pausa · '+pausedCount+'</p>':'')+
       '<p class="hint">Solo se puede restaurar si esta caja no tiene ventas, clientes ni una orden abierta o en pausa. Los folios y la bitácora se conservan.</p>'+
       '<button class="primary" data-backup-action="restore">Restaurar en esta caja</button>');
@@ -198,6 +205,7 @@ if(typeof document!=='undefined'){
   window.cajaBackupPicked=selected=>{
     if(!selected)return;
     try{
+      if(dialog==='notebook'){NotebookUI.android();return;}
       if(dialog!=='backup')return;
       const parts=[];let length=0,chunk;
       while((chunk=Archivos.readBackupChunk())!==''){
