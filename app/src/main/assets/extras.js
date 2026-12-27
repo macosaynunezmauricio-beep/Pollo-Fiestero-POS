@@ -19,7 +19,7 @@ const PaidExtras=(()=>{
       modalView('paidExtra','Extra · Folio '+folio(t),
         `<div class="extraWrap"><p class="hint">Ya pagado · ${money(t.total)}. Agrega solo lo nuevo.</p>
           <div id="extraPurchase"></div><div class="extraGrid">${choices}</div></div>`,
-        `<div class="checkoutMethods" role="group" aria-label="Pago del extra">${Model.methods.map(m=>`<button data-extra-method="${m}" aria-pressed="${m===method}">${m}</button>`).join('')}</div>
+        `<div class="checkoutMethods" role="group" aria-label="Pago del extra">${Model.methods.map(m=>`<button class="method" data-extra-method="${m}" aria-pressed="${m===method}">${m}</button>`).join('')}</div>
         <div id="extraCash"><label for="extraReceived">Recibido</label><input id="extraReceived" inputmode="decimal" maxlength="12" placeholder="Exacto"></div>
         <div class="extraEnd"><small id="extraBalance" role="status"></small><button class="primary" data-confirm-extra disabled>Cobrar extra</button></div>`);
       refresh();

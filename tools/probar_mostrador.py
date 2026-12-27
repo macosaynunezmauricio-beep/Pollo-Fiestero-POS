@@ -44,6 +44,7 @@ padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
 .rushScreen #demoReset{min-height:30px}
 @media(min-width:721px) {
   .catalogContent .layout .bag{height:clamp(395px,100vh - 138px,660px);height:clamp(395px,100dvh - 138px,660px)}
+  #pickupUndo:not(:empty)~main .catalogContent .layout .bag{height:clamp(370px,100dvh - 184px,660px)}
 }
 @media(min-width:1100px) {
   .rushScreen #demoBar{position:absolute;z-index:2;left:12px;top:5px;gap:5px;border-radius:7px;font-size:12px}

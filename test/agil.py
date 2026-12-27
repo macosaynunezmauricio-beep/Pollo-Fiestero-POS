@@ -25,6 +25,8 @@ with sync_playwright() as playwright:
         tap(exact)
         expect(q('.lastCheckout')).to_contain_text('$305')
         tap('[data-last-deliver]')
+        expect(q('#pickupUndo [data-reopen-local="1"]')).to_be_visible()
+        assert q(exact).evaluate("b=>b.getBoundingClientRect().bottom<=innerHeight")
         tap('#pickupUndo [data-reopen-local="1"]')
         expect(q('[data-last-deliver]')).to_be_visible()
         assert page.evaluate("""async()=>{const a=await Storage.getOrder(1);return a.stage==='active'&&a.items.length===2&&
@@ -45,6 +47,8 @@ with sync_playwright() as playwright:
         expect(q('[data-confirm-extra]')).to_contain_text('$35')
         assert page.evaluate("""()=>document.documentElement.scrollWidth<=innerWidth&&
           document.querySelector('#modal').scrollWidth<=document.querySelector('#modal').clientWidth+1&&
+          document.querySelector('#modal').scrollLeft===0&&
+          document.querySelector('#modalTitle').getBoundingClientRect().left>=document.querySelector('#modal').getBoundingClientRect().left&&
           document.querySelector('[data-confirm-extra]').getBoundingClientRect().bottom<=innerHeight"""),w
         q('[data-confirm-extra]').evaluate('b=>{b.click();b.click()}')
         expect(q('#modal')).not_to_be_visible()

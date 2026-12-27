@@ -171,3 +171,20 @@ button[data-reopen-local]{flex:none;min-height:44px;color:#19462f;font-size:.91r
   .counterBoard:has(.production) #counterUndo{grid-row:4}
   .production b{display:inline;margin-left:5px}
 }
+
+/* La barra de deshacer comparte la altura disponible con la orden. */
+@media(min-width:721px){
+  #pickupUndo:not(:empty)~main .catalogContent .layout .bag{
+    height:clamp(375px,100vh - 146px,660px);height:clamp(375px,100dvh - 146px,660px)
+  }
+}
+#modal.checkoutDialog:has(#extraCash) #modalBody{grid-template-columns:minmax(0,1fr)}
+#modal .checkoutFooter:has(#extraCash){max-height:62dvh;overflow:auto;min-width:0}
+#extraCash input,.extraEnd>*,#extraPurchase .row>span{min-width:0;overflow-wrap:anywhere}
+#modal .checkoutMethods:has([data-extra-method]){grid-template-columns:1fr 1fr 1.34fr}
+#modal .checkoutMethods [data-extra-method]{border:1px solid var(--line);border-radius:9px;font-weight:650}
+@media(max-width:390px){
+  #modal.checkoutDialog:has(#extraCash) .dlgHead,#modal .checkoutFooter:has(#extraCash){padding-inline:8px}
+  #modal.checkoutDialog:has(#extraCash) .dlgHead h2{font-size:1.08rem;overflow-wrap:anywhere;min-width:0}
+  .extraEnd .primary{font-size:.92rem}
+}

@@ -72,8 +72,8 @@ function lastAdditionPanel(showEmpty=false){
   if(!last&&!showEmpty)return '';
   const units=count();
   const label=last?last.label:units?order.items.map(p=>p.qty+' × '+p.name).join(' · '):'Sin productos';
-  const title=last?(last.undone?'Retiraste una unidad':'Agregaste una unidad'):'Orden actual';
-  const action=last?`Deshacer una unidad de ${htmlText(label)}`:'Deshacer la última unidad';
+  const title=last?.pair?'Agregaste':last?(last.undone?'Retiraste una unidad':'Agregaste una unidad'):'Orden actual';
+  const action=last?.pair?'Deshacer entero y medio':last?`Deshacer una unidad de ${htmlText(label)}`:'Deshacer la última unidad';
   return `<div class="lastAddition"><span><small>${title}</small><b>${htmlText(label)}</b></span>
     <button type="button" class="secondary" data-undo-unit aria-label="${action}" ${!last||last.undone?'disabled':''}>Deshacer</button></div>`;
 }
