@@ -37,6 +37,16 @@ const Simple=(()=>{
     try{localStorage.setItem(dayKey,deferredOpening);}catch{}
     $('.dayStart')?.remove();
   }
+  // Estas etiquetas solo cambian la presentación. Las ventas y los comprobantes
+  // conservan la descripción y el precio del catálogo.
+  const sizes={entero:'1',dos:'2',medio:'½',cuarto:'¼',tres:'¾',unoMedio:'1½',
+    pc250:'¼',pc500:'½',pc750:'¾',pc1000:'1'};
+  function portion(id){
+    const size=sizes[id];
+    if(!size)return '';
+    const unit=id.startsWith('pc')?'kg':id==='dos'||id==='unoMedio'?'pollos':'pollo';
+    return `<span class="portion" aria-hidden="true"><b>${size}</b> ${unit}</span>`;
+  }
   function toolbar(){
     const n=pausedDrafts.length;
     return `<div class="saleTools"><h1>${checkoutType()==='delivery'?'A domicilio':'Venta en local'}</h1>
@@ -66,5 +76,5 @@ const Simple=(()=>{
     else return false;
     return true;
   }
-  return {back,click,toolbar,payments,reminder};
+  return {back,click,portion,toolbar,payments,reminder};
 })();

@@ -1,4 +1,4 @@
-"""Caja 1.4.34. Venta, navegación y continuidad en teléfono y tablet."""
+"""Caja 1.4.35. Venta, navegación y continuidad en teléfono y tablet."""
 from os import environ
 from playwright.sync_api import sync_playwright, expect
 
@@ -70,4 +70,4 @@ with sync_playwright() as pw:
         p.close()
     browser.close()
     assert not errors,errors
-    print('OK · Menú, apertura, cinco presentaciones visibles, venta con cambio, últimos folios y entrega en seis tamaños.')
+    print('OK · Menú, apertura, seis presentaciones visibles, venta con cambio, últimos folios y entrega en seis tamaños.')

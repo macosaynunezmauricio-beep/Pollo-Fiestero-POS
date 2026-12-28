@@ -42,10 +42,23 @@ function switchView(label){
   window.scrollTo(0,0);
 }
 const cardIdFor=id=>id.startsWith('granel-')?'granel':id.startsWith('granelt-')?'granelt':id;
-const cardQuantity=id=>order.items.reduce((q,p)=>q+(cardIdFor(p.id)===id?p.qty:0),0);
-function cartLines(editable) {
+// Solo el distintivo recuerda los toques de 1½ durante la sesión. El pedido
+// mantiene los dos productos reales, incluso al pausar o cerrar la aplicación.
+const pairTaps=new Map();
+const chickenKeys=['entero','medio','unoMedio'];
+function cardQuantity(id){
+  const pairs=pairTaps.get(order.id)||0;
+  if(id==='unoMedio')return pairs;
+  const units=order.items.reduce((q,p)=>q+(cardIdFor(p.id)===id?p.qty:0),0);
+  return id==='entero'||id==='medio'?units-pairs:units;
+}
+function cartLines(inBag) {
   if(!order.items.length)return '<p class="empty">Toca un producto para agregarlo a la orden.</p>';
-  return order.items.map(p=>`<div class="row"><div><b>${htmlText(p.name)}</b><small>${p.qty} × ${money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div>${editable?`<div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button><b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>`:`<b>${money(p.qty*p.price)}</b>`}</div>`).join('');
+  return order.items.map(p=>`<div class="row"><div><b>${htmlText(p.name)}</b>
+    <small>${inBag?money(p.qty*p.price):p.qty+' × '+money(p.price)}${Model.isBulk(p.id)?' · '+p.grams+' g c/u':''}</small></div>
+    <div class="stepper"><button class="step" data-delta="-1" data-id="${p.id}" aria-label="Quitar un producto">−</button>
+      <b>${p.qty}</b><button class="step" data-delta="1" data-id="${p.id}" aria-label="Añadir un producto">+</button></div>
+    </div>`).join('');
 }
 const count=()=>order.items.reduce((s,p)=>s+p.qty,0);
 let zoneSearch='',zoneManual=false,zoneOpen=false,zoneAdding=false;
@@ -64,18 +77,14 @@ const deliveryText=d=>!d||d.type!=='delivery'||!Model.feeOf(d)?'':`Envío a domi
 const fastDeliveryButton=(disabled=false)=>`<button type="button" class="secondary fastDelivery" data-fast-delivery ${disabled?'disabled':''}>${checkoutType()==='delivery'?'Cambiar entrega':'Domicilio'}</button>`;
 const cartSummary=(inBag=false)=>{
   const discount=promoLabel();
-  const lines=cartLines(true)+(discount?'<small class="salePromo">'+discount+'</small>':'')+deliveryLine(orderDelivery());
-  return `${inBag?`<div class="bagLines" role="region" aria-label="Productos en la orden" tabindex="0">${lines}</div>`:lines}<div class="sum"><span>Total</span><b>${money(orderTotal())}</b></div>`;
+  const lines=cartLines(inBag)+(discount?'<small class="salePromo">'+discount+'</small>':'')+deliveryLine(orderDelivery());
+  const total=inBag&&checkoutType()==='pickup'?'':`<div class="sum"><span>Total</span><b>${money(orderTotal())}</b></div>`;
+  return inBag?`<div class="bagLines" role="region" aria-label="Productos en la orden" tabindex="0">${lines}</div>${total}`:lines+total;
 };
-function lastAdditionPanel(showEmpty=false){
+function undoButton(){
   const last=lastAddition?.orderId===order.id?lastAddition:null;
-  if(!last&&!showEmpty)return '';
-  const units=count();
-  const label=last?last.label:units?order.items.map(p=>p.qty+' × '+p.name).join(' · '):'Sin productos';
-  const title=last?.pair?'Agregaste':last?(last.undone?'Retiraste una unidad':'Agregaste una unidad'):'Orden actual';
-  const action=last?.pair?'Deshacer entero y medio':last?`Deshacer una unidad de ${htmlText(label)}`:'Deshacer la última unidad';
-  return `<div class="lastAddition"><span><small>${title}</small><b>${htmlText(label)}</b></span>
-    <button type="button" class="secondary" data-undo-unit aria-label="${action}" ${!last||last.undone?'disabled':''}>Deshacer</button></div>`;
+  const action=last?.pair?'Deshacer entero y medio':last?`Deshacer una unidad de ${htmlText(last.label)}`:'Deshacer la última unidad';
+  return `<button type="button" class="secondary" data-undo-unit aria-label="${action}" ${!last||last.undone?'disabled':''}>Deshacer</button>`;
 }
 function pauseButton(){
   const full=pausedDrafts.length>=2;
@@ -143,12 +152,12 @@ function holdButton(){
 function exactCashButton(){
   if(checkoutType()!=='pickup')return '';
   const total=orderTotal();
-  return `<button type="button" class="primary exactCash" data-quick-cash="${total}" ${total>0?'':'disabled'}>
-    <span>Efectivo exacto</span><b>Cobrar ${money(total)}</b></button>`;
+  return `<button type="button" class="primary exactCash" aria-label="Efectivo exacto Cobrar ${money(total)}" data-quick-cash="${total}" ${total>0?'':'disabled'}>
+    <span class="payLabel"><b>Cobrar</b><small>Efectivo exacto</small></span><strong>${money(total)}</strong></button>`;
 }
-function bag(){return `<div class="bagTitle"><h2>${count()?'<button data-review-cart>Ver orden ›</button>':'Orden actual'}</h2>${fastDeliveryButton(!count())}</div>
-  ${cartSummary(true)}${lastAdditionPanel()}<div class="bagActions">
-    <div class="saleDraft">${pauseButton()}${holdButton()}</div>${Simple.payments()}</div>`;}
+function bag(){return `<div class="bagTitle"><h2>${count()?'<button data-review-cart aria-label="Ver orden">Orden actual ›</button>':'Orden actual'}</h2>${fastDeliveryButton(!count())}</div>
+  ${cartSummary(true)}<div class="bagActions">
+    <div class="saleDraft" ${!count()&&!lastAddition?'hidden':''}>${undoButton()}${pauseButton()}${holdButton()}</div>${Simple.payments()}</div>`;}
 function checkoutFeedback(){
   if(!lastCheckout)return '';
   const {saved}=lastCheckout, paid=Model.reportable(saved),waiting=missingAddress(saved);
@@ -194,14 +203,20 @@ function catalog(freshSale){
   switchView('caja');
   if(Rush.active())return Rush.render(freshSale);
   const cards=Model.products.filter(p=>p.group===group);
-  if(group===0)cards.push({id:'unoMedio',name:'1½ pollos',image:'entero',price:Model.editProduct('entero').price+Model.editProduct('medio').price});
+  if(group===0)cards.push({id:'unoMedio',name:'1½ pollos',price:Model.editProduct('entero').price+Model.editProduct('medio').price});
   if(group===1)cards.push({id:'granel',name:'Poc-chuc a granel',image:'granel',priceNote:'$100 a $360'});
   if(group===2)cards.push({id:'granelt',name:'Tortillas a granel',image:'granelt',priceNote:money(Model.tortillaRate())+' el kilo'});
   main.innerHTML=`<div class="catalogContent"><div class="layout"><section>
     ${Simple.toolbar()}${Shift.lastButton()}${checkoutFeedback()}
     <div class="tabs">${Model.groups.map((n,i)=>`<button class="tab ${group===i?'active':''}" data-group="${i}" aria-pressed="${group===i}">${n}</button>`).join('')}</div><div class="grid${group===2?' compactSides':''}">${cards.map(p=>{
     const q=cardQuantity(p.id), out=p.id==='unoMedio'?Stock.isOut('entero')||Stock.isOut('medio'):Stock.isOut(p.id);
-    return `<button class="product${p.image?'':' noimg'}" data-product="${p.id}" ${out?'disabled':''}>${p.image?`<img alt="" src="img/${p.image}.webp">`:''}${q?`<span class="quantity">×${q}</span>`:''}<span class="desc"><strong>${htmlText(p.name)}</strong>${out?'<small class="stockBadge">Agotado por hoy</small>':''}<span class="price">${p.price?money(p.price):(p.priceNote||'')}</span></span></button>`;
+    const portion=Simple.portion(p.id),withImage=group===2&&p.image;
+    const label=portion?portion+'<span class="catalogName">'+htmlText(p.name)+'</span>':
+      p.id==='granel'?'<strong aria-hidden="true">A granel</strong><span class="catalogName">Poc-chuc a granel</span>':'<strong>'+htmlText(p.name)+'</strong>';
+    return `<button class="product${group!==2?' portionCard':withImage?'':' noimg'}" data-product="${p.id}" ${out?'disabled':''}>
+      ${withImage?`<img alt="" src="img/${p.image}.webp">`:''}${q?`<span class="quantity">×${q}</span>`:''}
+      <span class="desc">${label}<span class="price">${p.price?money(p.price):(p.priceNote||'')}</span>
+      ${out?'<small class="stockBadge">Agotado por hoy</small>':''}</span></button>`;
   }).join('')}</div><div id="startDay">${Simple.reminder(stockRenderDay)}</div></section>
     <aside class="bag"><div id="bag">${bag()}</div></aside></div></div><div class="mobileCheckout"></div>`;
   refreshMobileBag();
@@ -216,10 +231,10 @@ function refreshMobileBag(){
   mobile.classList.toggle('emptySale',!units);
   mobile.innerHTML=`<div class="currentSale">
     <button class="mobileBag" data-review-cart ${units?'':'disabled'} aria-label="Ver orden · ${units} · ${money(orderTotal())}">
-      <span id="mobileCount">${units?'Ver orden ('+units+') ›':'Orden vacía'}</span>
+      <span id="mobileCount">${units?'Orden actual ›':'Orden vacía'}</span>
       <span id="mobileTotal" ${delivery?'':'hidden'}>${money(orderTotal())}</span>
       ${units?`<small>${promoLabel()?promoLabel()+' · ':''}${htmlText(desc)}</small>`:'<small>Toca un producto para empezar.</small>'}</button>${fastDeliveryButton(!units)}</div>
-    <div class="saleDraft">${lastAdditionPanel(true)}${pauseButton()}${holdButton()}</div>${Simple.payments()}`;
+    <div class="saleDraft">${undoButton()}${pauseButton()}${holdButton()}</div>${Simple.payments()}`;
 }
 function refreshCartSection(region,html){
   if(!region)return;
@@ -242,9 +257,10 @@ function refreshBag(){
 function refreshCart(id){
   refreshBag();
   // Cambian la bolsa y el distintivo; los nodos del catálogo no se reemplazan.
-  const card=[...main.querySelectorAll('[data-product]')].find(b=>b.dataset.product===id);
-  if(card){
-    const qty=cardQuantity(id);
+  const keys=chickenKeys.includes(id)?chickenKeys:[id];
+  for(const card of main.querySelectorAll('[data-product]')){
+    if(!keys.includes(card.dataset.product))continue;
+    const qty=cardQuantity(card.dataset.product);
     let badge=card.querySelector('.quantity');
     if(qty&&!badge){
       badge=document.createElement('span');badge.className='quantity';
@@ -276,6 +292,8 @@ function change(p,delta,undo=false){
   const row=order.items.find(i=>i.id===p.id);
   if(row)row.qty+=delta;else if(delta>0)order.items.push({...p,qty:1});
   order.items=order.items.filter(i=>i.qty>0);
+  // Si se quita una parte del atajo, muestra la otra por separado.
+  if(delta<0&&(p.id==='entero'||p.id==='medio')&&pairTaps.get(order.id)>row.qty)pairTaps.set(order.id,row.qty);
   const previous=Rush.active()?lastAddition:null;
   lastAddition=undo&&Rush.active()?previous?.previous??null:delta>0||undo?{previous,
     orderId:order.id,id:p.id,label:Model.isBulk(p.id)?`${p.name} · ${money(p.price)}`:p.name,undone:undo
@@ -290,9 +308,10 @@ function addChickenPair(){
     const row=order.items.find(i=>i.id===id);
     if(row)row.qty++;else order.items.push({...Model.editProduct(id),qty:1});
   }
+  pairTaps.set(order.id,(pairTaps.get(order.id)||0)+1);
   lastAddition={orderId:order.id,id:'unoMedio',label:'1½ pollos',pair:true,previous:Rush.active()?lastAddition:null};
   persistDraft();
-  refreshCart('entero');if(!Rush.active())refreshCart('medio');
+  refreshCart('unoMedio');
 }
 function undoLastUnit(){
   if(!lastAddition||lastAddition.orderId!==order.id||lastAddition.undone||view!=='caja'||modal.open)return;
@@ -300,7 +319,8 @@ function undoLastUnit(){
     for(const p of order.items)if(['entero','medio'].includes(p.id))p.qty--;
     order.items=order.items.filter(i=>i.qty>0);
     lastAddition=Rush.active()?lastAddition.previous:null;
-    persistDraft();refreshCart('entero');refreshCart('medio');return;
+    pairTaps.set(order.id,Math.max(0,(pairTaps.get(order.id)||0)-1));
+    persistDraft();refreshCart('unoMedio');return;
   }
   const item=order.items.find(p=>p.id===lastAddition.id);
   if(item)change(item,-1,true);
@@ -640,6 +660,7 @@ async function finish(payNow,exactTotal=null,holdId=null,directMethod='Efectivo'
     return;
   }
   lastCheckout={saved};
+  pairTaps.delete(order.id);
   order=newOrder();lastAddition=null;group=0;method='Efectivo';zoneSearch='';zoneManual=false;zoneOpen=false;zoneAdding=false;
   if(modal.open)modal.close();
   dialog='';

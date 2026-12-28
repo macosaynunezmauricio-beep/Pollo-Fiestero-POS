@@ -18,11 +18,11 @@ const Rush=(()=>{
   const items=id=>id==='unoMedio'?[product('entero'),product('medio')]:[product(id)];
   const card=id=>{
     const p=product(id);
-    const title=id==='unoMedio'?'1½':titles[id]||p.name;
+    const title=id==='unoMedio'?'1½ pollos':titles[id]||p.name,portion=Simple.portion(id);
     const price=id==='granel'?'Por importe':id==='granelt'?money(Model.tortillaRate())+'/kg':
       money(items(id).reduce((v,i)=>v+i.price,0));
     return `<button type="button" class="rushItem" data-rush-item="${id}">
-      <span><strong>${htmlText(title)}</strong><small>${price}<span data-left></span></small></span>
+      <span>${portion?portion+'<span class="catalogName">'+htmlText(title)+'</span>':'<strong>'+htmlText(title)+'</strong>'}<small>${price}<span data-left></span></small></span>
       <b data-units></b></button>`;
   };
   function draw(){
@@ -33,18 +33,15 @@ const Rush=(()=>{
       <div class="rushBar">
         <button class="secondary" data-rush="leave" aria-label="Salir de hora pico">‹ Caja</button>
         <h1>Hora pico</h1>
-        <button class="secondary" data-movements>Movimientos</button>
-        <button class="secondary" data-inventory-open="" id="rushStock"></button>
-        <button class="secondary" data-print-settings>Impresora</button>
+        <button class="secondary" data-rush="summary" aria-haspopup="dialog">Resumen del día</button>
       </div>
-      <div id="rushLedger"></div>
       <div class="rushGrid">
-        <section><div class="rushHeading"><h2>Pollos</h2><small id="rushQuarters"></small></div>
+        <section><div class="rushHeading"><h2>Pollos</h2></div>
           <div class="rushList">${chicken.map(card).join('')}</div></section>
         <section class="rushExtras"><div class="rushHeading"><h2>Complementos</h2>
           <button class="quiet" data-rush="choose">Elegir</button></div>
           <div class="rushList" data-many="${visible.length>6}">${visible.length?visible.map(p=>card(p.id)).join(''):'<button class="secondary" data-rush="choose">Elegir complementos</button>'}</div></section>
-        <section><div class="rushHeading"><h2>Poc chuc</h2><small id="rushGrams"></small></div>
+        <section><div class="rushHeading"><h2>Poc chuc</h2></div>
           <div class="rushList">${pork.map(card).join('')}</div></section>
       </div>
       <div id="rushDock">
@@ -58,30 +55,31 @@ const Rush=(()=>{
         </div>
         <div id="rushCart"></div>
       </div></div>`;
-    updateStats();
+    session.inventory=new Map(DailyInventory.rows(session.data,session.sales,session.day).map(r=>[r.id,r]));
     cart();
     Thermal.status();
   }
-  function updateStats(){
-    const {day,sales,data}=session;
+  // El desglose se calcula al consultarlo, sin recorrer las ventas al tocar productos.
+  function daySummary(){
+    const {day,sales}=session;
     const paid=sales.filter(t=>Model.reportable(t)&&Model.saleDay(t)===day);
     const totals=Model.summarize(paid);
-    session.sold=new Map();
-    for(const t of paid)for(const p of t.items){
-      const id=Stock.productId(p.id);
-      session.sold.set(id,(session.sold.get(id)||0)+p.qty);
-    }
     const {fund,expected,owed}=Shift.amounts(day,totals.payments.Efectivo||0);
     const stat=(name,value)=>`<span><small>${name}</small><strong>${value}</strong></span>`;
-    $('#rushLedger').innerHTML=stat('Ventas de hoy',money(totals.total))+
+    const ledger=stat('Ventas de hoy',money(totals.total))+
       stat(fund?'Caja esperada':'Sin apertura',fund?money(expected):'—')+
       Model.methods.map(k=>stat(k+(paid.some(t=>t.notebook&&t.split[k])?' · con libreta':' · '+paid.filter(t=>Model.paidBy(t,k)>0).length),money(totals.payments[k]||0))).join('')+
       (owed.length?`<button class="quiet rushOwed" data-movements>Por devolver · ${owed.length===1?htmlText(owed[0].name):owed.length+' personas'} ${money(owed.reduce((v,p)=>v+p.amount,0))}</button>`:'');
-    $('#rushStock').textContent=fund?'Existencias':'Abrir día';
-    $('#rushStock').dataset.inventoryMode=fund?'overview':'opening';
-    $('#rushQuarters').textContent=invQuantity('chicken',totals.quarters,false)+' hoy';
-    $('#rushGrams').textContent=totals.grams.toLocaleString('es-MX')+' g hoy';
-    session.inventory=new Map(DailyInventory.rows(data,sales,day).map(r=>[r.id,r]));
+    const rows=totals.productGroups.flatMap(g=>g.items.map(item=>
+      `<div class="row"><span>${item.qty} × ${htmlText(item.name)}</span><b>${money(item.total)}</b></div>`)).join('');
+    modalView('rushSummary','Resumen del día',`<div class="rushTools">
+      <button class="secondary" data-movements>Movimientos</button>
+      <button class="secondary" data-inventory-open="" data-inventory-mode="${fund?'overview':'opening'}" id="rushStock">${fund?'Existencias':'Abrir día'}</button>
+      <button class="secondary" data-print-settings>Impresora</button>
+      </div><div id="rushLedger">${ledger}</div>
+      <div class="row"><span>Pollos vendidos</span><b id="rushQuarters">${invQuantity('chicken',totals.quarters,false)} hoy</b></div>
+      <div class="row"><span>Poc chuc vendido</span><b id="rushGrams">${totals.grams.toLocaleString('es-MX')} g hoy</b></div>
+      ${rows?'<details class="rushSold"><summary>Ventas por producto</summary>'+rows+'</details>':''}`);
   }
   // Leer al entrar o editar. Un cobro nuevo se suma a la sesión en memoria
   // sin recorrer toda la base de ventas en cada toque.
@@ -138,8 +136,7 @@ const Rush=(()=>{
       b.disabled=left===null;
       b.classList.toggle('rushAdded',!!qty);
       b.querySelector('[data-units]').textContent=qty?'×'+qty:'';
-      const sales=session.sold.get(id);
-      b.querySelector('[data-left]').textContent=left===null?' · Agotado':left===undefined?(sales?' · Hoy '+sales:''):
+      b.querySelector('[data-left]').textContent=left===null?' · Agotado':left===undefined?'':
         ' · '+(id==='granelt'?invQuantity('granelt',left):left+' disp.');
     }
     const canUndo=lastAddition?.orderId===order.id&&!lastAddition.undone;
@@ -148,12 +145,12 @@ const Rush=(()=>{
     $('#rushCart').innerHTML=`<div class="rushOrder">
         <button type="button" class="rushReview" data-pay ${disabled}>
         <span>${count()?(promoLabel()?promoLabel()+' · ':'')+orderSummary({items:pricedBasket()})+(delivery?' · Domicilio':''):'Nuevo pedido'}</span>
-        <b>${money(orderTotal())}</b></button>
+        ${delivery?'<b>'+money(orderTotal())+'</b>':''}</button>
         <button class="secondary" data-undo-unit ${canUndo?'':'disabled'}>Deshacer</button>
         ${pauseButton()}
       </div>
       <div class="rushCharge">
-        ${delivery?'':Model.methods.map((k,i)=>`<button class="${i?'secondary':'primary'}" data-rush-pay="${i}" data-rush-draft="${draft}" data-total="${orderTotal()}" ${disabled}>${i?k:'Efectivo exacto'+(count()?'<b>Cobrar '+money(orderTotal())+'</b>':'')}</button>`).join('')}
+        ${delivery?'':Model.methods.map((k,i)=>`<button class="${i?'secondary':'primary'}" data-rush-pay="${i}" data-rush-draft="${draft}" data-total="${orderTotal()}" ${disabled}>${i?k:'Efectivo exacto<b>Cobrar '+money(orderTotal())+'</b>'}</button>`).join('')}
         <button class="${delivery?'primary':'secondary'}" data-pay ${disabled}>${delivery?'Revisar domicilio':'Revisar y dar cambio'}</button>
         ${holdButton()}
         ${delivery?'':`<button class="secondary" data-fast-delivery ${disabled}>Domicilio</button>`}
@@ -209,7 +206,6 @@ const Rush=(()=>{
       savedDailyCash=await Storage.recordMove({day:b.dataset.moveDay,kind,amount,label,revision:Number(b.dataset.rev)});
       modal.close();dialog='';
       if(view==='historial')await history();
-      else if($('#rush'))updateStats();
       notice(types[kind]+' · '+money(amount)+' registrado',true);
     }catch(e){notice(e.message||'No se pudo registrar.');}
     finally{saving=false;b.disabled=false;refreshDrawer();}
@@ -223,7 +219,8 @@ const Rush=(()=>{
     if(k==='enter'||k==='leave'){enabled=k==='enter';catalog();return true;}
     if(!enabled||view!=='caja'||(!k&&!d.rushItem&&d.rushPay===undefined))return false;
     if(!sameDay()){catalog();notice('Cambió el día. Revisa la nueva hoja.');return true;}
-    if(k==='choose')choose();
+    if(k==='summary')daySummary();
+    else if(k==='choose')choose();
     else if(k==='apply')saveChoices();
     else if(k==='all'||k==='started'){
       for(const input of body.querySelectorAll('[data-show-side]')){

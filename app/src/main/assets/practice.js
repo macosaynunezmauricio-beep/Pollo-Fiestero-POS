@@ -48,9 +48,9 @@ const Practice=(()=>{
       input('Hay cuatro porciones de papas.','Escribe cuántas porciones están disponibles.','Papas cambray','4'),
       step('Hoy no vas a contar las salchichas.','Deja la cantidad en blanco para vender sin llevar conteo.',['Poner 0','Dejar en blanco'],1,'El cero indica que el producto está agotado.'),
       step('Fondo $1,455 · Papas 4','Confirma la apertura.',['Guardar apertura','Guardar cierre del día'])
-    ],'El aporte de $300 se registra después en Movimientos.'],
+    ],'El aporte de $300 se registra en Resumen del día, Movimientos.'],
     ['Movimientos','Anotar un préstamo y una compra',[
-      step('Fondo $1,455 · Te prestan $300.','Abre Movimientos y registra el aporte.',['Compra','Aportar cambio','Cambiar billete'],1),
+      step('Fondo $1,455 · Te prestan $300.','En Resumen del día, abre Movimientos y registra el aporte.',['Compra','Aportar cambio','Cambiar billete'],1),
       input('Aportar cambio','Escribe el nombre de quien puso el dinero.','Nombre de prueba','text'),
       input('El aporte fue de $300.','Anota el importe en pesos.','Importe','300'),
       step('Efectivo esperado $1,755 · Compraste tortillas por $80.','Registra el gasto neto, aunque hayas usado un billete mayor.',['Devolver cambio','Compra · $80'],1),

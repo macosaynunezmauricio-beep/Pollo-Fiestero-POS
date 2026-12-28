@@ -1,7 +1,7 @@
 'use strict';
 const Learning=(()=>{
   const hub=document.getElementById('learn');
-  const version='1.4.34';
+  const version='1.4.35';
   const sizes=['Normal','Grande','Muy grande'];
   const sections={guide:'Paso a paso',test:'Practicar',faq:'Preguntas',errors:'Errores',news:'Novedades'};
   const faq=[
@@ -19,9 +19,9 @@ const Learning=(()=>{
     ['¿Qué hago si ya agarraron las papas?','En Pedidos abre Mostrador y busca el folio. Si las papas ya están incluidas en la orden, márcalas en Extras en mano. Si faltan, agrégalas una sola vez.',8],
     ['¿Qué significa el número de Pedidos?','Cuenta folios pendientes de preparación, entrega o pago. Cada folio cuenta una vez. El color rojo avisa que hay pedidos que llevan 20 minutos o más esperando.'],
     ['¿Cómo recibo la caja de otra persona?','En Más toca Recibir caja. Revisa los folios y las órdenes en pausa. Comprueba el efectivo esperado y lo que se debe devolver. Cierra la consulta para seguir atendiendo sin abrir otro día.',7],
-    ['¿Dónde anoto dinero prestado o compras?','En Más abre Existencias y registra el fondo del negocio. En Hora pico entra a Movimientos. En Aportar cambio escribe el nombre y la cantidad. Usa Devolver cambio al reintegrarlo y Compra para los gastos netos.',6],
+    ['¿Dónde anoto dinero prestado o compras?','En Más abre Existencias y registra el fondo del negocio. En Hora pico toca Resumen del día y luego Movimientos. En Aportar cambio escribe el nombre y la cantidad. Usa Devolver cambio al reintegrarlo y Compra para los gastos netos.',6],
     ['¿Dónde veo el corte y la evolución de ventas?','En Más abre Historial y elige la fecha para ver ventas por producto y forma de pago. Cuenta el efectivo y revisa diferencias antes de guardar el cierre. En Gráfica puedes comparar periodos.',7],
-    ['¿Cómo uso la impresora?','Vincula la térmica compatible en Android y selecciónala en Hora pico, Impresora. Al cobrar en mostrador se envían dos copias. En Tickets puedes revisarlas y reimprimirlas.']
+    ['¿Cómo uso la impresora?','Vincula la térmica compatible en Android y selecciónala en Hora pico, Resumen del día, Impresora. Al cobrar en mostrador se envían dos copias. En Tickets puedes revisarlas y reimprimirlas.']
   ];
   const errors=[
     ['La libreta no cuadra o la cargué dos veces','Comprueba la promoción de dos pollos, los pagos y las tarifas de envío. Solo se guarda una hoja por fecha. En Historial, abre Ver libreta y corrige o retira la hoja antes de cerrar el día. Los folios de la tablet se conservan.'],
@@ -37,6 +37,9 @@ const Learning=(()=>{
     ['El efectivo no cuadra','Compara el fondo, las ventas en efectivo, las devoluciones, compras y retiros. Los aportes personales se registran por separado. Evita descontar una compra otra vez en otros retiros.',6]
   ];
   const changes=[
+    ['Porciones a la vista','Los números grandes indican cuánto pollo o poc chuc agregas por toque. Las posiciones son las mismas. La marca × indica cuántas unidades lleva tu orden.'],
+    ['Un solo importe para cobrar','En mostrador el botón verde muestra el total. Úsalo al recibir efectivo exacto. Para dar cambio abre Otros pagos y cambio.'],
+    ['Resumen del día','En Hora pico abre Resumen del día para revisar ventas por producto, formas de pago y caja esperada. También encontrarás Movimientos, Existencias e Impresora.'],
     ['Pollo y medio','Un toque agrega un entero y un medio. Deshacer retira los dos. En un pedido, cada pareja de enteros toma el precio de Dos pollos si resulta más barato.'],
     ['Cobrar extra','En el folio pagado de mostrador, antes de entregar, toca Cobrar extra. Agrega los complementos nuevos y cobra solo la diferencia. Cada pago va a su método en el corte.'],
     ['Pendientes de cocina','En Mostrador se suman el pollo y el poc chuc que falta preparar. Al marcar una parte lista se descuenta del pendiente.'],
@@ -123,6 +126,7 @@ const Learning=(()=>{
     ['[data-delta],[data-edit-step]','Ajusta la cantidad de este producto. Para sustituirlo en un folio guardado usa Cambiar.'],
     ['[data-rush=enter]','Reúne los productos y cobros de mostrador en una cuadrícula y conserva tu orden.'],
     ['[data-rush=leave],#navCaja','Regresa a la captura de ventas. La orden abierta se conserva.'],
+    ['[data-rush=summary]','Consulta las ventas, las formas de pago y la caja esperada. También puedes anotar movimientos, revisar existencias y configurar la impresora.'],
     ['[data-rush=choose]','Controla qué complementos quedan a la vista en Hora pico. Los ocultos siguen en Caja.'],
     ['#navMore','Abre Clientes, Historial, Existencias, Recibir caja, precios, reparto y ayuda.'],
     ['[data-show-paused]','Elige la orden que quieres retomar. La actual se pausa si tiene productos.'],

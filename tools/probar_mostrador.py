@@ -28,7 +28,7 @@ def package(rush=False, training=False, notebook=False, simple=False):
     if notebook:
         database = 'pollo-fiestero-ensayo-libreta-1432'
     if simple:
-        database = 'pollo-fiestero-ensayo-simple-1434'
+        database = 'pollo-fiestero-ensayo-simple-1435'
     html = (ASSETS / 'index.html').read_text()
     css = (ASSETS / 'pos.css').read_text() + """
 #demoBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f6dfad;
@@ -52,7 +52,7 @@ padding:0 14px;color:#4e3217;font-size:13px;font-weight:750}
 }
 """
     html = replace_once(html, '<link rel="stylesheet" href="pos.css">', '<style>'+css+'</style>')
-    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Venta sencilla' if simple else 'Libreta' if notebook else 'Ayuda y relevo' if training else 'Hora pico' if rush else 'Mostrador') + ' · Caja 1.4.34' + '</title>')
+    html = replace_once(html, 'El Pollo Fiestero · Caja</title>', ('Caja visual' if simple else 'Libreta' if notebook else 'Ayuda y relevo' if training else 'Hora pico' if rush else 'Mostrador') + ' · Caja 1.4.35' + '</title>')
     html = replace_once(html, '<body>', '''<body>
 <div id="demoBar"><span>PRUEBA · Datos ficticios</span><button id="demoReset">Reiniciar prueba</button></div>''')
     photos = {p.stem: 'data:image/webp;base64,'+base64.b64encode(p.read_bytes()).decode()
@@ -89,18 +89,18 @@ document.getElementById('demoReset').addEventListener('click',async()=>{
     if notebook:
         setup = setup.replace("los seis pedidos ficticios", "la libreta de ejemplo").replace("ensayo1429.", "libreta1432.")
     if simple:
-        setup = setup.replace('ensayo1429.', 'simple1434.')
+        setup = setup.replace('ensayo1429.', 'simple1435.')
     scripts = []
 
     def inline(match):
         name = match.group(1)
         code = (ASSETS / name).read_text()
         if simple:
-            code = code.replace("'pf.", "'simple1434.pf.")
+            code = code.replace("'pf.", "'simple1435.pf.")
         if name == 'storage.js':
             code = replace_once(code, "pilotOnly()?'pollo-fiestero-piloto':'pollo-fiestero-pos'", repr(database))
         if name == 'mostrador.js':
-            places = 'simple1434.lugares' if simple else 'libreta1432.lugares' if notebook else 'ayuda1431.lugares' if training else 'ensayo1431.lugares' if rush else 'ensayo1429.lugares'
+            places = 'simple1435.lugares' if simple else 'libreta1432.lugares' if notebook else 'ayuda1431.lugares' if training else 'ensayo1431.lugares' if rush else 'ensayo1429.lugares'
             code = replace_once(code, 'mostrador.lugares', places)
         if notebook and name == 'libretaui.js':
             code = replace_once(code, "modalView('notebook','Revisar libreta'", "modalView('notebook','Prueba · Revisar libreta'")

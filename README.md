@@ -2,6 +2,12 @@
 
 Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funcionan sin conexión. Las imágenes del menú son ilustrativas.
 
+## Caja y Hora pico · 1.4.35
+
+- Las teclas de pollo y poc-chuc muestran la porción y el precio. Los complementos de Caja conservan sus fotos. Al tocar **1½ pollos** se ilumina ese atajo y la orden muestra un entero y un medio. Al volver a abrir la app se muestran las porciones individuales.
+- En una venta local, el total está en el botón verde **Cobrar · Efectivo exacto**. Toca **Orden actual** para revisar la venta o **Otros pagos y cambio** si necesitas dar cambio o usar otro método.
+- En **Hora pico → Resumen del día** consulta el total por método, el efectivo esperado y las ventas por producto. Desde ahí puedes registrar movimientos, abrir el día, revisar existencias y configurar la impresora. Los tres métodos de cobro siguen en la cuadrícula.
+
 ## Venta ágil · 1.4.34
 
 - En Caja y Hora pico, **1½ pollos** agrega un entero y un medio a precios vigentes. Deshacer quita ambos. Las parejas de enteros se registran como Dos pollos si está disponible y cuesta menos. Los folios anteriores conservan sus precios.
@@ -18,7 +24,7 @@ Caja para Android de El Pollo Fiestero, Mérida. El catálogo y las ventas funci
 
 ## Usar la caja
 
-1. Toca una presentación de pollo, poc-chuc o complemento. Cada toque agrega una unidad. En teléfono, **Ver orden** abre las cantidades y el total.
+1. Toca una presentación de pollo, poc-chuc o complemento. Cada toque agrega una unidad. En teléfono, **Orden actual** abre las cantidades y el total.
 2. En **Poc-chuc → Poc-chuc a granel**, escribe el importe. La caja indica los gramos y el precio de referencia. Los pesos se redondean al gramo más próximo.
 3. Si ya recibiste el importe justo, **Efectivo exacto** cobra al instante. Para el resto usa **Otros pagos y cambio** y confirma una vez. En efectivo puedes indicar cuánto entrega el cliente y consultar el cambio. El pago por terminal o banca se hace por separado.
 4. En **Más → Historial**, selecciona la fecha en el calendario para revisar el corte, los recibos, el desglose por método y producto y los volúmenes vendidos. Los pollos se suman por cuartos y el poc-chuc por gramos, incluido el granel.
@@ -63,11 +69,11 @@ Ejemplo ficticio del archivo JSON, en UTF-8 y hasta 128 KB.
 
 En **Caja → Hora pico** se mantiene la misma orden y el mismo catálogo. Toca **‹ Caja** para volver a la vista normal. La captura directa es para mostrador. **Revisar y dar cambio** permite ajustar cantidades, recibir billetes y añadir notas. Al pagar, el folio sigue en Mostrador hasta que se entregue.
 
-1. En **Abrir día** registra únicamente el fondo de la tienda y las existencias iniciales en porciones. El cero agota ese producto y el espacio en blanco deja el conteo sin activar. En **Existencias** puedes sumar entradas durante la jornada.
+1. En **Resumen del día → Abrir día** registra únicamente el fondo de la tienda y las existencias iniciales en porciones. El cero agota ese producto y el espacio en blanco deja el conteo sin activar. En **Existencias** puedes sumar entradas durante la jornada.
 2. **Complementos → Elegir** incluye los productos nuevos y las tortillas a granel. De inicio se ven todos. Marca los que quieras o usa **Con existencia inicial**, ajusta y guarda. La selección se conserva en la caja y su respaldo. Ocultar un producto mantiene su disponibilidad en la vista normal.
-3. **Movimientos** registra aportes con nombre libre, devoluciones parciales o completas, compras por el gasto neto y cambios de billete de igual valor. El corte suma el fondo, las ventas en efectivo y los aportes, y resta compras, devoluciones y otros retiros. No dupliques movimientos en otros retiros. Los saldos pendientes por persona se conservan para el día siguiente. Registra los movimientos antes del cierre.
-4. **1 + ½** registra las dos presentaciones a sus precios configurados. **Deshacer** quita la última pulsación. Confirma que ya recibiste el pago antes de tocar **Efectivo exacto**, **Tarjeta** o **Transferencia**. **Guardar sin cobrar** reserva inventario y mantiene el pago pendiente.
-5. **Impresora** es opcional. Vincula en Android una térmica ESC/POS Bluetooth clásico con perfil serie, permite el acceso y elige la impresora. Cada cobro de mostrador enviará un recibo y una comanda de 32 columnas con el mismo folio. La impresión se encola después del cobro. Verifica la salida de papel, en especial en equipos de corte manual. Si falla o falta papel, revisa primero el folio y usa **Tickets → Reimprimir ambas copias**. Las copias se identifican como reimpresión. Para desactivarla usa **Hora pico → Impresora**.
+3. **Resumen del día → Movimientos** registra aportes con nombre libre, devoluciones parciales o completas, compras por el gasto neto y cambios de billete de igual valor. El corte suma el fondo, las ventas en efectivo y los aportes, y resta compras, devoluciones y otros retiros. No dupliques movimientos en otros retiros. Los saldos pendientes por persona se conservan para el día siguiente. Registra los movimientos antes del cierre.
+4. **1½ pollos** registra las dos presentaciones a sus precios configurados. **Deshacer** quita la última pulsación. Confirma que ya recibiste el pago antes de tocar **Efectivo exacto**, **Tarjeta** o **Transferencia**. **Guardar sin cobrar** reserva inventario y mantiene el pago pendiente.
+5. **Impresora** es opcional. Vincula en Android una térmica ESC/POS Bluetooth clásico con perfil serie, permite el acceso y elige la impresora. Cada cobro de mostrador enviará un recibo y una comanda de 32 columnas con el mismo folio. La impresión se encola después del cobro. Verifica la salida de papel, en especial en equipos de corte manual. Si falla o falta papel, revisa primero el folio y usa **Tickets → Reimprimir ambas copias**. Las copias se identifican como reimpresión. Para desactivarla usa **Hora pico → Resumen del día → Impresora**.
 
 Para practicar sin instalar, genera la hoja aislada con `python3 tools/probar_mostrador.py /tmp/HoraPico.html --hora-pico`. El fondo de $1,455 y el aporte de $300 corresponden únicamente a esa prueba. La aplicación conserva los datos locales de la versión anterior.
 
