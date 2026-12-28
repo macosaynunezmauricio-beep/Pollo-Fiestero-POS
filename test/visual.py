@@ -53,6 +53,14 @@ with sync_playwright() as pw:
         expect(q('#rushLedger')).to_have_count(0)
         tap('[data-rush-item=unoMedio]')
         expect(q('[data-rush-item=unoMedio] [data-units]')).to_have_text('×1')
+        if w<=390:
+            p.evaluate("document.documentElement.dataset.textSize='2'")
+            assert q('[data-rush-item=unoMedio]').evaluate("""key=>{
+              const label=key.querySelector('.portion').getBoundingClientRect()
+              const n=key.querySelector('[data-units]').getBoundingClientRect()
+              return n.top>=label.bottom && n.right<=key.getBoundingClientRect().right
+            }"""),w
+            p.evaluate("document.documentElement.dataset.textSize='0'")
         expect(q('[data-rush-item=entero] [data-units]')).to_have_text('×1')
         expect(q('[data-rush-pay="0"] b')).to_have_text('Cobrar $470')
         expect(q('[data-rush-pay]')).to_have_count(3)

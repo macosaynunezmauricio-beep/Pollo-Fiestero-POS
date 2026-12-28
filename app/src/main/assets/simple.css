@@ -277,3 +277,10 @@ button[data-reopen-local]{flex:none;min-height:44px;color:#19462f;font-size:.91r
 .rushSold summary{padding:12px 0;font-weight:650;cursor:pointer}
 .rushSold .row span{overflow-wrap:anywhere}
 .rushSold .row b{white-space:nowrap}
+@media(max-width:720px){
+  /* En columnas angostas la cantidad queda a la altura del precio. */
+  #rush .rushItem.rushAdded:has(.portion){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 2px;align-items:baseline}
+  #rush .rushItem.rushAdded>span:has(.portion){display:contents}
+  #rush .rushAdded .portion{grid-column:1/-1}
+  #rush .rushAdded:has(.portion) [data-units]{font-size:.72rem;padding:0}
+}
